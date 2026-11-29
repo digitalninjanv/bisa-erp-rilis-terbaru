@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  CalendarClock,
   ClipboardCheck,
   PackageCheck,
   ScanBarcode,
@@ -269,7 +270,15 @@ function OperationCard({
   matched: boolean;
 }) {
   const Icon =
-    card.kind === "purchase_order" ? PackageCheck : card.kind === "transfer" ? Truck : ClipboardCheck;
+    card.kind === "purchase_order"
+      ? PackageCheck
+      : card.kind === "transfer"
+        ? Truck
+        : card.kind === "low_stock"
+          ? TriangleAlert
+          : card.kind === "expiry"
+            ? CalendarClock
+            : ClipboardCheck;
   const overdue = card.dueDate !== null && card.dueDate < todayISO();
   return (
     <Link

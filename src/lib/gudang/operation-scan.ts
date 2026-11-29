@@ -10,7 +10,13 @@
  * server yang sudah ada sebelum fungsi ini dipanggil.
  */
 
-export type OperationKind = "purchase_order" | "transfer" | "opname_task";
+export type OperationKind =
+  | "purchase_order"
+  | "transfer"
+  | "opname_task"
+  | "low_stock"
+  | "expiry"
+  | "approval";
 
 export type OperationRef = {
   kind: OperationKind;

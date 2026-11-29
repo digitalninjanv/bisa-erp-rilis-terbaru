@@ -648,7 +648,7 @@ export const attachments = pgTable(
   {
     id: uuid("id").primaryKey().default(sql`uuidv7()`),
     companyId: text("company_id").notNull(),
-    entityType: text("entity_type").notNull(), // journal_entry | expense
+    entityType: text("entity_type").notNull(), // journal_entry | expense | stock_receipt | supplier_return | stock_document
     entityId: uuid("entity_id").notNull(),
     fileName: text("file_name").notNull(),
     mimeType: text("mime_type").notNull(),

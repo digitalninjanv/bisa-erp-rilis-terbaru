@@ -5,7 +5,7 @@
 // diterima, dan tugas opname terbuka. Tidak ada status baru yang
 // dikenalkan ke dokumen mana pun oleh fungsi baca ini.
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
   purchaseOrderLines,
@@ -16,27 +16,27 @@ import {
   warehouses,
 } from "@/db/schema";
 import { d, formatQty } from "@/lib/money";
+import {
+  buildOperationAggregateCards,
+  type OperationQueue,
+  type OperationQueueCard,
+} from "@/lib/gudang/operation-queue";
+import { countLowStockProducts } from "@/server/catalog";
+import { countExpiringBatches } from "@/server/batches";
+import { countPurchaseRequestsByStatus } from "@/server/purchase-requests";
+import { getCompanySettingsRow } from "@/server/settings";
 import { listOpnameTasks } from "./opname-tasks";
 
-export type OperationQueueCard = {
-  kind: "purchase_order" | "transfer" | "opname_task";
-  id: string;
-  /** Nomor dokumen persis seperti tercetak ("" untuk tugas opname —
-   *  tugas tidak punya nomor tercetak dan tidak dibuka lewat pindaian). */
-  number: string;
-  title: string;
-  detail: string;
-  href: string;
-  productIds: string[];
-  /** Tugas opname milik pengguna yang sedang masuk. */
-  mine: boolean;
-  dueDate: string | null;
-};
+export type { OperationQueue, OperationQueueCard } from "@/lib/gudang/operation-queue";
 
-export type OperationQueue = {
-  myTasks: OperationQueueCard[];
-  queue: OperationQueueCard[];
-};
+const ADJUSTMENT_DOCUMENT_TYPES = [
+  "adjustment",
+  "purchase_return",
+  "damaged",
+  "expired",
+  "lost",
+  "quarantine",
+];
 
 export async function getOperationQueue(
   tx: Tx,
@@ -45,6 +45,45 @@ export async function getOperationQueue(
 ): Promise<OperationQueue> {
   const queue: OperationQueueCard[] = [];
   const myTasks: OperationQueueCard[] = [];
+
+  // --- Kartu agregat: stok menipis, kedaluwarsa, persetujuan tertunda ---
+  // Satu kueri count per kelompok — bukan memuat daftar dokumen yang
+  // sudah dimiliki halaman masing-masing.
+  const settingsRow = await getCompanySettingsRow(tx, companyId);
+  const expiryWarningDays = settingsRow?.expiryWarningDays ?? 30;
+  const [lowStock, expiry, pendingDocumentRows, requestStatusCounts] = await Promise.all([
+    countLowStockProducts(tx, companyId),
+    countExpiringBatches(tx, companyId, expiryWarningDays),
+    tx
+      .select({ type: stockDocuments.type, value: count() })
+      .from(stockDocuments)
+      .where(
+        and(
+          eq(stockDocuments.companyId, companyId),
+          eq(stockDocuments.status, "pending"),
+          inArray(stockDocuments.type, [...ADJUSTMENT_DOCUMENT_TYPES, "opname"]),
+        ),
+      )
+      .groupBy(stockDocuments.type),
+    countPurchaseRequestsByStatus(tx, companyId),
+  ]);
+  const pendingByType = new Map(
+    pendingDocumentRows.map((row) => [row.type, row.value]),
+  );
+  const pendingAdjustments = ADJUSTMENT_DOCUMENT_TYPES.reduce(
+    (total, type) => total + (pendingByType.get(type) ?? 0),
+    0,
+  );
+  queue.push(
+    ...buildOperationAggregateCards({
+      lowStock,
+      expiringBatches: expiry.totalCount,
+      expiredBatches: expiry.expiredCount,
+      pendingAdjustments,
+      pendingOpnames: pendingByType.get("opname") ?? 0,
+      submittedPurchaseRequests: requestStatusCounts.submitted ?? 0,
+    }),
+  );
 
   // --- Penerimaan menunggu: PO terkirim/sebagian dengan sisa baris ---
   const openOrders = await tx

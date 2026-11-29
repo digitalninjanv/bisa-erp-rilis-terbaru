@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
   products,
@@ -666,6 +666,42 @@ export async function listExpiringBatches(tx: Tx, companyId: string, withinDays:
     .orderBy(sql`${stockBatches.expiryDate} asc`, asc(stockBatches.createdAt));
 }
 
+function expiringBatchFilter(companyId: string, withinDays: number) {
+  const today = todayISO();
+  const cutoffDate = new Date(`${today}T00:00:00Z`);
+  cutoffDate.setUTCDate(cutoffDate.getUTCDate() + withinDays);
+  const cutoff = cutoffDate.toISOString().slice(0, 10);
+  return and(
+    eq(stockBatches.companyId, companyId),
+    isNotNull(stockBatches.expiryDate),
+    lte(stockBatches.expiryDate, cutoff),
+    sql`${stockBatches.qty} > 0`,
+  );
+}
+
+/**
+ * Hitungan ringan batch ber-qty yang sudah/mendekati kedaluwarsa dalam
+ * jendela `withinDays` — satu kueri count, tanpa memuat baris batch.
+ */
+export async function countExpiringBatches(
+  tx: Tx,
+  companyId: string,
+  withinDays: number,
+): Promise<{ totalCount: number; expiredCount: number }> {
+  const today = todayISO();
+  const [row] = await tx
+    .select({
+      totalCount: count(),
+      expiredCount: sql<string>`count(*) filter (where ${stockBatches.expiryDate} < ${today})`,
+    })
+    .from(stockBatches)
+    .where(expiringBatchFilter(companyId, withinDays));
+  return {
+    totalCount: Number(row?.totalCount ?? 0),
+    expiredCount: Number(row?.expiredCount ?? 0),
+  };
+}
+
 /** Bounded warehouse-home list plus exact full-set counters. */
 export async function getExpiringBatchDashboard(
   tx: Tx,
@@ -674,15 +710,6 @@ export async function getExpiringBatchDashboard(
   limit = 15,
 ) {
   const today = todayISO();
-  const cutoffDate = new Date(`${today}T00:00:00Z`);
-  cutoffDate.setUTCDate(cutoffDate.getUTCDate() + withinDays);
-  const cutoff = cutoffDate.toISOString().slice(0, 10);
-  const where = and(
-    eq(stockBatches.companyId, companyId),
-    isNotNull(stockBatches.expiryDate),
-    lte(stockBatches.expiryDate, cutoff),
-    sql`${stockBatches.qty} > 0`,
-  );
   const rows = await tx
     .select({
       id: stockBatches.id,
@@ -700,7 +727,7 @@ export async function getExpiringBatchDashboard(
     .from(stockBatches)
     .innerJoin(products, eq(stockBatches.productId, products.id))
     .innerJoin(warehouses, eq(stockBatches.warehouseId, warehouses.id))
-    .where(where)
+    .where(expiringBatchFilter(companyId, withinDays))
     .orderBy(sql`${stockBatches.expiryDate} asc`, asc(stockBatches.createdAt))
     .limit(Math.max(1, Math.min(100, limit)));
   const first = rows[0];

@@ -17,6 +17,8 @@ import {
 import { DocumentJournals } from "@/components/blocks/document-journals";
 import { ReceiptVoidButton } from "@/components/gudang/void-buttons";
 import { ReceiptInvoiceNumberForm } from "@/components/gudang/receipt-invoice-number-form";
+import { DocumentAttachments } from "@/components/akuntansi/document-attachments";
+import { listAttachments } from "@/server/attachments";
 
 export const metadata = { title: "Detail Penerimaan Barang" };
 export const dynamic = "force-dynamic";
@@ -41,11 +43,14 @@ export default async function ReceiptDetailPage({
   const ctx = await requirePermissionPage("inventory.view");
   const canSeeCost = canSeeInventoryCost(ctx);
 
-  const data = await withCompanyReadOnly(ctx.company.id, async (tx) =>
-    getReceiptDetail(tx, ctx.company.id, id),
-  );
+  const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
+    const detail = await getReceiptDetail(tx, ctx.company.id, id);
+    if (!detail) return null;
+    const attachments = await listAttachments(tx, ctx.company.id, "stock_receipt", id);
+    return { ...detail, attachments };
+  });
   if (!data) notFound();
-  const { receipt, lines, serialsByProduct, journals, payments, linkedReturns, returnStatus } = data;
+  const { receipt, lines, serialsByProduct, journals, payments, linkedReturns, returnStatus, attachments } = data;
   const anyLineReturned = lines.some((line) => d(line.returnedQty).gt(0));
   const hasDiscount = lines.some((line) => d(line.discountAmount).gt(0));
   const isCreditPurchase = receipt.source === "purchase" && !receipt.paymentAccountCode;
@@ -370,6 +375,15 @@ export default async function ReceiptDetailPage({
           </table>
         </div>
       </section>
+      <div className="mt-3">
+        <DocumentAttachments
+          entityType="stock_receipt"
+          entityId={receipt.id}
+          attachments={attachments}
+          currentUserId={ctx.user.id}
+          canDelete={can(ctx, "inventory.manage")}
+        />
+      </div>
     </DocumentPage>
   );
 }

@@ -6,6 +6,7 @@ import { FileText, Image as ImageIcon, Loader2, Paperclip, Trash2, Upload } from
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { deleteAttachmentAction } from "@/server/actions/attachments";
+import type { AttachmentEntityType } from "@/lib/attachments";
 import { formatDateTime } from "@/lib/format";
 
 export type AttachmentRow = {
@@ -29,7 +30,7 @@ export function DocumentAttachments({
   currentUserId,
   canDelete,
 }: {
-  entityType: "journal_entry" | "expense";
+  entityType: AttachmentEntityType;
   entityId: string;
   attachments: AttachmentRow[];
   currentUserId: string;
