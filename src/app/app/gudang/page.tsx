@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { getInventoryValuation } from "@/server/reports";
-import { getWarehouseDashboardData } from "@/server/catalog";
+import { getWarehouseDashboardData, listWarehouses } from "@/server/catalog";
 import { getOpnameReminders } from "@/server/inventory";
 import { getExpiringBatchDashboard } from "@/server/batches";
 import { getCompanySettingsRow } from "@/server/settings";
@@ -24,6 +24,7 @@ import { ForbiddenBanner } from "@/components/blocks/forbidden-banner";
 import { StatCard } from "@/components/blocks/stat-card";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { WorkQueue, type WorkQueueItem } from "@/components/blocks/work-queue";
+import { FilterChips } from "@/components/blocks/search-form";
 
 export const metadata = { title: "Ringkasan gudang" };
 export const dynamic = "force-dynamic";
@@ -31,29 +32,33 @@ export const dynamic = "force-dynamic";
 export default async function WarehouseDashboard({
   searchParams,
 }: {
-  searchParams: Promise<{ forbidden?: string }>;
+  searchParams: Promise<{ forbidden?: string; warehouse?: string }>;
 }) {
   const params = await searchParams;
   const ctx = await requirePermissionPage("inventory.view");
   const canSeeCost = can(ctx, "inventory.cost");
 
   const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
+    // F-36 (Batch 1 Gudang): gudang terpilih harus milik perusahaan;
+    // parameter asing diabaikan (kembali ke semua gudang).
+    const warehouseRows = await listWarehouses(tx, ctx.company.id);
+    const warehouseId = warehouseRows.find((row) => row.id === params.warehouse)?.id;
     // A-28 Tahap 2 (H-GDG-02): jendela peringatan kedaluwarsa dari
     // pengaturan perusahaan (bawaan skema 30 hari), bukan angka mati.
     const settingsRow = await getCompanySettingsRow(tx, ctx.company.id);
     const expiryWarningDays = settingsRow?.expiryWarningDays ?? 30;
     const [valuation, dashboard, expiring, opnameReminders] = await Promise.all([
-      // The dashboard only renders aggregate values, not a product list.
-      // Keep the all-product SQL totals while returning at most one row.
-      getInventoryValuation(tx, ctx.company.id, undefined, {
+      // KPI valuasi mengikuti gudang terpilih; tanpa filter tetap
+      // seluruh perusahaan + stok dalam perjalanan.
+      getInventoryValuation(tx, ctx.company.id, warehouseId, {
         page: 1,
         pageSize: 1,
         skipLowStock: true,
       }),
-      getWarehouseDashboardData(tx, ctx.company.id),
+      getWarehouseDashboardData(tx, ctx.company.id, warehouseId),
       // G8/D-7: batches already expired or expiring within the
       // configured warning window.
-      getExpiringBatchDashboard(tx, ctx.company.id, expiryWarningDays),
+      getExpiringBatchDashboard(tx, ctx.company.id, expiryWarningDays, 15, warehouseId),
       // A-24 T3 (G3): pengingat opname jatuh tempo dari frekuensi
       // hitung berkonfigurasi per perusahaan (Pengaturan → lokasi).
       getOpnameReminders(tx, ctx.company.id, todayISO()),
@@ -62,11 +67,13 @@ export default async function WarehouseDashboard({
     return {
       valuation,
       ...dashboard,
+      warehouses: warehouseRows,
       expiring: expiring.items,
       expiringCount: expiring.totalCount,
       expiredCount: expiring.expiredCount,
       opnameReminders,
       expiryWarningDays,
+      warehouseId,
     };
   });
 
@@ -102,7 +109,9 @@ export default async function WarehouseDashboard({
       count: data.lowCount,
       headline: `${formatNumber(data.lowCount)} produk di bawah stok minimum`,
       detail: "Periksa dan buat pesanan pembelian sebelum kehabisan.",
-      href: "/app/gudang/produk?lowStock=1",
+      href: `/app/gudang/produk?lowStock=1${
+        data.warehouseId ? `&warehouse=${data.warehouseId}` : ""
+      }`,
       actionLabel: "Lihat produk menipis",
       tone: "red",
       icon: <TriangleAlert className="size-4" />,
@@ -137,6 +146,9 @@ export default async function WarehouseDashboard({
             <Link href="/app/gudang/opname" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted">
               <ClipboardCheck className="size-3.5" /> Opname
             </Link>
+            <Link href="/app/gudang/diagnostik" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted">
+              <TriangleAlert className="size-3.5" /> Diagnostik stok
+            </Link>
           </>
         }
       />
@@ -146,6 +158,20 @@ export default async function WarehouseDashboard({
           <ForbiddenBanner permission={params.forbidden} />
         </div>
       ) : null}
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium text-muted-foreground">Gudang</span>
+        <FilterChips
+          options={[
+            { label: "Semua gudang", value: "" },
+            ...data.warehouses.map((row) => ({ label: row.name, value: row.id })),
+          ]}
+          value={data.warehouseId}
+          basePath="/app/gudang"
+          param="warehouse"
+          params={{ forbidden: params.forbidden }}
+        />
+      </div>
 
       <div className={`grid grid-cols-2 gap-2.5 ${canSeeCost ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         {canSeeCost ? (
@@ -187,6 +213,7 @@ export default async function WarehouseDashboard({
                   <th>Kedaluwarsa</th>
                   <th className="text-right">Qty</th>
                   <th>Status</th>
+                  <th className="w-10"><span className="sr-only">Aksi</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -212,6 +239,23 @@ export default async function WarehouseDashboard({
                         >
                           {expired ? "Kedaluwarsa" : `≤${data.expiryWarningDays} hari`}
                         </span>
+                      </td>
+                      <td className="text-right">
+                        <Link
+                          href={{
+                            pathname: "/app/gudang/penyesuaian",
+                            query: {
+                              product: row.productId,
+                              warehouse: row.warehouseId,
+                              qty: row.qty,
+                              reason: "expired",
+                              ...(row.batchNumber ? { batch: row.batchNumber } : {}),
+                            },
+                          }}
+                          className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2 text-[11px] font-medium hover:bg-muted"
+                        >
+                          Sesuaikan
+                        </Link>
                       </td>
                     </tr>
                   );

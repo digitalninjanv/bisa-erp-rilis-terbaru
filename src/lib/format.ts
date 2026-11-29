@@ -9,6 +9,19 @@ export function todayISO(): string {
   }).format(new Date());
 }
 
+/**
+ * Validasi parameter tanggal ISO (YYYY-MM-DD) dari URL/ekspor.
+ * String yang tidak valid menjadi undefined agar tidak diteruskan ke
+ * perbandingan kolom `date` PostgreSQL.
+ */
+export function validISODateParam(value: string | null | undefined): string | undefined {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+    ? value
+    : undefined;
+}
+
 export function monthStartISO(date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: TZ,

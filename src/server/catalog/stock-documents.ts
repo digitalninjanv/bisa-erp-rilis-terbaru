@@ -5,7 +5,7 @@
  * Badan kueri dipindah apa adanya; mekanik paginasi kini lewat
  * lib/pagination (P-06).
  */
-import { and, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, exists, gte, ilike, inArray, lte, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
   productPackagings,
@@ -14,6 +14,7 @@ import {
   stockDocumentLines,
   stockDocuments,
   stockMovements,
+  stockOnHand,
   stockReceiptLines,
   stockReceipts,
   supplierReturnLines,
@@ -548,13 +549,38 @@ export async function stockByProduct(
 // dipindah apa adanya — urutan, batas, dan bentuk baris tidak berubah.
 // ---------------------------------------------------------------------------
 
-export async function getWarehouseDashboardData(tx: Tx, companyId: string) {
+export async function getWarehouseDashboardData(
+  tx: Tx,
+  companyId: string,
+  warehouseId?: string,
+) {
+  // F-36 (Batch 1 Gudang): filter gudang berlaku untuk seluruh kartu
+  // beranda. "Produk" dibatasi ke produk yang punya baris stok di gudang
+  // itu agar angka menipis tidak menghitung seluruh katalog sebagai nol.
+  const productScope = warehouseId
+    ? exists(
+        tx
+          .select({ productId: stockOnHand.productId })
+          .from(stockOnHand)
+          .where(
+            and(
+              eq(stockOnHand.companyId, companyId),
+              eq(stockOnHand.productId, products.id),
+              eq(stockOnHand.warehouseId, warehouseId),
+            ),
+          ),
+      )
+    : undefined;
+  const warehouseStock = warehouseId
+    ? sql` and soh.warehouse_id = ${warehouseId}`
+    : sql``;
+
   const [productCountRows, lowCountRows, receipts, docs, movements, warehouseRows] =
     await Promise.all([
       tx
         .select({ value: count() })
         .from(products)
-        .where(and(eq(products.companyId, companyId), eq(products.isActive, true))),
+        .where(and(eq(products.companyId, companyId), eq(products.isActive, true), productScope)),
       tx
         .select({ value: count() })
         .from(products)
@@ -562,7 +588,8 @@ export async function getWarehouseDashboardData(tx: Tx, companyId: string) {
           and(
             eq(products.companyId, companyId),
             eq(products.isActive, true),
-            sql`coalesce((select sum(soh.qty) from stock_on_hand soh where soh.company_id = ${companyId} and soh.product_id = ${products.id}), 0) <= ${products.minStock}`,
+            productScope,
+            sql`coalesce((select sum(soh.qty) from stock_on_hand soh where soh.company_id = ${companyId} and soh.product_id = ${products.id}${warehouseStock}), 0) <= ${products.minStock}`,
           ),
         ),
       tx
@@ -574,7 +601,12 @@ export async function getWarehouseDashboardData(tx: Tx, companyId: string) {
           paymentStatus: stockReceipts.paymentStatus,
         })
         .from(stockReceipts)
-        .where(eq(stockReceipts.companyId, companyId))
+        .where(
+          and(
+            eq(stockReceipts.companyId, companyId),
+            warehouseId ? eq(stockReceipts.warehouseId, warehouseId) : undefined,
+          ),
+        )
         .orderBy(desc(stockReceipts.createdAt))
         .limit(5),
       tx
@@ -586,7 +618,17 @@ export async function getWarehouseDashboardData(tx: Tx, companyId: string) {
           total: stockDocuments.total,
         })
         .from(stockDocuments)
-        .where(eq(stockDocuments.companyId, companyId))
+        .where(
+          and(
+            eq(stockDocuments.companyId, companyId),
+            warehouseId
+              ? or(
+                  eq(stockDocuments.warehouseId, warehouseId),
+                  eq(stockDocuments.toWarehouseId, warehouseId),
+                )
+              : undefined,
+          ),
+        )
         .orderBy(desc(stockDocuments.createdAt))
         .limit(5),
       tx
@@ -610,7 +652,12 @@ export async function getWarehouseDashboardData(tx: Tx, companyId: string) {
         .from(stockMovements)
         .leftJoin(products, eq(stockMovements.productId, products.id))
         .leftJoin(warehouses, eq(stockMovements.warehouseId, warehouses.id))
-        .where(eq(stockMovements.companyId, companyId))
+        .where(
+          and(
+            eq(stockMovements.companyId, companyId),
+            warehouseId ? eq(stockMovements.warehouseId, warehouseId) : undefined,
+          ),
+        )
         .orderBy(desc(stockMovements.createdAt))
         .limit(8),
       tx

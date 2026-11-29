@@ -672,6 +672,7 @@ export async function getExpiringBatchDashboard(
   companyId: string,
   withinDays: number,
   limit = 15,
+  warehouseId?: string,
 ) {
   const today = todayISO();
   const cutoffDate = new Date(`${today}T00:00:00Z`);
@@ -682,6 +683,7 @@ export async function getExpiringBatchDashboard(
     isNotNull(stockBatches.expiryDate),
     lte(stockBatches.expiryDate, cutoff),
     sql`${stockBatches.qty} > 0`,
+    warehouseId ? eq(stockBatches.warehouseId, warehouseId) : undefined,
   );
   const rows = await tx
     .select({

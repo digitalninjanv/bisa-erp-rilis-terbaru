@@ -547,7 +547,7 @@ export async function countReservationsSummary(
 /** Ringkasan stok dalam perjalanan (transfer dua tahap yang belum diterima). */
 export async function getInTransitSummary(tx: Tx, companyId: string) {
   const docs = await tx
-    .select({ id: stockDocuments.id, total: stockDocuments.total })
+    .select({ id: stockDocuments.id, total: stockDocuments.total, date: stockDocuments.date })
     .from(stockDocuments)
     .where(
       and(
@@ -556,7 +556,16 @@ export async function getInTransitSummary(tx: Tx, companyId: string) {
         eq(stockDocuments.status, "in_transit"),
       ),
     );
-  if (docs.length === 0) return { documents: 0, totalQty: "0", totalValue: "0" };
+  if (docs.length === 0) {
+    return {
+      documents: 0,
+      totalQty: "0",
+      totalValue: "0",
+      /** F-37: tanggal dokumen in-transit tertua; null bila tidak ada. */
+      oldestDate: null,
+      oldestDays: null,
+    };
+  }
   const lines = await tx
     // FIX-GDG Tahap 2 (GDG1-07): yang masih "dalam perjalanan" adalah
     // SISA kirim (qty − receivedQty) sesudah penerimaan sebagian,
@@ -572,9 +581,20 @@ export async function getInTransitSummary(tx: Tx, companyId: string) {
         ),
       ),
     );
+  // Umur tertua dihitung dari tanggal dokumen (bukan waktu posting),
+  // sehingga transfer yang sudah lama mengendap tetap terlihat menua.
+  const oldestDate = docs.reduce(
+    (oldest, doc) => (doc.date < oldest ? doc.date : oldest),
+    docs[0]!.date,
+  );
+  const today = new Date(`${todayISO()}T00:00:00Z`).getTime();
+  const oldest = new Date(`${oldestDate}T00:00:00Z`).getTime();
+  const oldestDays = Math.max(0, Math.floor((today - oldest) / 86_400_000));
   return {
     documents: docs.length,
     totalQty: toDb(lines.reduce((sum, row) => sum.plus(d(row.qty).minus(row.receivedQty)), d(0))),
     totalValue: toDb(docs.reduce((sum, doc) => sum.plus(doc.total), d(0))),
+    oldestDate,
+    oldestDays,
   };
 }

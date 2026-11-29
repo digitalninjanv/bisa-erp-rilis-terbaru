@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Plus, Search } from "lucide-react";
+import { ArrowLeft, Download, Plus, Search } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { listReceiptHistory, listSuppliers, listWarehouses } from "@/server/catalog";
 import { requirePermissionPage } from "@/lib/session";
@@ -93,6 +93,19 @@ export default async function ReceiptHistoryPage({
     returnStatus: params.returnStatus,
   };
 
+  const exportParams = new URLSearchParams();
+  for (const [key, value] of Object.entries({
+    q: params.q,
+    from: params.from,
+    to: params.to,
+    supplier: params.supplier,
+    warehouse: params.warehouse,
+    status: params.status,
+    source: sourceFilter,
+  })) {
+    if (value) exportParams.set(key, value);
+  }
+
   return (
     <div>
       <Link
@@ -106,12 +119,22 @@ export default async function ReceiptHistoryPage({
         title="Riwayat penerimaan"
         description="Arsip dan status penerimaan barang gudang, faktur pemasok, dan penyelesaian retur."
         actions={
-          <Link
-            href="/app/gudang/penerimaan"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            <Plus className="size-3.5" /> Penerimaan baru
-          </Link>
+          <>
+            <Link
+              href={`/api/export/receipts${
+                exportParams.size > 0 ? `?${exportParams.toString()}` : ""
+              }`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+            >
+              <Download className="size-3.5" /> Unduh CSV
+            </Link>
+            <Link
+              href="/app/gudang/penerimaan"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <Plus className="size-3.5" /> Penerimaan baru
+            </Link>
+          </>
         }
       />
 
