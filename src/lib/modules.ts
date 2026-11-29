@@ -180,6 +180,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { label: "Penyesuaian", href: "/app/gudang/penyesuaian", icon: ClipboardList, permission: "inventory.view", group: "Operasi Stok" },
       { label: "Transfer", href: "/app/gudang/transfer", icon: Truck, permission: "inventory.view", group: "Operasi Stok" },
       { label: "Stok opname", href: "/app/gudang/opname", icon: ClipboardCheck, permission: "inventory.view", group: "Operasi Stok" },
+      { label: "Persetujuan", href: "/app/gudang/persetujuan", icon: Inbox, permission: "inventory.manage", group: "Operasi Stok" },
       { label: "Ringkasan data master", href: "/app/gudang/master-data", icon: Database, permission: "inventory.view", group: "Data Master" },
       { label: "Produk", href: "/app/gudang/produk", icon: Package, permission: "inventory.view", group: "Data Master" },
       { label: "Pemasok & pelanggan", href: "/app/gudang/pemasok", icon: Users, permission: "inventory.view", group: "Data Master" },

@@ -146,7 +146,7 @@ async function resetCompanyData() {
     // A-24 T3 (celah terbukti di tahap itu): opname_tasks (migrasi
     // 0054) WAJIB ikut dibersihkan — tanpa baris ini tugas opname
     // hasil aktivitas demo bertahan melewati reseed sebagai yatim.
-    "opname_tasks",
+    "opname_tasks", "opname_count_snapshot", "opname_count_sessions", // F-01: snapshot lebih dulu (anak sesi), keduanya sebelum stock_documents
     "party_credits",
     "party_payments",
     // A-24 T7 (celah terbukti di tahap itu): keluarga HR operasional

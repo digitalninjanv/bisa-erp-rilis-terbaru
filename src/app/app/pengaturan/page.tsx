@@ -24,6 +24,7 @@ import { CustomerGroupManager, GroupPriceTable } from "@/components/pengaturan/g
 import { SettingsPageFrame } from "@/components/pengaturan/settings-page-frame";
 import {
   AdjustmentReasonsEditor,
+  OpnameApprovalThresholdEditor,
   OpnameCycleEditor,
 } from "@/components/pengaturan/warehouse-ops-config";
 import { resolveAdjustmentReasons } from "@/lib/adjustment-reasons";
@@ -435,6 +436,9 @@ export default async function SettingsPage({
             warehouses={data.warehouses.map((row) => ({ id: row.id, name: row.name }))}
             categories={data.categories.map((row) => ({ id: row.id, name: row.name }))}
             initialConfig={sanitizeOpnameCycleConfig(settings.opnameCycle)}
+          />
+          <OpnameApprovalThresholdEditor
+            initialThreshold={settings.opnameApprovalThreshold ?? null}
           />
         </div>
 

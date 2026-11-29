@@ -20,7 +20,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { CountBreakdownComponent } from "@/lib/packaging";
 import { accounts, journalEntries, partyOpeningBalances } from "./accounting";
-import { categories, productPackagings, products, suppliers } from "./catalog";
+import { productPackagings, products, suppliers } from "./catalog";
 import { departments, employees } from "./hr";
 import { warehouses } from "./platform";
 
@@ -583,6 +583,15 @@ export const supplierReturnAllocations = pgTable(
     index("supplier_return_allocations_opening_idx").on(t.openingId),
   ],
 );
+/** Ringkasan movement gudang yang terjadi setelah hitung opname dimulai. */
+export type OpnameCountException = {
+  productId: string;
+  qty: string;
+  type: string;
+  referenceNumber: string | null;
+  date: string;
+};
+
 export const stockDocuments = pgTable(
   "stock_documents",
   {
@@ -619,6 +628,12 @@ export const stockDocuments = pgTable(
     // dua tahap ditutup sebagai selisih perjalanan (barang hilang/
     // rusak di jalan). Null = tidak ada selisih yang ditutup.
     differenceReason: text("difference_reason"),
+    // Batch 1 Gudang (F-01): snapshot/cutoff opname. Saat hitung dimulai
+    // lewat sesi snapshot, waktu mulai disimpan di sini; movement gudang
+    // untuk produk yang dihitung setelah waktu itu dicatat sebagai
+    // pengecualian (bukan diblokir). Hanya opname bersesi yang mengisinya.
+    countStartedAt: timestamp("count_started_at", { withTimezone: true }),
+    countExceptions: jsonb("count_exceptions").$type<OpnameCountException[]>(),
     postedAt: timestamp("posted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -668,42 +683,6 @@ export const stockDocumentLines = pgTable(
     reason: text("reason"),
   },
   (t) => [index("stock_document_lines_doc_idx").on(t.documentId)],
-);
-/**
- * A-24 T3 (pola G3): tugas opname — lapisan penugasan DI ATAS domain
- * opname yang sudah ada, bukan status dokumen baru. Opname tetap
- * dibuat & terposting lewat createOpname seperti sebelumnya; tabel
- * ini hanya mencatat siapa ditugasi menghitung gudang/kategori apa,
- * dan tugas berstatus `open` selesai otomatis saat yang ditugasi
- * memposting opname untuk gudang tugasnya (atau ditandai selesai /
- * dibatalkan manual). Tidak ada baris stok/jurnal yang bergantung
- * pada tabel ini.
- */
-export const opnameTasks = pgTable(
-  "opname_tasks",
-  {
-    id: uuid("id").primaryKey().default(sql`uuidv7()`),
-    companyId: text("company_id").notNull(),
-    warehouseId: uuid("warehouse_id")
-      .notNull()
-      .references(() => warehouses.id),
-    categoryId: uuid("category_id").references(() => categories.id),
-    /** Pengguna (member perusahaan) yang ditugasi menghitung. */
-    assigneeId: text("assignee_id").notNull(),
-    dueDate: date("due_date"),
-    status: text("status").notNull().default("open"), // open | done | cancelled
-    /** Dokumen opname yang menyelesaikan tugas (terisi saat selesai). */
-    documentId: uuid("document_id").references(() => stockDocuments.id),
-    notes: text("notes"),
-    createdBy: text("created_by"),
-    completedBy: text("completed_by"),
-    completedAt: timestamp("completed_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    index("opname_tasks_company_status_idx").on(t.companyId, t.status),
-    index("opname_tasks_company_assignee_idx").on(t.companyId, t.assigneeId, t.status),
-  ],
 );
 /* ------------------------------------------------------------------ */
 /* SIM-2 S7B-2 (§3) — Purchase Request                                 */

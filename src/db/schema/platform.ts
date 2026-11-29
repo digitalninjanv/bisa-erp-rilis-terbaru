@@ -175,6 +175,15 @@ export const companySettings = pgTable("company_settings", {
     precision: 19,
     scale: 4,
   }).default("1000000"),
+  // Batch 1 Gudang (F-02): maker-checker untuk stok opname. Bila terisi,
+  // opname dengan total nilai selisih absolut (Σ |delta| × cost) MELEBIHI
+  // ambang disimpan sebagai `pending` — tanpa gerakan/jurnal — sampai
+  // pengguna lain menyetujuinya. Null = approval mati (opname langsung
+  // terposting). Bawaan Rp1.000.000 mengikuti ambang penyesuaian.
+  opnameApprovalThreshold: numeric("opname_approval_threshold", {
+    precision: 19,
+    scale: 4,
+  }).default("1000000"),
   // POS-DISC-01 (D-10): manual line discounts above this percent of the
   // line gross require the `pos.discount` permission.
   posDiscountThresholdPercent: numeric("pos_discount_threshold_percent", { precision: 5, scale: 2 }).notNull().default("10"),

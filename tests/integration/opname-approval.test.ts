@@ -1,0 +1,551 @@
+import { describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  companySettings,
+  journalEntries,
+  opnameCountSessions,
+  opnameCountSnapshot,
+  products,
+  stockDocuments,
+  stockDocumentLines,
+  stockMovements,
+  stockOnHand,
+  warehouses,
+} from "@/db/schema";
+import {
+  applyStockMovement,
+  approveOpname,
+  createAdjustment,
+  createOpname,
+  listWarehouseApprovalInbox,
+  rejectOpname,
+  startOpnameCount,
+} from "@/server/inventory";
+import { createPurchaseRequest } from "@/server/purchase-requests";
+import { AppError } from "@/lib/errors";
+import { d } from "@/lib/money";
+import { todayISO } from "@/lib/format";
+import { makeRollbackTransaction } from "../helpers/rollback-transaction";
+
+// Batch 1 Gudang (F-01/F-02/F-03/F-38): approval opname, alasan selisih
+// per baris, snapshot/cutoff hitung, dan inbox persetujuan gudang.
+// Semua skenario berjalan dalam transaksi rollback di perusahaan demo.
+
+const ORG_ID = "01900000-0000-7000-8000-000000000001";
+const MAKER = "01900000-0000-7000-8000-000000000010";
+const CHECKER = "01900000-0000-7000-8000-000000000011";
+const suffix = crypto.randomUUID().slice(0, 8);
+const today = todayISO();
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+const rollbackTransaction = makeRollbackTransaction(ORG_ID);
+
+async function defaultWarehouse(tx: Tx) {
+  const [warehouse] = await tx
+    .select()
+    .from(warehouses)
+    .where(and(eq(warehouses.companyId, ORG_ID), eq(warehouses.isDefault, true)))
+    .limit(1);
+  expect(warehouse).toBeDefined();
+  return warehouse;
+}
+
+async function setThresholds(
+  tx: Tx,
+  value: { opname: string | null; adjustment?: string | null },
+) {
+  await tx
+    .update(companySettings)
+    .set({
+      opnameApprovalThreshold: value.opname,
+      ...(value.adjustment !== undefined
+        ? { adjustmentApprovalThreshold: value.adjustment }
+        : {}),
+    })
+    .where(eq(companySettings.companyId, ORG_ID));
+}
+
+async function makeStockedProduct(
+  tx: Tx,
+  input: { warehouseId: string; cost: string; qty: string; label: string; openedAt?: Date },
+) {
+  const [product] = await tx
+    .insert(products)
+    .values({
+      companyId: ORG_ID,
+      sku: `OPN-APP-${input.label}-${suffix}`,
+      name: `Produk Uji Opname ${input.label} ${suffix}`,
+      costPrice: input.cost,
+      salePrice: input.cost,
+      trackStock: true,
+    })
+    .returning({ id: products.id, name: products.name });
+  if (input.openedAt) {
+    // Stempel pembukaan eksplisit (dipakai skenario snapshot): baris
+    // stock_movements append-only tidak dapat di-update, jadi waktu
+    // dibekukan saat INSERT.
+    await tx.insert(stockOnHand).values({
+      companyId: ORG_ID,
+      warehouseId: input.warehouseId,
+      productId: product.id,
+      qty: input.qty,
+    });
+    await tx.insert(stockMovements).values({
+      companyId: ORG_ID,
+      warehouseId: input.warehouseId,
+      productId: product.id,
+      movementType: "opening",
+      date: today,
+      qty: input.qty,
+      unitCost: input.cost,
+      createdBy: MAKER,
+      createdAt: input.openedAt,
+    });
+  } else {
+    await applyStockMovement(tx, {
+      companyId: ORG_ID,
+      warehouseId: input.warehouseId,
+      productId: product.id,
+      delta: input.qty,
+      unitCost: input.cost,
+      movementType: "opening",
+      userId: MAKER,
+    });
+  }
+  return product;
+}
+
+async function stockQty(tx: Tx, warehouseId: string, productId: string) {
+  const [row] = await tx
+    .select({ qty: stockOnHand.qty })
+    .from(stockOnHand)
+    .where(
+      and(
+        eq(stockOnHand.companyId, ORG_ID),
+        eq(stockOnHand.warehouseId, warehouseId),
+        eq(stockOnHand.productId, productId),
+      ),
+    )
+    .limit(1);
+  return d(row?.qty ?? 0);
+}
+
+async function opnameJournal(tx: Tx, documentId: string) {
+  const [entry] = await tx
+    .select({ id: journalEntries.id })
+    .from(journalEntries)
+    .where(
+      and(
+        eq(journalEntries.companyId, ORG_ID),
+        eq(journalEntries.sourceType, "opname"),
+        eq(journalEntries.sourceId, documentId),
+      ),
+    )
+    .limit(1);
+  return entry;
+}
+
+async function opnameMovementCount(tx: Tx, documentId: string) {
+  const rows = await tx
+    .select({ id: stockMovements.id })
+    .from(stockMovements)
+    .where(
+      and(
+        eq(stockMovements.companyId, ORG_ID),
+        eq(stockMovements.referenceType, "opname"),
+        eq(stockMovements.referenceId, documentId),
+      ),
+    );
+  return rows.length;
+}
+
+describe("approval opname (F-02)", () => {
+  it("di atas ambang → pending tanpa stok/jurnal; pembuat tidak bisa approve sendiri; checker memposting sekali", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000" });
+      const warehouse = await defaultWarehouse(tx);
+      const product = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "10000",
+        qty: "10",
+        label: "A",
+      });
+
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        lines: [{ productId: product.id, countedQty: 0, reason: "Barang hilang" }],
+      });
+      expect(created.status).toBe("pending");
+
+      // Pending = belum ada gerakan/jurnal; stok fisik belum berubah.
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("10.00");
+      expect(await opnameJournal(tx, created.id)).toBeUndefined();
+      expect(await opnameMovementCount(tx, created.id)).toBe(0);
+
+      const [doc] = await tx
+        .select()
+        .from(stockDocuments)
+        .where(eq(stockDocuments.id, created.id));
+      expect(doc.status).toBe("pending");
+      expect(d(doc.total).toFixed(2)).toBe("100000.00");
+      const [line] = await tx
+        .select()
+        .from(stockDocumentLines)
+        .where(eq(stockDocumentLines.documentId, doc.id));
+      expect(line.reason).toBe("Barang hilang");
+      expect(d(line.systemQty ?? "0").toFixed(2)).toBe("10.00");
+      expect(d(line.qty).toFixed(2)).toBe("-10.00");
+
+      await expect(
+        approveOpname(tx, { companyId: ORG_ID, userId: MAKER, documentId: doc.id }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      const approved = await approveOpname(tx, {
+        companyId: ORG_ID,
+        userId: CHECKER,
+        documentId: doc.id,
+      });
+      expect(approved.status).toBe("posted");
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("0.00");
+      expect(await opnameMovementCount(tx, doc.id)).toBe(1);
+      expect(await opnameJournal(tx, doc.id)).toBeDefined();
+
+      const [posted] = await tx
+        .select()
+        .from(stockDocuments)
+        .where(eq(stockDocuments.id, doc.id));
+      expect(posted.status).toBe("posted");
+      expect(posted.approvedBy).toBe(CHECKER);
+      expect(posted.approvedAt).not.toBeNull();
+      expect(posted.postedAt).not.toBeNull();
+
+      await expect(
+        approveOpname(tx, { companyId: ORG_ID, userId: CHECKER, documentId: doc.id }),
+      ).rejects.toBeInstanceOf(AppError);
+    });
+  });
+
+  it("tolak pending → rejected beralasan tanpa stok/jurnal", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000" });
+      const warehouse = await defaultWarehouse(tx);
+      const product = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "10000",
+        qty: "5",
+        label: "B",
+      });
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        lines: [{ productId: product.id, countedQty: 0, reason: "Rak kosong" }],
+      });
+      expect(created.status).toBe("pending");
+
+      await expect(
+        rejectOpname(tx, {
+          companyId: ORG_ID,
+          userId: MAKER,
+          documentId: created.id,
+          reason: "Tidak boleh menolak sendiri",
+        }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      const rejected = await rejectOpname(tx, {
+        companyId: ORG_ID,
+        userId: CHECKER,
+        documentId: created.id,
+        reason: "Salah hitung — hitung ulang",
+      });
+      expect(rejected.status).toBe("rejected");
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("5.00");
+      expect(await opnameJournal(tx, created.id)).toBeUndefined();
+      expect(await opnameMovementCount(tx, created.id)).toBe(0);
+
+      const [doc] = await tx
+        .select()
+        .from(stockDocuments)
+        .where(eq(stockDocuments.id, created.id));
+      expect(doc.status).toBe("rejected");
+      expect(doc.rejectionReason).toBe("Salah hitung — hitung ulang");
+    });
+  });
+
+  it("ambang kosong → langsung posted seperti perilaku lama", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: null });
+      const warehouse = await defaultWarehouse(tx);
+      const product = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "10000",
+        qty: "4",
+        label: "C",
+      });
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        lines: [{ productId: product.id, countedQty: 0, reason: "Stok habis" }],
+      });
+      expect(created.status).toBe("posted");
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("0.00");
+      expect(await opnameJournal(tx, created.id)).toBeDefined();
+    });
+  });
+
+  it("alasan per baris tersimpan apa adanya untuk setiap baris selisih", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000000" });
+      const warehouse = await defaultWarehouse(tx);
+      const first = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "1000",
+        qty: "10",
+        label: "D1",
+      });
+      const second = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "1000",
+        qty: "8",
+        label: "D2",
+      });
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        lines: [
+          { productId: first.id, countedQty: 9, reason: "Satu unit rusak" },
+          { productId: second.id, countedQty: 10, reason: "Salah input penerimaan" },
+        ],
+      });
+      const lines = await tx
+        .select()
+        .from(stockDocumentLines)
+        .where(eq(stockDocumentLines.documentId, created.id));
+      const reasonByProduct = new Map(lines.map((line) => [line.productId, line.reason]));
+      expect(reasonByProduct.get(first.id)).toBe("Satu unit rusak");
+      expect(reasonByProduct.get(second.id)).toBe("Salah input penerimaan");
+    });
+  });
+});
+
+describe("snapshot/cutoff opname (F-01)", () => {
+  it("snapshot dipakai untuk delta; stok berubah setelah hitung tetap ada", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000000" });
+      const warehouse = await defaultWarehouse(tx);
+      const product = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "1000",
+        qty: "10",
+        label: "E",
+        // Urutan waktu nyata: movement pembukaan terjadi SEBELUM sesi
+        // hitung, sehingga hanya penjualan setelah hitung yang menjadi
+        // pengecualian.
+        openedAt: new Date(Date.now() - 120_000),
+      });
+
+      const session = await startOpnameCount(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+      });
+      const snapshots = await tx
+        .select()
+        .from(opnameCountSnapshot)
+        .where(
+          and(
+            eq(opnameCountSnapshot.companyId, ORG_ID),
+            eq(opnameCountSnapshot.sessionId, session.id),
+            eq(opnameCountSnapshot.productId, product.id),
+          ),
+        );
+      expect(snapshots).toHaveLength(1);
+      expect(d(snapshots[0].systemQty).toFixed(2)).toBe("10.00");
+
+      // Simulasikan hitung berjalan lama: snapshots. Mulai waktu sesi
+      // dimundurkan agar movement berikutnya jelas "setelah hitung mulai".
+      await tx
+        .update(opnameCountSessions)
+        .set({ startedAt: new Date(Date.now() - 60_000) })
+        .where(eq(opnameCountSessions.id, session.id));
+      await applyStockMovement(tx, {
+        companyId: ORG_ID,
+        warehouseId: warehouse.id,
+        productId: product.id,
+        delta: "-2",
+        unitCost: "1000",
+        movementType: "sale",
+        referenceType: "sale",
+        referenceNumber: `SALE-${suffix}`,
+        userId: MAKER,
+      });
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("8.00");
+
+      // Hitung fisik 10 (sama dengan snapshot) → delta 0. Bila server
+      // menghitung dari stok saat ini, akan muncul delta +2 dan penjualan
+      // di atas hilang. Snapshot membuat penjualan tetap ada.
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        sessionId: session.id,
+        acknowledgeMovements: true,
+        lines: [{ productId: product.id, countedQty: 10 }],
+      });
+      expect(created.status).toBe("posted");
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("8.00");
+      expect(await opnameMovementCount(tx, created.id)).toBe(0);
+
+      const [doc] = await tx
+        .select()
+        .from(stockDocuments)
+        .where(eq(stockDocuments.id, created.id));
+      expect(doc.countStartedAt).not.toBeNull();
+      expect(doc.countExceptions).toHaveLength(1);
+      expect(doc.countExceptions?.[0]?.productId).toBe(product.id);
+
+      const [usedSession] = await tx
+        .select()
+        .from(opnameCountSessions)
+        .where(eq(opnameCountSessions.id, session.id));
+      expect(usedSession.status).toBe("used");
+      expect(usedSession.documentId).toBe(created.id);
+    });
+  });
+
+  it("movement setelah mulai tanpa acknowledge → CONFLICT; dengan acknowledge → posted + countExceptions", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000000" });
+      const warehouse = await defaultWarehouse(tx);
+      const product = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "1000",
+        qty: "10",
+        label: "F",
+        // Sama seperti skenario E: pembukaan mendahului sesi hitung.
+        openedAt: new Date(Date.now() - 120_000),
+      });
+      const session = await startOpnameCount(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        categoryId: null,
+      });
+      await tx
+        .update(opnameCountSessions)
+        .set({ startedAt: new Date(Date.now() - 60_000) })
+        .where(eq(opnameCountSessions.id, session.id));
+      await applyStockMovement(tx, {
+        companyId: ORG_ID,
+        warehouseId: warehouse.id,
+        productId: product.id,
+        delta: "-1",
+        unitCost: "1000",
+        movementType: "sale",
+        referenceType: "sale",
+        referenceNumber: `SALE-CONFLICT-${suffix}`,
+        userId: MAKER,
+      });
+
+      await expect(
+        createOpname(tx, {
+          companyId: ORG_ID,
+          userId: MAKER,
+          warehouseId: warehouse.id,
+          date: today,
+          sessionId: session.id,
+          lines: [{ productId: product.id, countedQty: 10 }],
+        }),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+        message: expect.stringContaining("1 pergerakan"),
+      });
+
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        sessionId: session.id,
+        acknowledgeMovements: true,
+        lines: [{ productId: product.id, countedQty: 10 }],
+      });
+      expect(created.status).toBe("posted");
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("9.00");
+      const [doc] = await tx
+        .select()
+        .from(stockDocuments)
+        .where(eq(stockDocuments.id, created.id));
+      expect(doc.countExceptions).toHaveLength(1);
+      expect(doc.countExceptions?.[0]?.type).toBe("sale");
+      expect(doc.countExceptions?.[0]?.referenceNumber).toBe(`SALE-CONFLICT-${suffix}`);
+    });
+  });
+});
+
+describe("inbox persetujuan gudang (F-38)", () => {
+  it("mengagregasi penyesuaian pending, opname pending, dan PR submitted", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000", adjustment: "1000" });
+      const warehouse = await defaultWarehouse(tx);
+      const product = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "10000",
+        qty: "10",
+        label: "G",
+      });
+
+      const adjustment = await createAdjustment(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        type: "adjustment",
+        reason: "Uji inbox penyesuaian",
+        lines: [{ productId: product.id, qty: "-1" }],
+      });
+      expect(adjustment.status).toBe("pending");
+
+      const opname = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        lines: [{ productId: product.id, countedQty: 8, reason: "Uji inbox opname" }],
+      });
+      expect(opname.status).toBe("pending");
+
+      const request = await createPurchaseRequest(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        date: today,
+        notes: "Uji inbox PR",
+        lines: [{ productId: product.id, qty: "1", estimatedPrice: "25000" }],
+      });
+      expect(request.status).toBe("submitted");
+
+      const inbox = await listWarehouseApprovalInbox(tx, ORG_ID);
+      const mine = inbox.filter((row) =>
+        [adjustment.id, opname.id, request.id].includes(row.id),
+      );
+      expect(mine).toHaveLength(3);
+      expect(mine.find((row) => row.id === adjustment.id)?.kind).toBe("stock_adjustment");
+      expect(mine.find((row) => row.id === opname.id)?.kind).toBe("opname");
+      expect(mine.find((row) => row.id === request.id)?.kind).toBe("purchase_request");
+      expect(mine.find((row) => row.id === opname.id)?.amount).toBe("20000.0000");
+      expect(mine.find((row) => row.id === request.id)?.amount).toBe("25000.0000");
+      expect(mine.every((row) => row.ageDays >= 0)).toBe(true);
+    });
+  });
+});

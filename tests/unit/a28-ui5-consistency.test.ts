@@ -245,8 +245,9 @@ describe("UX-A04 & UX-B05 — penjaga pola sumber", () => {
   });
 
   it("Opname: ProductPicker dipanggil dengan autoFocus (pola Mode Operasi)", () => {
-    const form = readFileSync("src/components/gudang/opname-form.tsx", "utf8");
-    expect(form).toContain("scanMode autoFocus");
+    const form = readFileSync("src/components/gudang/opname-count-workspace.tsx", "utf8");
+    expect(form).toContain("scanMode");
+    expect(form).toContain("autoFocus");
     const picker = readFileSync("src/components/gudang/product-picker.tsx", "utf8");
     expect(picker).toContain("if (autoFocus) inputRef.current?.focus()");
   });
