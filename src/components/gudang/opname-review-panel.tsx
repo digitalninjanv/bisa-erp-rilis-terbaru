@@ -13,6 +13,7 @@ import type { OpnameCountSummary } from "@/lib/gudang/opname-count";
 export type OpnameReviewFilter = "all" | "diff" | "match";
 
 export type OpnameMovementException = {
+  id: string;
   productId: string;
   productName: string;
   qty: string;
@@ -166,8 +167,8 @@ export function OpnameReviewPanel({
                   onChange={(event) => onAcknowledgedChange(event.target.checked)}
                   className="mt-0.5 size-4"
                 />
-                Saya sudah memeriksa pergerakan di atas dan tetap melanjutkan dengan snapshot
-                hitung.
+                Saya sudah memeriksa pergerakan di atas dan memastikan angka fisik masih
+                relevan dengan stok terkini.
               </label>
             </div>
           </div>

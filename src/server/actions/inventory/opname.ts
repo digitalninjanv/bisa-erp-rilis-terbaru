@@ -43,7 +43,9 @@ const opnameSchema = z.object({
   idempotencyKey: z.string().trim().min(1).max(80).optional(),
   // Batch 1 Gudang (F-01): sesi snapshot hitung + konfirmasi movement.
   sessionId: z.string().uuid().optional().nullable(),
-  acknowledgeMovements: z.boolean().optional(),
+  acknowledgeMovements: z
+    .union([z.boolean(), z.array(z.string().uuid()).max(10_000)])
+    .optional(),
   lines: z
     .array(
       z.object({
@@ -81,7 +83,7 @@ export async function createOpnameAction(input: z.input<typeof opnameSchema>) {
         notes: data.notes,
         idempotencyKey: data.idempotencyKey ?? null,
         sessionId: data.sessionId ?? null,
-        acknowledgeMovements: data.acknowledgeMovements === true,
+        acknowledgeMovements: data.acknowledgeMovements,
         requireLineReasons: true,
         lines: data.lines,
       }),

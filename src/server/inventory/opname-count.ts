@@ -14,7 +14,35 @@ import {
 import { AppError } from "@/lib/errors";
 import { assertWarehouseOwned } from "./movements";
 
+/**
+ * Guard hapus produk: produk yang pernah masuk snapshot sesi hitung
+ * (termasuk sesi yang ditinggalkan) tidak boleh dihapus dengan error FK
+ * mentah; arahkan ke nonaktifkan.
+ */
+export async function assertProductNotInOpnameSnapshot(
+  tx: Tx,
+  companyId: string,
+  productId: string,
+): Promise<void> {
+  const [row] = await tx
+    .select({ value: sql<number>`count(*)::int` })
+    .from(opnameCountSnapshot)
+    .where(
+      and(
+        eq(opnameCountSnapshot.companyId, companyId),
+        eq(opnameCountSnapshot.productId, productId),
+      ),
+    );
+  if ((row?.value ?? 0) > 0) {
+    throw new AppError(
+      "CONFLICT",
+      "Produk pernah masuk sesi hitung opname. Nonaktifkan produk alih-alih menghapus.",
+    );
+  }
+}
+
 export type OpnameCountMovement = {
+  id: string;
   productId: string;
   productName: string;
   qty: string;
@@ -94,6 +122,7 @@ export async function listOpnameCountMovements(
   if (input.productIds.length === 0) return [];
   const rows = await tx
     .select({
+      id: stockMovements.id,
       productId: stockMovements.productId,
       productName: products.name,
       qty: stockMovements.qty,

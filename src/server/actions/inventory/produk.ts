@@ -33,7 +33,7 @@ import {
   suppliers,
   units,
 } from "@/db/schema";
-import { getStock } from "@/server/inventory";
+import { assertProductNotInOpnameSnapshot, getStock } from "@/server/inventory";
 import {
   assertBarcodeAvailable,
   findProductByAnyBarcode,
@@ -520,6 +520,7 @@ export async function deleteProductAction(id: string) {
           "Produk memiliki data nomor seri unit. Nonaktifkan produk alih-alih menghapus.",
         );
       }
+      await assertProductNotInOpnameSnapshot(tx, ctx.company.id, productId);
 
       // Only zero-qty on-hand leftovers can remain at this point; remove them
       // with the product so no orphan stock rows are left behind.

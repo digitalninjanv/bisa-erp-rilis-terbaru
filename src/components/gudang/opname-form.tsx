@@ -515,7 +515,10 @@ export function OpnameForm({
       date,
       notes: notes || undefined,
       sessionId,
-      acknowledgeMovements: movementExceptions.length > 0 ? acknowledgedMovements : undefined,
+      acknowledgeMovements:
+        movementExceptions.length > 0
+          ? movementExceptions.map((movement) => movement.id)
+          : undefined,
       lines,
     });
     setBusy(false);

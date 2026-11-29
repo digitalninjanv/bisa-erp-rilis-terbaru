@@ -113,8 +113,13 @@ export async function createOpname(
     idempotencyKey?: string | null;
     /** Batch 1 Gudang (F-01): sesi snapshot hitung (opsional). */
     sessionId?: string | null;
-    /** Batch 1 Gudang (F-01): konfirmasi sadar atas movement setelah hitung. */
-    acknowledgeMovements?: boolean;
+    /**
+     * Batch 1 Gudang (F-01): konfirmasi movement setelah hitung.
+     * Array = ID movement yang benar-benar dilihat pengguna (dicek ulang
+     * terhadap daftar saat posting). `true` dipertahankan untuk pemanggil
+     * domain lama; action UI selalu mengirim array.
+     */
+    acknowledgeMovements?: boolean | string[];
     /** Action publik menuntut alasan untuk setiap baris selisih ≠ 0. */
     requireLineReasons?: boolean;
     lines: CreateOpnameLine[];
@@ -191,14 +196,23 @@ export async function createOpname(
         productIds: opnameProductIds,
       })
     : [];
-  if (countMovements.length > 0 && input.acknowledgeMovements !== true) {
-    throw new AppError(
-      "CONFLICT",
-      `Ada ${countMovements.length} pergerakan stok gudang untuk produk yang dihitung setelah hitung dimulai. ` +
-        "Tinjau pergerakan tersebut; delta opname tetap memakai snapshot saat hitung mulai. " +
-        "Kirim ulang dengan konfirmasi (acknowledgeMovements) setelah memeriksanya.",
-      { count: countMovements.length },
-    );
+  if (countMovements.length > 0) {
+    const seen = Array.isArray(input.acknowledgeMovements)
+      ? new Set(input.acknowledgeMovements)
+      : null;
+    const currentIds = new Set(countMovements.map((movement) => movement.id));
+    const staleAcknowledgement =
+      seen !== null &&
+      (seen.size !== currentIds.size ||
+        [...currentIds].some((id) => !seen.has(id)));
+    if (seen === null ? input.acknowledgeMovements !== true : staleAcknowledgement) {
+      throw new AppError(
+        "CONFLICT",
+        `Ada ${countMovements.length} pergerakan stok gudang untuk produk yang dihitung setelah hitung dimulai. ` +
+          "Daftar movement berubah sejak pratinjau; tinjau ulang, lalu kirim konfirmasi untuk movement yang benar-benar dilihat.",
+        { count: countMovements.length },
+      );
+    }
   }
 
   // Satu opname pending per gudang: dua dokumen pending dengan snapshot

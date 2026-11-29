@@ -30,11 +30,11 @@ Tanggal: 29 November 2026
 
 | ID temuan | Status | Alasan | Langkah berikutnya |
 |---|---|---|---|
-| A-P2-2 | Terbuka | `acknowledgeMovements` masih boolean; movement baru setelah pratinjau bisa lolos | Kirim daftar ID/hash movement yang dilihat; bandingkan saat posting |
+| A-P2-2 | Selesai | Konfirmasi kini berupa daftar ID movement; server menolak bila daftar berubah sejak pratinjau | — |
 | A-P2-4 | Sebagian | Exception count dan waktu snapshot tampil, tetapi approve inbox belum memaksa buka detail/dialog | Tambah dialog konfirmasi berisi nilai, gudang, exception; tombol di detail |
-| A-P2-6 | Terbuka | FK snapshot dapat memblokir hapus produk/gudang dengan error mentah; belum ada TTL sesi | Tambah guard delete ramah + cleanup sesi `open` |
+| A-P2-6 | Sebagian | Guard hapus produk sudah ramah; hapus gudang/kategori dan TTL sesi `open` belum | Tambah guard gudang/kategori + cleanup sesi |
 | A-P2-7 | Terbuka | Deteksi memakai `created_at` (waktu mulai transaksi), bukan watermark statement | Gunakan `clock_timestamp()`/sequence movement |
-| B-P2-1 | Sebagian | Paritas KPI vs daftar untuk mode “semua gudang” belum identik | Dukung mode semua gudang di daftar produk atau ubah tautan |
+| B-P2-1 | Sebagian | Untuk gudang terpilih KPI dan daftar kini memakai `active+hasStock+warehouse`; mode “semua gudang” belum identik | Dukung mode semua gudang di daftar produk atau ubah tautan |
 | B-P2-2 | Terverifikasi kode | Filter `returnStatus` sudah diteruskan; belum ada test integrasi khusus | Tambah test filter “Diretur penuh” |
 | G-18/G-19/G-21/G-22/G-24 | Ditunda | Vendor bill, revisi/approval PO, scoping gudang, konsistensi stok negatif, serial opname | Batch berikutnya |
 | G-11/G-14/G-20 | Ditunda | RFQ, landed cost, konsinyasi, multi-currency, forecasting, ABC | Proyek produk terpisah |

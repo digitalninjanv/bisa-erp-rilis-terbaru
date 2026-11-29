@@ -8,7 +8,7 @@ export { applyStockMovement, getStock, recomputeCostFromLedger } from "./movemen
 export { listWarehouseApprovalInbox } from "./approval-inbox";
 export type { WarehouseApprovalItem, WarehouseApprovalKind } from "./approval-inbox";
 export { approveOpname, createOpname, postOpname, rejectOpname } from "./opname";
-export { listOpnameCountMovements, listOpnameCountMovementsForSession, listOpnameCountSnapshotForProducts, startOpnameCount } from "./opname-count";
+export { assertProductNotInOpnameSnapshot, listOpnameCountMovements, listOpnameCountMovementsForSession, listOpnameCountSnapshotForProducts, startOpnameCount } from "./opname-count";
 export type { OpnameCountMovement } from "./opname-count";
 export {
   cancelOpnameTask,
