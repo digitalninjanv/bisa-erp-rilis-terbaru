@@ -14,6 +14,10 @@ import {
   OTHER_ADJUSTMENT_REASON,
   composeAdjustmentReason,
 } from "@/lib/adjustment-reasons";
+import {
+  matchAdjustmentReason,
+  type AdjustmentPrefillType,
+} from "@/lib/gudang/adjustment-prefill";
 import { d, formatIDR, formatQty } from "@/lib/money";
 import { labelClass, fieldClass } from "@/components/blocks/field-classes";
 
@@ -35,12 +39,68 @@ const TYPES = [
 // shown only for the gated types.
 const APPROVAL_GATED_TYPE_VALUES: readonly string[] = ["adjustment", "damaged", "expired", "lost"];
 
+/** Snapshot aman produk untuk baris pertama — biaya sudah disanitasi
+ *  halaman sesuai izin inventory.cost, bukan dibaca ulang klien. */
+export type AdjustmentInitial = {
+  productId: string;
+  warehouseId?: string;
+  qty?: string;
+  reason?: string;
+  batchNumber?: string;
+  type?: AdjustmentPrefillType;
+  product: {
+    name: string;
+    sku: string;
+    unitCost: string | null;
+    trackBatch: boolean;
+    packagings: NonNullable<DocLine["packagings"]>;
+  };
+};
+
+function initialReasonState(reasons: string[], initial?: AdjustmentInitial) {
+  if (!initial?.reason) {
+    return { category: reasons[0] ?? OTHER_ADJUSTMENT_REASON, detail: "" };
+  }
+  const match = matchAdjustmentReason(reasons, initial.reason);
+  if (match.category) return { category: match.category, detail: match.detail };
+  // Teks bebas tanpa kategori yang dikenal disimpan sebagai rincian —
+  // pakai "Lainnya" bila tersedia agar kategori tidak salah label.
+  return {
+    category: reasons.includes(OTHER_ADJUSTMENT_REASON)
+      ? OTHER_ADJUSTMENT_REASON
+      : (reasons[0] ?? OTHER_ADJUSTMENT_REASON),
+    detail: match.detail,
+  };
+}
+
+function initialLine(initial: AdjustmentInitial): DocLine {
+  return {
+    productId: initial.productId,
+    name: initial.product.name,
+    sku: initial.product.sku,
+    qty: initial.qty ?? "1",
+    unitCost: initial.product.unitCost ?? "",
+    systemQty: 0,
+    trackBatch: initial.product.trackBatch,
+    batchNumber: "",
+    expiryDate: "",
+    trackSerial: false,
+    serialNumbersText: "",
+    discountType: "percent",
+    discountValue: "",
+    packagings: initial.product.packagings,
+    packagingId: "",
+    baseUnitCost: initial.product.unitCost ?? undefined,
+  };
+}
+
 export function AdjustmentForm({
   warehouses,
   defaultWarehouseId,
   today,
   approvalThreshold,
   reasons,
+  initial,
 }: {
   warehouses: { id: string; name: string }[];
   defaultWarehouseId?: string;
@@ -53,21 +113,37 @@ export function AdjustmentForm({
    * daftar mati di kode).
    */
   reasons: string[];
+  /**
+   * Aksi kedaluwarsa: isian awal dari parameter URL yang sudah
+   * divalidasi halaman (produk & gudang milik perusahaan). Tanpa prop
+   * ini formulir berperilaku persis seperti sebelumnya.
+   */
+  initial?: AdjustmentInitial;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(initial));
   // GDG3-06: kunci idempotensi per pembukaan form (lihat receipt-form).
   const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
-  const [warehouseId, setWarehouseId] = useState(defaultWarehouseId || warehouses[0]?.id || "");
-  const [type, setType] = useState<(typeof TYPES)[number]["value"]>("adjustment");
+  const [warehouseId, setWarehouseId] = useState(() => {
+    if (initial?.warehouseId && warehouses.some((row) => row.id === initial.warehouseId)) {
+      return initial.warehouseId;
+    }
+    return defaultWarehouseId || warehouses[0]?.id || "";
+  });
+  const [type, setType] = useState<(typeof TYPES)[number]["value"]>(
+    initial?.type ?? "adjustment",
+  );
   const [date, setDate] = useState(today);
   // G4: alasan dipilih dari daftar terkonfigurasi + rincian bebas;
   // teks final yang disimpan adalah komposisinya (lib bersama).
-  const [reasonCategory, setReasonCategory] = useState(reasons[0] ?? OTHER_ADJUSTMENT_REASON);
-  const [reasonDetail, setReasonDetail] = useState("");
+  const initialReason = initialReasonState(reasons, initial);
+  const [reasonCategory, setReasonCategory] = useState(initialReason.category);
+  const [reasonDetail, setReasonDetail] = useState(initialReason.detail);
   const [costOverrideReason, setCostOverrideReason] = useState("");
-  const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<DocLine[]>([]);
+  const [notes, setNotes] = useState(
+    initial?.batchNumber ? `Batch: ${initial.batchNumber}` : "",
+  );
+  const [lines, setLines] = useState<DocLine[]>(() => (initial ? [initialLine(initial)] : []));
   // G2 (FRM-05): busy + pemeriksaan hasil kini helper submit bersama.
   const { busy, run } = useActionRunner();
 

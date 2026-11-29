@@ -549,15 +549,12 @@ export async function stockByProduct(
 // dipindah apa adanya — urutan, batas, dan bentuk baris tidak berubah.
 // ---------------------------------------------------------------------------
 
-export async function getWarehouseDashboardData(
-  tx: Tx,
-  companyId: string,
-  warehouseId?: string,
-) {
-  // F-36 (Batch 1 Gudang): filter gudang berlaku untuk seluruh kartu
-  // beranda. "Produk" dibatasi ke produk yang punya baris stok di gudang
-  // itu agar angka menipis tidak menghitung seluruh katalog sebagai nol.
-  const productScope = warehouseId
+/**
+ * Produk aktif yang punya baris stok di gudang terpilih. Tanpa filter,
+ * seluruh produk aktif ikut dihitung (perilaku beranda lama).
+ */
+function warehouseProductScope(tx: Tx, companyId: string, warehouseId?: string) {
+  return warehouseId
     ? exists(
         tx
           .select({ productId: stockOnHand.productId })
@@ -571,27 +568,55 @@ export async function getWarehouseDashboardData(
           ),
       )
     : undefined;
-  const warehouseStock = warehouseId
-    ? sql` and soh.warehouse_id = ${warehouseId}`
-    : sql``;
+}
 
-  const [productCountRows, lowCountRows, receipts, docs, movements, warehouseRows] =
+function warehouseStockFilter(warehouseId?: string) {
+  return warehouseId ? sql` and soh.warehouse_id = ${warehouseId}` : sql``;
+}
+
+/**
+ * Hitungan ringan produk aktif yang total on-hand-nya ≤ stok minimum —
+ * definisi canonical yang sama dengan beranda (`qty <= minStock`).
+ * Dipakai beranda dan kartu Mode Operasi tanpa memuat daftar produk.
+ */
+export async function countLowStockProducts(
+  tx: Tx,
+  companyId: string,
+  warehouseId?: string,
+): Promise<number> {
+  const productScope = warehouseProductScope(tx, companyId, warehouseId);
+  const warehouseStock = warehouseStockFilter(warehouseId);
+  const [row] = await tx
+    .select({ value: count() })
+    .from(products)
+    .where(
+      and(
+        eq(products.companyId, companyId),
+        eq(products.isActive, true),
+        productScope,
+        sql`coalesce((select sum(soh.qty) from stock_on_hand soh where soh.company_id = ${companyId} and soh.product_id = ${products.id}${warehouseStock}), 0) <= ${products.minStock}`,
+      ),
+    );
+  return row?.value ?? 0;
+}
+
+export async function getWarehouseDashboardData(
+  tx: Tx,
+  companyId: string,
+  warehouseId?: string,
+) {
+  // F-36 (Batch 1 Gudang): filter gudang berlaku untuk seluruh kartu
+  // beranda. "Produk" dibatasi ke produk yang punya baris stok di gudang
+  // itu agar angka menipis tidak menghitung seluruh katalog sebagai nol.
+  const productScope = warehouseProductScope(tx, companyId, warehouseId);
+
+  const [productCountRows, lowCount, receipts, docs, movements, warehouseRows] =
     await Promise.all([
       tx
         .select({ value: count() })
         .from(products)
         .where(and(eq(products.companyId, companyId), eq(products.isActive, true), productScope)),
-      tx
-        .select({ value: count() })
-        .from(products)
-        .where(
-          and(
-            eq(products.companyId, companyId),
-            eq(products.isActive, true),
-            productScope,
-            sql`coalesce((select sum(soh.qty) from stock_on_hand soh where soh.company_id = ${companyId} and soh.product_id = ${products.id}${warehouseStock}), 0) <= ${products.minStock}`,
-          ),
-        ),
+      countLowStockProducts(tx, companyId, warehouseId),
       tx
         .select({
           id: stockReceipts.id,
@@ -667,7 +692,7 @@ export async function getWarehouseDashboardData(
     ]);
   return {
     productCount: productCountRows[0]?.value ?? 0,
-    lowCount: lowCountRows[0]?.value ?? 0,
+    lowCount,
     receipts,
     docs,
     movements,

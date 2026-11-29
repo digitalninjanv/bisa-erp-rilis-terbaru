@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { and, eq, sql } from "drizzle-orm";
 import { withCompanyReadOnly } from "@/db/tenant";
+import { products } from "@/db/schema";
 import {
   getSettings,
   listDocumentHistory,
+  listPackagingsForProducts,
   listWarehouses,
   pickDefaultWarehouseId,
 } from "@/server/catalog";
@@ -11,6 +14,7 @@ import { parsePageParam } from "@/lib/pagination";
 import { can } from "@/lib/permissions";
 import { canSeeInventoryCost } from "@/lib/inventory-cost";
 import { resolveAdjustmentReasons } from "@/lib/adjustment-reasons";
+import { parseAdjustmentPrefill } from "@/lib/gudang/adjustment-prefill";
 import { formatIDR } from "@/lib/money";
 import { formatDate, todayISO } from "@/lib/format";
 import { PageHeader } from "@/components/blocks/page-header";
@@ -19,7 +23,7 @@ import { EmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { GateNotice, viewModeText } from "@/components/blocks/gate-notice";
-import { AdjustmentForm } from "@/components/gudang/adjustment-form";
+import { AdjustmentForm, type AdjustmentInitial } from "@/components/gudang/adjustment-form";
 import { StockDocumentRowActions } from "@/components/gudang/void-buttons";
 import { FilterChips } from "@/components/blocks/search-form";
 import {
@@ -48,11 +52,31 @@ const ADJUSTMENT_TYPES = [
 export default async function AdjustmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; q?: string; status?: string }>;
+  searchParams: Promise<{
+    page?: string;
+    q?: string;
+    status?: string;
+    product?: string;
+    warehouse?: string;
+    qty?: string;
+    reason?: string;
+    batch?: string;
+    type?: string;
+  }>;
 }) {
   const params = await searchParams;
   const ctx = await requirePermissionPage("inventory.view");
   const canSeeCost = canSeeInventoryCost(ctx);
+  // Aksi kedaluwarsa: hanya parameter yang lolos validasi bentuk yang
+  // diteruskan; kepemilikan produk/gudang diperiksa di dalam transaksi.
+  const prefillQuery = parseAdjustmentPrefill({
+    product: params.product,
+    warehouse: params.warehouse,
+    qty: params.qty,
+    reason: params.reason,
+    batch: params.batch,
+    type: params.type,
+  });
 
   const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
     const [warehouseRows, settings, history] = await Promise.all([
@@ -67,13 +91,79 @@ export default async function AdjustmentsPage({
         status: params.status,
       }),
     ]);
+    const defaultWarehouseId = pickDefaultWarehouseId(
+      warehouseRows,
+      settings?.defaultWarehouseId,
+    );
+
+    let initial: AdjustmentInitial | null = null;
+    if (prefillQuery) {
+      const [product] = await tx
+        .select({
+          id: products.id,
+          name: products.name,
+          sku: products.sku,
+          trackBatch: products.trackBatch,
+          // Data level-field inventory.cost tidak pernah meninggalkan
+          // server bagi pemakai tanpa izin lihat harga pokok.
+          costPrice: canSeeCost ? products.costPrice : sql<string | null>`null`,
+        })
+        .from(products)
+        .where(
+          and(
+            eq(products.companyId, ctx.company.id),
+            eq(products.id, prefillQuery.productId),
+            eq(products.isActive, true),
+          ),
+        )
+        .limit(1);
+      if (product) {
+        const warehouseId =
+          prefillQuery.warehouseId &&
+          warehouseRows.some((row) => row.id === prefillQuery.warehouseId)
+            ? prefillQuery.warehouseId
+            : undefined;
+        const packagingRows =
+          (await listPackagingsForProducts(tx, ctx.company.id, [product.id])).get(
+            product.id,
+          ) ?? [];
+        initial = {
+          productId: product.id,
+          ...(warehouseId ? { warehouseId } : {}),
+          ...(prefillQuery.qty ? { qty: prefillQuery.qty } : {}),
+          ...(prefillQuery.reason ? { reason: prefillQuery.reason } : {}),
+          ...(prefillQuery.batchNumber ? { batchNumber: prefillQuery.batchNumber } : {}),
+          type: prefillQuery.type,
+          product: {
+            name: product.name,
+            sku: product.sku,
+            unitCost: product.costPrice,
+            trackBatch: product.trackBatch,
+            packagings: packagingRows
+              .filter((row) => row.isActive)
+              .map((row) => ({
+                id: row.id,
+                name: row.name,
+                isi: row.isi,
+                buyPrice: canSeeCost ? row.buyPrice : null,
+                salePrice: row.salePrice,
+                barcode: row.barcode,
+                isDefaultPurchase: row.isDefaultPurchase,
+                isDefaultSale: row.isDefaultSale,
+              })),
+          },
+        };
+      }
+    }
+
     return {
       warehouseRows,
       docs: history.rows,
       history,
-      defaultWarehouseId: pickDefaultWarehouseId(warehouseRows, settings?.defaultWarehouseId),
+      defaultWarehouseId,
       approvalThreshold: settings?.adjustmentApprovalThreshold ?? null,
       adjustmentReasons: resolveAdjustmentReasons(settings?.adjustmentReasons),
+      initial,
     };
   });
 
@@ -108,11 +198,17 @@ export default async function AdjustmentsPage({
 
       {can(ctx, "inventory.manage") && data.warehouseRows.length > 0 ? (
         <AdjustmentForm
+          key={
+            data.initial
+              ? `${data.initial.productId}:${data.initial.warehouseId ?? ""}:${data.initial.qty ?? ""}:${data.initial.type}`
+              : "new"
+          }
           warehouses={data.warehouseRows}
           defaultWarehouseId={data.defaultWarehouseId}
           today={todayISO()}
           approvalThreshold={data.approvalThreshold}
           reasons={data.adjustmentReasons}
+          initial={data.initial ?? undefined}
         />
       ) : can(ctx, "inventory.manage") ? (
         <GateNotice>

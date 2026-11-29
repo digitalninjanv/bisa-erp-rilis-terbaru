@@ -1,23 +1,31 @@
 "use server";
 
 import { z } from "zod";
-import { withCompany } from "@/db/tenant";
-import { requirePermission } from "@/lib/session";
-import { can } from "@/lib/permissions";
+import { withCompany, withCompanyReadOnly } from "@/db/tenant";
+import { requireAuth } from "@/lib/session";
+import { assertCan, can } from "@/lib/permissions";
 import { guard } from "@/lib/errors";
 import { parseInput } from "@/lib/action-validation";
-import { deleteAttachment } from "@/server/attachments";
+import { attachmentPermissionsFor } from "@/lib/attachments";
+import { deleteAttachment, getAttachmentEntityType } from "@/server/attachments";
 
 export async function deleteAttachmentAction(input: { id: string }) {
   return guard(async () => {
-    const ctx = await requirePermission("accounting.post");
+    const ctx = await requireAuth();
     const data = parseInput(z.object({ id: z.string().uuid() }), input);
+    // Jenis entitas menentukan izin: lampiran gudang tidak boleh dihapus
+    // oleh pemegang izin akuntansi dan sebaliknya.
+    const entityType = await withCompanyReadOnly(ctx.company.id, (tx) =>
+      getAttachmentEntityType(tx, ctx.company.id, data.id),
+    );
+    const permissions = attachmentPermissionsFor(entityType);
+    assertCan(ctx, permissions.write);
     await withCompany(ctx.company.id, (tx) =>
       deleteAttachment(tx, {
         companyId: ctx.company.id,
         userId: ctx.user.id,
         id: data.id,
-        canManage: can(ctx, "accounting.manage"),
+        canManage: can(ctx, permissions.manage),
       }),
     );
     return { id: data.id };

@@ -23,6 +23,8 @@ import {
   SupplierReturnResolutionForms,
   type ReplaceableLine,
 } from "@/components/gudang/supplier-return-resolutions";
+import { DocumentAttachments } from "@/components/akuntansi/document-attachments";
+import { listAttachments } from "@/server/attachments";
 
 export const metadata = { title: "Detail Retur Pembelian" };
 export const dynamic = "force-dynamic";
@@ -44,9 +46,12 @@ export default async function SupplierReturnDetailPage({
   const ctx = await requirePermissionPage("inventory.view");
   const canSeeCost = canSeeInventoryCost(ctx);
 
-  const data = await withCompanyReadOnly(ctx.company.id, (tx) =>
-    getSupplierReturnPageData(tx, ctx.company.id, id),
-  );
+  const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
+    const detail = await getSupplierReturnPageData(tx, ctx.company.id, id);
+    if (!detail) return null;
+    const attachments = await listAttachments(tx, ctx.company.id, "supplier_return", id);
+    return { ...detail, attachments };
+  });
 
   if (!data) notFound();
   const { detail } = data;
@@ -461,6 +466,16 @@ export default async function SupplierReturnDetailPage({
           </div>
         </section>
       ) : null}
+
+      <div className="mt-3">
+        <DocumentAttachments
+          entityType="supplier_return"
+          entityId={detail.id}
+          attachments={data.attachments}
+          currentUserId={ctx.user.id}
+          canDelete={canManage}
+        />
+      </div>
     </DocumentPage>
   );
 }

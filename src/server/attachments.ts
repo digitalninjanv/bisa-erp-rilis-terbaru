@@ -1,7 +1,15 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { attachments, expenses, journalEntries } from "@/db/schema";
+import {
+  attachments,
+  expenses,
+  journalEntries,
+  stockDocuments,
+  stockReceipts,
+  supplierReturns,
+} from "@/db/schema";
 import { AppError } from "@/lib/errors";
+import type { AttachmentEntityType as AttachmentEntityTypeValue } from "@/lib/attachments";
 import { writeAudit } from "@/server/audit";
 
 export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
@@ -12,7 +20,7 @@ export const ATTACHMENT_MIME_TYPES = [
   "application/pdf",
 ] as const;
 
-export type AttachmentEntityType = "journal_entry" | "expense";
+export type AttachmentEntityType = AttachmentEntityTypeValue;
 
 export type AttachmentMeta = {
   id: string;
@@ -62,6 +70,33 @@ async function assertEntity(
       .where(and(eq(expenses.companyId, companyId), eq(expenses.id, entityId)))
       .limit(1);
     if (!row) throw new AppError("NOT_FOUND", "Beban tidak ditemukan.");
+    return;
+  }
+  if (entityType === "stock_receipt") {
+    const [row] = await tx
+      .select({ id: stockReceipts.id })
+      .from(stockReceipts)
+      .where(and(eq(stockReceipts.companyId, companyId), eq(stockReceipts.id, entityId)))
+      .limit(1);
+    if (!row) throw new AppError("NOT_FOUND", "Penerimaan barang tidak ditemukan.");
+    return;
+  }
+  if (entityType === "supplier_return") {
+    const [row] = await tx
+      .select({ id: supplierReturns.id })
+      .from(supplierReturns)
+      .where(and(eq(supplierReturns.companyId, companyId), eq(supplierReturns.id, entityId)))
+      .limit(1);
+    if (!row) throw new AppError("NOT_FOUND", "Retur pembelian tidak ditemukan.");
+    return;
+  }
+  if (entityType === "stock_document") {
+    const [row] = await tx
+      .select({ id: stockDocuments.id })
+      .from(stockDocuments)
+      .where(and(eq(stockDocuments.companyId, companyId), eq(stockDocuments.id, entityId)))
+      .limit(1);
+    if (!row) throw new AppError("NOT_FOUND", "Dokumen stok tidak ditemukan.");
     return;
   }
   throw new AppError("VALIDATION", "Jenis dokumen lampiran tidak didukung.");
@@ -162,6 +197,21 @@ export async function getAttachment(tx: Tx, companyId: string, id: string) {
   return row;
 }
 
+/** Entitas lampiran tanpa memuat isi base64 — dipakai gerbang izin hapus. */
+export async function getAttachmentEntityType(
+  tx: Tx,
+  companyId: string,
+  id: string,
+): Promise<string> {
+  const [row] = await tx
+    .select({ entityType: attachments.entityType })
+    .from(attachments)
+    .where(and(eq(attachments.companyId, companyId), eq(attachments.id, id)))
+    .limit(1);
+  if (!row) throw new AppError("NOT_FOUND", "Lampiran tidak ditemukan.");
+  return row.entityType;
+}
+
 export async function deleteAttachment(
   tx: Tx,
   input: { companyId: string; userId: string; id: string; canManage: boolean },
@@ -173,7 +223,7 @@ export async function deleteAttachment(
     .limit(1);
   if (!row) throw new AppError("NOT_FOUND", "Lampiran tidak ditemukan.");
   if (!input.canManage && row.uploadedBy !== input.userId) {
-    throw new AppError("FORBIDDEN", "Lampiran hanya dapat dihapus oleh pengunggah atau pengelola akuntansi.");
+    throw new AppError("FORBIDDEN", "Lampiran hanya dapat dihapus oleh pengunggah atau pengelola modul terkait.");
   }
   await tx
     .delete(attachments)

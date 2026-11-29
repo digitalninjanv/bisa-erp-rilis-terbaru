@@ -82,11 +82,13 @@ diedit/dihapus diam-diam.**
     diposting. Pembuat tidak dapat menyetujui sendiri; penyetuju wajib
     memegang `accounting.manage`. Setujui = posting + audit; tolak =
     draf tetap tersimpan dengan alasan. Ambang kosong = approval mati.
-16. **Lampiran bukti** disimpan per dokumen (jurnal/beban) sebagai
-    PNG/JPEG/WebP/PDF maksimal 5 MB. Unggah/hapus memerlukan izin tulis
-    akuntansi; penghapusan oleh selain pengunggah memerlukan
-    `accounting.manage`; semua aksi masuk audit. Lampiran bukan
-    pengganti jurnal — dokumen tetap menjadi sumber kebenaran.
+16. **Lampiran bukti** disimpan per dokumen (jurnal/beban serta
+    penerimaan, retur pembelian, dan dokumen stok) sebagai
+    PNG/JPEG/WebP/PDF maksimal 5 MB. Unggah/hapus jurnal & beban
+    memerlukan izin tulis akuntansi; dokumen gudang memakai izin kelola
+    gudang. Penghapusan oleh selain pengunggah memerlukan izin kelola
+    modul terkait; semua aksi masuk audit. Lampiran bukan pengganti
+    jurnal — dokumen tetap menjadi sumber kebenaran.
 
 ## 3. Persediaan & pembelian
 

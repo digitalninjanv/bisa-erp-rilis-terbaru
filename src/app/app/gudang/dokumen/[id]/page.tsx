@@ -30,6 +30,8 @@ import {
   TransferReceiveForm,
   type TransferReceiveLine,
 } from "@/components/gudang/transfer-receive-form";
+import { DocumentAttachments } from "@/components/akuntansi/document-attachments";
+import { listAttachments } from "@/server/attachments";
 
 export const metadata = { title: "Detail Dokumen Stok" };
 export const dynamic = "force-dynamic";
@@ -92,11 +94,14 @@ export default async function StockDocumentDetailPage({
   const ctx = await requirePermissionPage("inventory.view");
   const canSeeCost = canSeeInventoryCost(ctx);
 
-  const data = await withCompanyReadOnly(ctx.company.id, async (tx) =>
-    getStockDocumentDetail(tx, ctx.company.id, id),
-  );
+  const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
+    const detail = await getStockDocumentDetail(tx, ctx.company.id, id);
+    if (!detail) return null;
+    const attachments = await listAttachments(tx, ctx.company.id, "stock_document", id);
+    return { ...detail, attachments };
+  });
   if (!data) notFound();
-  const { doc, lines, movements, serials, journals } = data;
+  const { doc, lines, movements, serials, journals, attachments } = data;
   const meta = TYPE_META[doc.type] ?? {
     label: doc.type,
     backHref: "/app/gudang/riwayat",
@@ -361,6 +366,16 @@ export default async function StockDocumentDetailPage({
           />
         </div>
       ) : null}
+
+      <div className="mt-3">
+        <DocumentAttachments
+          entityType="stock_document"
+          entityId={doc.id}
+          attachments={attachments}
+          currentUserId={ctx.user.id}
+          canDelete={manage}
+        />
+      </div>
     </DocumentPage>
   );
 }
