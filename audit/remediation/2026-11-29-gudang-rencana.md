@@ -102,3 +102,4 @@ Urutan mengikuti dampak tinggi × usaha kecil/menengah lebih dulu. Satu item dis
 - 29 November 2026: Batch 1 disetujui. Delapan item dikerjakan paralel di tiga worktree (opname, reporting, evidence); migrasi 0093 hanya di stream opname, migrasi 0094 untuk batch penyesuaian.
 - 29 November 2026: ketiga stream merge (`a2d9189`, `4376707`, `b60953e`), konflik `stock-documents.ts`/`batches.ts` diselesaikan, temuan reviewer P1/P2 ditutup di commit `4c79f28`.
 - 29 November 2026: verifikasi akhir — unit 159 file/1.323 test, integrasi gudang 26 file/205 test, build+typecheck, lint 0 error, e2e 10/10. Laporan: `2026-11-29-gudang-laporan.md`.
+- 29 November 2026: tindak lanjut review — ack opname memakai daftar ID movement, guard hapus produk, kartu stok urut tanggal bisnis, total diagnostik halaman luar rentang, filter daftar produk `active+hasStock`; commit `01c202f`.
