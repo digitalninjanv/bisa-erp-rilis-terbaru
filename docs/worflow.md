@@ -1006,10 +1006,10 @@ Snapshot 28 November 2026: **23 IMPLEMENTED**, **13 PARTIAL**, **23 GAP**, **3 N
 | G-17 | P3 | Test perangkat keras | Barcode scanner HID, printer, cash drawer | Uji lapangan | NOT TESTED |
 | G-18 | P1 | Vendor bill/3-way matching | Faktur pemasok menyatu di GRN; belum ada matching PO–GRN–faktur | Buat entity vendor bill + matching bila faktur datang terpisah | GAP |
 | G-19 | P2 | Approval/edit PO | PO tidak bisa direvisi; tidak ada approval PO | Edit draft/versi + approval berbasis ambang | GAP |
-| G-20 | P2 | Approval opname | Selisih opname besar tidak lewat reviewer kedua | Opsi approval di atas ambang nilai | GAP |
+| G-20 | P2 | Approval opname | Ambang approval, maker-checker, inbox, dan alasan selisih per baris tersedia; default Rp1 jt | — | IMPLEMENTED |
 | G-21 | P2 | Scoping gudang/cabang | Semua pemegang izin dapat memilih semua gudang | Scope per user/role + filter server-side | GAP |
 | G-22 | P2 | Konsistensi stok negatif | Setting hanya efektif di POS; dokumen gudang selalu menolak | Perjelas label atau terapkan kebijakan terpisah + constraint | PARTIAL |
-| G-23 | P2 | Ekspor/laporan gudang | PO/GRN/mutasi/kartu stok belum bisa diekspor | Tambah ekspor dokumen & kartu stok | PARTIAL |
+| G-23 | P2 | Ekspor/laporan gudang | Ekspor pergerakan, PO, penerimaan, kartu stok, valuasi, dan integritas tersedia | — | IMPLEMENTED |
 | G-24 | P2 | Serial opname | Surplus serial belum bisa direkonsiliasi | Input seri temuan/alur khusus | GAP |
 | G-25 | P1 | Read-only search via Server Actions | Pencarian POS/palette bisa antre di belakang mutasi | Pindahkan ke GET route handler/Server Component | GAP |
 | G-26 | P2 | Drawer-centric cash model | Sesi per kasir, belum per laci fisik bersama | Pisahkan drawer/session/device bila multi-terminal | GAP |
@@ -1033,7 +1033,7 @@ Snapshot 28 November 2026: **23 IMPLEMENTED**, **13 PARTIAL**, **23 GAP**, **3 N
 | G-44 | P2 | Promo tidak punya audit redemption/prioritas | Promo = diskon baris; sulit memisahkan promo vs diskon kasir | Audit promo, prioritas, stacking | PARTIAL |
 | G-45 | P2 | Resume hold lintas kasir | Checkout menolak hold kasir lain kecuali pemegang `pos.void` | — | IMPLEMENTED |
 | G-46 | P3 | Input tunai kosong | Kolom kosong ditolak; chip “Uang Pas” mengisi total | — | IMPLEMENTED |
-| G-47 | P2 | Opname tidak membekukan transaksi | Stok bisa bergerak antara hitung dan posting | Snapshot/freeze per gudang atau rekonsiliasi selisih | GAP |
+| G-47 | P2 | Opname tidak membekukan transaksi | Sesi hitung mengambil snapshot dan melaporkan movement setelah mulai; transaksi tetap berjalan (cutoff lembut). Hard freeze belum ada | Opsional hard freeze per gudang bila operasional mengizinkan | PARTIAL |
 | G-48 | P1 | `joinedAt` terhapus saat edit | Edit tanpa field tidak lagi mengosongkan; form edit mengirim nilai | — | IMPLEMENTED |
 | G-49 | P1 | Field statutori karyawan | NIK/NPWP/PTKP/kontrak/JKK/wilayah/struktur organisasi + kepesertaan BPJS per program tersedia di form | — | IMPLEMENTED |
 | G-50 | P1 | Wizard payroll opsi server | Acknowledge UMP, masa pajak terakhir, dan override kasbon dikirim dari UI | — | IMPLEMENTED |
@@ -1049,6 +1049,7 @@ Snapshot 28 November 2026: **23 IMPLEMENTED**, **13 PARTIAL**, **23 GAP**, **3 N
 | G-61 | P2 | Bank feed/API & auto-match fuzzy | Masih impor CSV/manual; narasi dan partial payment belum disarankan model | Integrasi bank + aturan pencocokan | GAP |
 | G-62 | P1 | Approval baru jurnal manual | Beban, transfer, AP/AR payment belum maker-checker | Perluas approval matrix ke dokumen uang lain | PARTIAL |
 | G-63 | P2 | Lampiran baru jurnal | UI beban/pembayaran/transfer belum punya lampiran | Umumkan komponen lampiran ke dokumen uang lain | PARTIAL |
+| G-64 | P2 | Lampiran dokumen gudang | Penerimaan, retur, penyesuaian/opname, dan transfer punya lampiran bukti dengan izin per entitas | — | IMPLEMENTED |
 | G-60 | P2 | Impor COA kelas kas/bank | Nama akun aset lancar menginferensikan cash/bank/clearing; diuji unit | — | IMPLEMENTED |
 
 ### 14.0 Remediasi 28 November 2026
@@ -1066,6 +1067,16 @@ Gelombang perbaikan yang sudah masuk ke kode dan test:
 | Bukti global | Unit 154 file / 1.301 test; integration 146 file / 1.142 test; sim2 29 file / 281 test; build + typecheck; e2e `akuntansi` 7/7, `table-form-guard` 4/4, `ui-neatness-guard` 4/4, `pengaturan` 3/3 | snapshot 28 Nov 2026 |
 
 **Masih terbuka dan sengaja tidak dipaksakan:** 2FA belum diuji e2e; export payroll belum diaudit; saldo akhir/unimport rekonsiliasi belum ada; preview payroll masih belum sama dengan posting; prorata karyawan masuk tengah bulan, komponen kehadiran, pesangon/UPMK/UPH, vendor bill/3-way, PO edit/approval, scoping gudang, opname freeze/approval, serial surplus, Electron offline, dan exchange satu langkah. Ini membutuhkan keputusan produk, kontrak PSP, atau uji perangkat — bukan sekadar wiring.
+
+### 14.0b Remediasi Batch 1 Gudang (29 November 2026)
+
+| Kelompok | Perubahan | Bukti |
+|---|---|---|
+| Kontrol opname | Ambang approval Rp1 jt (configurable), maker-checker, alasan selisih per baris, sesi snapshot + exception movement, satu pending per gudang, inbox persetujuan | `opname-approval` 9 test; migrasi 0093 |
+| Bukti & ekspor | Lampiran dokumen gudang; ekspor pergerakan/PO/GRN/kartu stok/integritas; cursor timestamp mikrodetik | `attachments`, `export-keyset`; migrasi 0094 untuk batch penyesuaian |
+| Visibilitas | Diagnostik drift stok + script cron; filter gudang dashboard; umur & nilai sisa in-transit; kartu Mode Operasi | `gudang-batch1-integrity-dashboard`, `gudang-operation-queue` |
+| Aksi expiry | Prefill penyesuaian per batch; batch eksplisit pada domain/DB; qty melebihi batch ditolak | `adjustment-batch` 2 test |
+| Verifikasi | Unit 159 file/1.323 test; integrasi gudang 26 file/205 test; build+typecheck; lint 0 error; e2e 10/10 | `audit/remediation/2026-11-29-gudang-laporan.md` |
 
 ### 14.1 Ditahan by design (bukan lupa)
 
