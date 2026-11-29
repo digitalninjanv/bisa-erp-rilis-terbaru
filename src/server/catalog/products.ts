@@ -43,6 +43,9 @@ export type ProductFilter = {
   categoryId?: string;
   lowStock?: boolean;
   activeOnly?: boolean;
+  /** Hanya produk yang punya baris stok di gudang terpilih — paritas
+   *  dengan kartu "stok menipis" beranda yang memakai scope gudang. */
+  hasStock?: boolean;
 };
 
 /**
@@ -80,6 +83,17 @@ export async function buildProductWhere(tx: Tx, input: ProductFilter) {
       and soh.product_id = ${products.id}
       and soh.warehouse_id = ${input.warehouseId}
   ), 0)`;
+
+  if (input.hasStock) {
+    conditions.push(
+      sql`exists (
+        select 1 from stock_on_hand soh
+        where soh.company_id = ${products.companyId}
+          and soh.product_id = ${products.id}
+          and soh.warehouse_id = ${input.warehouseId}
+      )`,
+    );
+  }
 
   if (input.lowStock) {
     // D-4 canonical rule (see src/lib/stock.ts): the list judges low stock

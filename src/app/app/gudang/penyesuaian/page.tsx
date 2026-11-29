@@ -2,6 +2,7 @@ import Link from "next/link";
 import { and, eq, sql } from "drizzle-orm";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { products } from "@/db/schema";
+import { listBatches } from "@/server/batches";
 import {
   getSettings,
   listDocumentHistory,
@@ -49,33 +50,49 @@ const ADJUSTMENT_TYPES = [
   "quarantine",
 ];
 
+/** Next mengirim string[] untuk query key berulang; ambil nilai pertama
+ *  agar URL ?product=a&product=b tidak membuat halaman 500. */
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export default async function AdjustmentsPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    page?: string;
-    q?: string;
-    status?: string;
-    product?: string;
-    warehouse?: string;
-    qty?: string;
-    reason?: string;
-    batch?: string;
-    type?: string;
+    page?: string | string[];
+    q?: string | string[];
+    status?: string | string[];
+    product?: string | string[];
+    warehouse?: string | string[];
+    qty?: string | string[];
+    reason?: string | string[];
+    batch?: string | string[];
+    type?: string | string[];
   }>;
 }) {
   const params = await searchParams;
+  const pageParam = firstParam(params.page);
+  const qParam = firstParam(params.q);
+  const statusParam = firstParam(params.status);
+  const cleanQuery = new URLSearchParams();
+  if (pageParam && pageParam !== "1") cleanQuery.set("page", pageParam);
+  if (qParam) cleanQuery.set("q", qParam);
+  if (statusParam) cleanQuery.set("status", statusParam);
+  const successHref = cleanQuery.size
+    ? `/app/gudang/penyesuaian?${cleanQuery.toString()}`
+    : "/app/gudang/penyesuaian";
   const ctx = await requirePermissionPage("inventory.view");
   const canSeeCost = canSeeInventoryCost(ctx);
   // Aksi kedaluwarsa: hanya parameter yang lolos validasi bentuk yang
   // diteruskan; kepemilikan produk/gudang diperiksa di dalam transaksi.
   const prefillQuery = parseAdjustmentPrefill({
-    product: params.product,
-    warehouse: params.warehouse,
-    qty: params.qty,
-    reason: params.reason,
-    batch: params.batch,
-    type: params.type,
+    product: firstParam(params.product),
+    warehouse: firstParam(params.warehouse),
+    qty: firstParam(params.qty),
+    reason: firstParam(params.reason),
+    batch: firstParam(params.batch),
+    type: firstParam(params.type),
   });
 
   const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
@@ -85,10 +102,10 @@ export default async function AdjustmentsPage({
       listDocumentHistory(tx, {
         companyId: ctx.company.id,
         types: ADJUSTMENT_TYPES,
-        page: parsePageParam(params.page),
+        page: parsePageParam(pageParam),
         pageSize: PAGE_SIZE,
-        q: params.q,
-        status: params.status,
+        q: qParam,
+        status: statusParam,
       }),
     ]);
     const defaultWarehouseId = pickDefaultWarehouseId(
@@ -127,12 +144,26 @@ export default async function AdjustmentsPage({
           (await listPackagingsForProducts(tx, ctx.company.id, [product.id])).get(
             product.id,
           ) ?? [];
+        // Batch dari tautan expiry harus benar-benar ada di gudang itu;
+        // tanpa baris batch yang cocok, jangan mengklaim batch di catatan.
+        const batch =
+          warehouseId && prefillQuery.batchNumber
+            ? (
+                await listBatches(tx, ctx.company.id, product.id, warehouseId)
+              ).find(
+                (row) =>
+                  row.batchNumber === prefillQuery.batchNumber &&
+                  Number(row.qty) > 0,
+              )
+            : undefined;
         initial = {
           productId: product.id,
           ...(warehouseId ? { warehouseId } : {}),
           ...(prefillQuery.qty ? { qty: prefillQuery.qty } : {}),
           ...(prefillQuery.reason ? { reason: prefillQuery.reason } : {}),
-          ...(prefillQuery.batchNumber ? { batchNumber: prefillQuery.batchNumber } : {}),
+          ...(batch && prefillQuery.batchNumber
+            ? { batchId: batch.id, batchNumber: prefillQuery.batchNumber }
+            : {}),
           type: prefillQuery.type,
           product: {
             name: product.name,
@@ -200,7 +231,7 @@ export default async function AdjustmentsPage({
         <AdjustmentForm
           key={
             data.initial
-              ? `${data.initial.productId}:${data.initial.warehouseId ?? ""}:${data.initial.qty ?? ""}:${data.initial.type}`
+              ? `${data.initial.productId}:${data.initial.warehouseId ?? ""}:${data.initial.qty ?? ""}:${data.initial.type}:${data.initial.reason ?? ""}:${data.initial.batchNumber ?? ""}`
               : "new"
           }
           warehouses={data.warehouseRows}
@@ -209,6 +240,7 @@ export default async function AdjustmentsPage({
           approvalThreshold={data.approvalThreshold}
           reasons={data.adjustmentReasons}
           initial={data.initial ?? undefined}
+          successHref={successHref}
         />
       ) : can(ctx, "inventory.manage") ? (
         <GateNotice>
@@ -237,12 +269,12 @@ export default async function AdjustmentsPage({
             { label: "Ditolak", value: "rejected" },
             { label: "Dibatalkan", value: "void" },
           ]}
-          value={params.status ?? ""}
+          value={statusParam ?? ""}
           basePath="/app/gudang/penyesuaian"
           param="status"
-          q={params.q}
+          q={qParam}
         />
-        {params.status === "pending" ? (
+        {statusParam === "pending" ? (
           <p className="text-[11px] text-muted-foreground">
             Menunggu pemeriksa kedua — setujui atau tolak dari kolom aksi.
           </p>
@@ -253,10 +285,10 @@ export default async function AdjustmentsPage({
           toolbar={
             <DataListToolbar
               action="/app/gudang/penyesuaian"
-              q={params.q}
+              q={qParam}
               placeholder="Cari nomor dokumen atau catatan…"
               resetHref={
-                params.q || params.status ? "/app/gudang/penyesuaian" : undefined
+                qParam || statusParam ? "/app/gudang/penyesuaian" : undefined
               }
             />
           }
@@ -273,7 +305,7 @@ export default async function AdjustmentsPage({
               pageSize={data.history.pageSize}
               total={data.history.total}
               basePath="/app/gudang/penyesuaian"
-              params={{ q: params.q, status: params.status }}
+              params={{ q: qParam, status: statusParam }}
             />
           }
         >

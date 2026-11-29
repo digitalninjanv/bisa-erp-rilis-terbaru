@@ -6,6 +6,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
   products,
+  stockBatches,
   stockMovements,
   stockOnHand,
   stockReceipts,
@@ -243,6 +244,10 @@ export async function applyDocumentMovement(
     // komentar fungsi. Bawaan "correction" mempertahankan perilaku
     // semua pemanggil yang ada (penyesuaian & opname).
     purpose?: "sale" | "correction";
+    // Batch eksplisit untuk dokumen yang menunjuk batch tertentu
+    // (aksi kedaluwarsa). Keluar WAJIB dari batch ini; qty berlebih
+    // ditolak, bukan dialihkan diam-diam ke FEFO batch lain.
+    batchId?: string | null;
   },
 ): Promise<{ batchId: string; batchNumber: string | null; expiryDate: string | null; qty: Decimal }[]> {
   // SIM-2 S7B-2 Batch 5: produk serial — keluar mengonsumsi seri
@@ -277,14 +282,45 @@ export async function applyDocumentMovement(
   }
   const tracked = await isBatchTracked(tx, input.companyId, input.productId);
   if (!tracked) {
+    if (input.batchId) {
+      throw new AppError(
+        "VALIDATION",
+        "Batch hanya dapat dipilih untuk produk yang melacak batch.",
+      );
+    }
     await applyStockMovement(tx, { ...input, allowNegative: false });
     return [];
+  }
+  if (input.batchId) {
+    const [batch] = await tx
+      .select({ qty: stockBatches.qty, batchNumber: stockBatches.batchNumber })
+      .from(stockBatches)
+      .where(
+        and(
+          eq(stockBatches.companyId, input.companyId),
+          eq(stockBatches.id, input.batchId),
+          eq(stockBatches.productId, input.productId),
+          eq(stockBatches.warehouseId, input.warehouseId),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!batch) {
+      throw new AppError("VALIDATION", "Batch tidak ditemukan di gudang produk ini.");
+    }
+    if (input.delta.lt(0) && d(batch.qty).lt(input.delta.abs())) {
+      throw new AppError(
+        "INSUFFICIENT_STOCK",
+        `Batch ${batch.batchNumber ?? "tanpa nomor"} hanya tersedia ${d(batch.qty).toFixed(2)}; qty keluar melebihi batch.`,
+      );
+    }
   }
   const slices = await applyBatchDelta(tx, {
     companyId: input.companyId,
     productId: input.productId,
     warehouseId: input.warehouseId,
     delta: input.delta,
+    batchId: input.batchId ?? null,
     // A-28 Tahap 2 (H-GDG-01): kedaluwarsa dinilai pada tanggal
     // dokumen, bukan hari pemrosesan — dokumen bertanggal mundur
     // mengalokasi seperti pada hari dokumen itu berlaku.

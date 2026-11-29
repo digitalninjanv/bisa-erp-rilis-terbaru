@@ -382,6 +382,7 @@ export default async function ReceiptDetailPage({
           attachments={attachments}
           currentUserId={ctx.user.id}
           canDelete={can(ctx, "inventory.manage")}
+          canUpload={can(ctx, "inventory.manage")}
         />
       </div>
     </DocumentPage>

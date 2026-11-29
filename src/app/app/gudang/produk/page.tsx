@@ -36,7 +36,17 @@ export const dynamic = "force-dynamic";
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; lowStock?: string; page?: string; warehouse?: string; urut?: string; arah?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    category?: string;
+    lowStock?: string;
+    page?: string;
+    warehouse?: string;
+    urut?: string;
+    arah?: string;
+    active?: string;
+    hasStock?: string;
+  }>;
 }) {
   const params = await searchParams;
   const ctx = await requirePermissionPage("inventory.view");
@@ -74,12 +84,15 @@ export default async function ProductsPage({
         q: params.q,
         categoryId: params.category,
         lowStock: params.lowStock === "1",
+        hasStock: params.hasStock === "1",
         page: parsePageParam(params.page),
         // G3 (TBL-01): ukuran halaman baku repo (sebelumnya 30).
         pageSize: LIST_PAGE_SIZE,
         sort,
         dir,
-        activeOnly: false,
+        // Tautan beranda memakai active=1 + hasStock=1 agar angka kartu
+        // "stok menipis" dan daftar yang terbuka memakai scope sama.
+        activeOnly: params.active === "1",
       }),
     ]);
     // Satuan Kemasan S1: ringkasan kemasan aktif per produk halaman ini

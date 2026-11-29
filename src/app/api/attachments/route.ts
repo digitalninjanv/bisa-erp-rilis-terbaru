@@ -3,7 +3,9 @@ import { z } from "zod";
 import { withApiError } from "@/lib/api-error";
 import { AppError } from "@/lib/errors";
 import { withCompany } from "@/db/tenant";
-import { requirePermission } from "@/lib/session";
+import { requireAuth } from "@/lib/session";
+import { assertCan, moduleForPermission } from "@/lib/permissions";
+import { assertModuleEnabled } from "@/lib/modules";
 import { parseInput } from "@/lib/action-validation";
 import { ATTACHMENT_ENTITY_TYPES, attachmentPermissionsFor } from "@/lib/attachments";
 import { ATTACHMENT_MAX_BYTES, saveAttachment } from "@/server/attachments";
@@ -11,6 +13,13 @@ import { ATTACHMENT_MAX_BYTES, saveAttachment } from "@/server/attachments";
 export const runtime = "nodejs";
 
 async function POSTHandler(request: NextRequest) {
+  // Autentikasi dan batas body diperiksa SEBELUM multipart diparse;
+  // request anonim tidak boleh memaksa server membuffer body besar.
+  const ctx = await requireAuth();
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > ATTACHMENT_MAX_BYTES + 512 * 1024) {
+    throw new AppError("VALIDATION", "Ukuran lampiran maksimal 5 MB.");
+  }
   const form = await request.formData();
   const file = form.get("file");
   if (!(file instanceof File)) {
@@ -30,7 +39,10 @@ async function POSTHandler(request: NextRequest) {
     },
   );
   // Dokumen gudang memakai izin gudang; jurnal/beban tetap akuntansi.
-  const ctx = await requirePermission(attachmentPermissionsFor(fields.entityType).write);
+  const permissions = attachmentPermissionsFor(fields.entityType);
+  assertCan(ctx, permissions.write);
+  const moduleKey = moduleForPermission(permissions.write);
+  if (moduleKey) assertModuleEnabled(ctx.enabledModules, moduleKey);
   const buffer = Buffer.from(await file.arrayBuffer());
   if (buffer.length === 0) throw new AppError("VALIDATION", "Lampiran kosong.");
   const data = await withCompany(ctx.company.id, (tx) =>

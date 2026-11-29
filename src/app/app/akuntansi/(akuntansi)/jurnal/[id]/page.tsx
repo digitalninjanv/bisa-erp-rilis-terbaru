@@ -254,6 +254,7 @@ export default async function JournalDetailPage({ params }: { params: Promise<{ 
           attachments={attachments}
           currentUserId={ctx.user.id}
           canDelete={can(ctx, "accounting.manage")}
+          canUpload={can(ctx, "accounting.post")}
         />
       </div>
     </DocumentPage>

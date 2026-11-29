@@ -56,6 +56,8 @@ const adjustmentSchema = z
           unitCost: amountField("Harga pokok", "nonNegative").optional(),
           // Satuan Kemasan S3: kemasan baris; qty lalu berarti per kemasan.
           packagingId: z.string().uuid().optional().nullable(),
+          // Aksi kedaluwarsa: batch eksplisit (opsional; tanpa ini FEFO).
+          batchId: z.string().uuid().optional().nullable(),
         }),
       )
       .min(1),

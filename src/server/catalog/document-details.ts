@@ -388,6 +388,8 @@ export async function getStockDocumentDetail(tx: Tx, companyId: string, id: stri
       approvedBy: stockDocuments.approvedBy,
       approvedAt: stockDocuments.approvedAt,
       rejectionReason: stockDocuments.rejectionReason,
+      countStartedAt: stockDocuments.countStartedAt,
+      countExceptions: stockDocuments.countExceptions,
       receivedBy: stockDocuments.receivedBy,
       receivedAt: stockDocuments.receivedAt,
       differenceReason: stockDocuments.differenceReason,

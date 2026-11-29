@@ -126,6 +126,9 @@ async function applyAdjustmentLineMovements(
       referenceNumber: doc.number,
       reason: doc.reason ?? undefined,
       date: doc.date,
+      // Aksi kedaluwarsa: batch eksplisit wajib keluar dari batch itu,
+      // bukan dialihkan FEFO ke batch lain.
+      batchId: line.batchId ?? null,
     });
 
     if (doc.type === "quarantine" && doc.toWarehouseId) {

@@ -547,7 +547,7 @@ export async function countReservationsSummary(
 /** Ringkasan stok dalam perjalanan (transfer dua tahap yang belum diterima). */
 export async function getInTransitSummary(tx: Tx, companyId: string) {
   const docs = await tx
-    .select({ id: stockDocuments.id, total: stockDocuments.total, date: stockDocuments.date })
+    .select({ id: stockDocuments.id, date: stockDocuments.date })
     .from(stockDocuments)
     .where(
       and(
@@ -570,7 +570,11 @@ export async function getInTransitSummary(tx: Tx, companyId: string) {
     // FIX-GDG Tahap 2 (GDG1-07): yang masih "dalam perjalanan" adalah
     // SISA kirim (qty − receivedQty) sesudah penerimaan sebagian,
     // bukan qty kirim penuh.
-    .select({ qty: stockDocumentLines.qty, receivedQty: stockDocumentLines.receivedQty })
+    .select({
+      qty: stockDocumentLines.qty,
+      receivedQty: stockDocumentLines.receivedQty,
+      unitCost: stockDocumentLines.unitCost,
+    })
     .from(stockDocumentLines)
     .where(
       and(
@@ -593,7 +597,15 @@ export async function getInTransitSummary(tx: Tx, companyId: string) {
   return {
     documents: docs.length,
     totalQty: toDb(lines.reduce((sum, row) => sum.plus(d(row.qty).minus(row.receivedQty)), d(0))),
-    totalValue: toDb(docs.reduce((sum, doc) => sum.plus(doc.total), d(0))),
+    // Nilai sisa in-transit = qty yang belum diterima × biaya baris,
+    // bukan total dokumen penuh (transfer parsial tidak boleh dinilai
+    // seolah seluruh qty masih di jalan).
+    totalValue: toDb(
+      lines.reduce((sum, row) => {
+        const remaining = d(row.qty).minus(d(row.receivedQty));
+        return remaining.gt(0) ? sum.plus(remaining.mul(d(row.unitCost))) : sum;
+      }, d(0)),
+    ),
     oldestDate,
     oldestDays,
   };

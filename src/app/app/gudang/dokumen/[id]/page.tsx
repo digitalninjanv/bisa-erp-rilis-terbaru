@@ -16,6 +16,7 @@ import {
 import { statusLabel } from "@/components/blocks/status-badge";
 import {
   documentFlowSteps,
+  OPNAME_FLOW_STAGES,
   STOCK_POSTED_FLOW_STAGES,
   STOCK_TRANSFER_FLOW_STAGES,
   type FlowStage,
@@ -157,9 +158,11 @@ export default async function StockDocumentDetailPage({
   const stages =
     doc.type === "transfer"
       ? STOCK_TRANSFER_FLOW_STAGES
-      : ADJUSTMENT_FAMILY.has(doc.type)
-        ? ADJUSTMENT_FLOW_STAGES
-        : STOCK_POSTED_FLOW_STAGES;
+      : doc.type === "opname" && doc.status === "pending"
+        ? OPNAME_FLOW_STAGES
+        : ADJUSTMENT_FAMILY.has(doc.type)
+          ? ADJUSTMENT_FLOW_STAGES
+          : STOCK_POSTED_FLOW_STAGES;
 
   const metaRows: { label: string; value: React.ReactNode }[] = [
     { label: "Tanggal dokumen", value: formatDate(doc.date) },
@@ -178,7 +181,15 @@ export default async function StockDocumentDetailPage({
   if (canSeeCost) metaRows.push({ label: "Nilai dokumen", value: formatIDR(doc.total) });
   metaRows.push({ label: "Dibuat", value: formatDateTime(doc.createdAt) });
   if (doc.postedAt) metaRows.push({ label: "Terposting", value: formatDateTime(doc.postedAt) });
-  if (doc.approvedAt) metaRows.push({ label: "Disahkan", value: formatDateTime(doc.approvedAt) });
+  if (doc.approvedAt) {
+    metaRows.push({
+      label: doc.status === "rejected" ? "Diputuskan" : "Disahkan",
+      value: formatDateTime(doc.approvedAt),
+    });
+  }
+  if (doc.countStartedAt) {
+    metaRows.push({ label: "Snapshot hitung dimulai", value: formatDateTime(doc.countStartedAt) });
+  }
   if (doc.rejectionReason) metaRows.push({ label: "Alasan penolakan", value: doc.rejectionReason });
   if (doc.receivedAt) metaRows.push({ label: "Terakhir diterima", value: formatDateTime(doc.receivedAt) });
   if (doc.differenceReason) metaRows.push({ label: "Alasan selisih perjalanan", value: doc.differenceReason });
@@ -367,6 +378,47 @@ export default async function StockDocumentDetailPage({
         </div>
       ) : null}
 
+      {doc.type === "opname" && doc.countExceptions && doc.countExceptions.length > 0 ? (
+        <section className="mt-3 overflow-hidden rounded-lg border border-border bg-card">
+          <div className="border-b border-border px-4 py-3">
+            <h2 className="text-[13px] font-semibold">Pergerakan selama hitung</h2>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Stok bergerak setelah snapshot dimulai. Delta opname memakai stok terkini saat
+              posting; pergerakan ini dicatat agar checker dapat menilai apakah hitungan masih
+              relevan.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Produk</th>
+                  <th>Jenis</th>
+                  <th>Referensi</th>
+                  <th>Tanggal</th>
+                  <th className="text-right">Qty</th>
+                </tr>
+              </thead>
+              <tbody>
+                {doc.countExceptions.map((row, index) => (
+                  <tr key={`${row.productId}-${row.referenceNumber ?? index}`}>
+                    <td className="text-[11px]">
+                      {row.productName ?? `${row.productId.slice(0, 8)}…`}
+                    </td>
+                    <td className="text-[11px]">{statusLabel(row.type)}</td>
+                    <td className="num text-[11px] text-muted-foreground">
+                      {row.referenceNumber ?? "—"}
+                    </td>
+                    <td className="num text-[11px]">{formatDate(row.date)}</td>
+                    <td className="num text-right text-[11px]">{formatQty(row.qty)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
       <div className="mt-3">
         <DocumentAttachments
           entityType="stock_document"
@@ -374,6 +426,7 @@ export default async function StockDocumentDetailPage({
           attachments={attachments}
           currentUserId={ctx.user.id}
           canDelete={manage}
+          canUpload={manage}
         />
       </div>
     </DocumentPage>

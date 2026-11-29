@@ -1,0 +1,2 @@
+ALTER TABLE "stock_document_lines" ADD COLUMN "batch_id" uuid;--> statement-breakpoint
+ALTER TABLE "stock_document_lines" ADD CONSTRAINT "stock_document_lines_batch_id_stock_batches_id_fk" FOREIGN KEY ("batch_id") REFERENCES "public"."stock_batches"("id") ON DELETE no action ON UPDATE no action;

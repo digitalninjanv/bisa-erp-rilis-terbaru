@@ -102,6 +102,7 @@ export default async function ReceiptHistoryPage({
     warehouse: params.warehouse,
     status: params.status,
     source: sourceFilter,
+    returnStatus: params.returnStatus,
   })) {
     if (value) exportParams.set(key, value);
   }

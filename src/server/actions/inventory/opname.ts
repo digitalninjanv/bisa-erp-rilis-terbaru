@@ -82,6 +82,7 @@ export async function createOpnameAction(input: z.input<typeof opnameSchema>) {
         idempotencyKey: data.idempotencyKey ?? null,
         sessionId: data.sessionId ?? null,
         acknowledgeMovements: data.acknowledgeMovements === true,
+        requireLineReasons: true,
         lines: data.lines,
       }),
     );

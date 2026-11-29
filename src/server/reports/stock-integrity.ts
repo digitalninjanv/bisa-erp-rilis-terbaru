@@ -141,6 +141,18 @@ export async function getStockIntegrity(
   `);
 
   const rows = result as unknown as StockIntegrityRawRow[];
+  let total = Number(rows[0]?.total_count ?? 0);
+  // Window count hilang saat offset melewati akhir hasil. Ambil total
+  // dari halaman pertama agar UI tidak salah menyimpulkan "stok
+  // konsisten" hanya karena halaman terakhir kosong.
+  if (rows.length === 0 && page > 1) {
+    const first = await getStockIntegrity(tx, companyId, {
+      ...opts,
+      page: 1,
+      pageSize: 1,
+    });
+    total = first.total;
+  }
   return {
     items: rows.map(
       (row): StockIntegrityRow => ({
@@ -156,7 +168,7 @@ export async function getStockIntegrity(
         batchDifference: row.batch_difference,
       }),
     ),
-    total: Number(rows[0]?.total_count ?? 0),
+    total,
     page,
     pageSize,
   };

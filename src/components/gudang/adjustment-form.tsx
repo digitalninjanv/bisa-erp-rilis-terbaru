@@ -46,6 +46,7 @@ export type AdjustmentInitial = {
   warehouseId?: string;
   qty?: string;
   reason?: string;
+  batchId?: string;
   batchNumber?: string;
   type?: AdjustmentPrefillType;
   product: {
@@ -82,8 +83,9 @@ function initialLine(initial: AdjustmentInitial): DocLine {
     unitCost: initial.product.unitCost ?? "",
     systemQty: 0,
     trackBatch: initial.product.trackBatch,
-    batchNumber: "",
+    batchNumber: initial.batchNumber ?? "",
     expiryDate: "",
+    batchId: initial.batchId ?? null,
     trackSerial: false,
     serialNumbersText: "",
     discountType: "percent",
@@ -101,6 +103,7 @@ export function AdjustmentForm({
   approvalThreshold,
   reasons,
   initial,
+  successHref = "/app/gudang/penyesuaian",
 }: {
   warehouses: { id: string; name: string }[];
   defaultWarehouseId?: string;
@@ -119,6 +122,9 @@ export function AdjustmentForm({
    * ini formulir berperilaku persis seperti sebelumnya.
    */
   initial?: AdjustmentInitial;
+  /** URL setelah sukses — membuang parameter prefill agar refresh tidak
+   *  membuka kembali form yang sudah diposting. */
+  successHref?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(Boolean(initial));
@@ -185,9 +191,13 @@ export function AdjustmentForm({
       lines: lines.map((line) => ({
         productId: line.productId,
         qty: line.qty,
-        unitCost: line.unitCost,
+        // String kosong berarti "pakai harga berjalan"; jangan kirim ""
+        // karena schema amountField menolaknya sebagai angka tidak valid.
+        unitCost: line.unitCost.trim() ? line.unitCost : undefined,
         // Satuan Kemasan S3: satuan baris terpilih (kosong = dasar).
         packagingId: line.packagingId || null,
+        // Aksi kedaluwarsa: ikat baris ke batch yang diklik.
+        batchId: line.batchId || undefined,
       })),
     }));
     if (data === null) return;
@@ -204,6 +214,7 @@ export function AdjustmentForm({
     setCostOverrideReason("");
     setNotes("");
     setOpen(false);
+    router.replace(successHref);
     router.refresh();
   }
 

@@ -586,6 +586,7 @@ export const supplierReturnAllocations = pgTable(
 /** Ringkasan movement gudang yang terjadi setelah hitung opname dimulai. */
 export type OpnameCountException = {
   productId: string;
+  productName?: string | null;
   qty: string;
   type: string;
   referenceNumber: string | null;
@@ -655,6 +656,10 @@ export const stockDocumentLines = pgTable(
     // SIM-2 S7 (REM-02): name/SKU snapshot frozen at creation.
     productName: text("product_name"),
     productSku: text("product_sku"),
+    // Aksi kedaluwarsa: batch eksplisit yang dipilih pengguna. Null =
+    // alokasi FEFO biasa. Disimpan agar dokumen pending tetap terikat
+    // batch yang sama saat disetujui.
+    batchId: uuid("batch_id").references(() => stockBatches.id),
     qty: numeric("qty", { precision: 19, scale: 4 }).notNull(),
     // Program Satuan Kemasan S3: cuplikan kemasan baris, pola S2.
     // Transfer & penyesuaian: packagingId terisi ⇒ qtyInput adalah qty

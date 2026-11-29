@@ -104,6 +104,12 @@ export const STOCK_POSTED_FLOW_STAGES: FlowStage[] = [
   { key: "posted", label: "Terposting", statuses: ["posted"] },
 ];
 
+/** Opname dengan ambang approval: pending sebelum terposting. */
+export const OPNAME_FLOW_STAGES: FlowStage[] = [
+  { key: "pending", label: "Menunggu persetujuan", statuses: ["draft", "pending"] },
+  { key: "posted", label: "Terposting", statuses: ["posted"] },
+];
+
 export const PURCHASE_REQUEST_FLOW_STAGES: FlowStage[] = [
   { key: "submitted", label: "Diajukan", statuses: ["submitted"] },
   { key: "approved", label: "Disetujui", statuses: ["approved"] },

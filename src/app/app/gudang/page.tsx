@@ -109,9 +109,9 @@ export default async function WarehouseDashboard({
       count: data.lowCount,
       headline: `${formatNumber(data.lowCount)} produk di bawah stok minimum`,
       detail: "Periksa dan buat pesanan pembelian sebelum kehabisan.",
-      href: `/app/gudang/produk?lowStock=1${
-        data.warehouseId ? `&warehouse=${data.warehouseId}` : ""
-      }`,
+      href: data.warehouseId
+        ? `/app/gudang/produk?lowStock=1&active=1&hasStock=1&warehouse=${data.warehouseId}`
+        : "/app/gudang/produk?lowStock=1&active=1",
       actionLabel: "Lihat produk menipis",
       tone: "red",
       icon: <TriangleAlert className="size-4" />,
@@ -396,7 +396,9 @@ export default async function WarehouseDashboard({
                       <p className="num text-[11px] font-medium">{doc.number}</p>
                       <p className="text-[10px] text-muted-foreground">{doc.kind} · {formatDate(doc.date)}</p>
                     </div>
-                    <span className="num text-[11px] font-medium">{formatIDR(doc.total)}</span>
+                    <span className="num text-[11px] font-medium">
+                      {canSeeCost ? formatIDR(doc.total) : "—"}
+                    </span>
                   </li>
                 ))}
             </ul>

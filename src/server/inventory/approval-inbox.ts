@@ -28,6 +28,8 @@ export type WarehouseApprovalItem = {
   requesterName: string | null;
   ageDays: number;
   createdAt: Date;
+  /** Jumlah movement yang terjadi selama hitung (opname). */
+  exceptionCount: number;
 };
 
 const ADJUSTMENT_TYPES = [
@@ -61,6 +63,7 @@ export async function listWarehouseApprovalInbox(
         number: stockDocuments.number,
         date: stockDocuments.date,
         total: stockDocuments.total,
+        countExceptions: stockDocuments.countExceptions,
         createdAt: stockDocuments.createdAt,
         warehouseName: warehouses.name,
         requesterName: user.name,
@@ -112,6 +115,7 @@ export async function listWarehouseApprovalInbox(
       requesterName: row.requesterName,
       ageDays: ageInDays(row.createdAt),
       createdAt: row.createdAt,
+      exceptionCount: row.countExceptions?.length ?? 0,
     })),
     ...requestRows.map((row) => ({
       id: row.id,
@@ -124,6 +128,7 @@ export async function listWarehouseApprovalInbox(
       requesterName: row.creatorName ?? row.employeeName,
       ageDays: ageInDays(row.createdAt),
       createdAt: row.createdAt,
+      exceptionCount: 0,
     })),
   ];
 

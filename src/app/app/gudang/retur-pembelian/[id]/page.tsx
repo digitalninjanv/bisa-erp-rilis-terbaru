@@ -474,6 +474,7 @@ export default async function SupplierReturnDetailPage({
           attachments={data.attachments}
           currentUserId={ctx.user.id}
           canDelete={canManage}
+          canUpload={canManage}
         />
       </div>
     </DocumentPage>

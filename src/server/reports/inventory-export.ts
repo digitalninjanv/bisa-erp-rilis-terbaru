@@ -26,11 +26,16 @@ import {
   suppliers,
   warehouses,
 } from "@/db/schema";
+import { POSTED_RETURN_STATUSES } from "@/lib/supplier-return-status";
 
-export type MovementExportCursor = { createdAt: Date; id: string };
-export type PurchaseOrderExportCursor = { createdAt: Date; id: string };
-export type ReceiptExportCursor = { createdAt: Date; id: string };
-export type StockCardExportCursor = { date: string; createdAt: Date; id: string };
+// Timestamp cursor disimpan sebagai string mikrodetik (to_char), bukan
+// JS Date: driver hanya membawa milidetik, sehingga grup movement dalam
+// satu transaksi (created_at sama) bisa terlewat/terduplikasi di batas
+// halaman. String ini dibandingkan sebagai timestamptz di SQL.
+export type MovementExportCursor = { createdAt: string; id: string };
+export type PurchaseOrderExportCursor = { createdAt: string; id: string };
+export type ReceiptExportCursor = { createdAt: string; id: string };
+export type StockCardExportCursor = { date: string; createdAt: string; id: string };
 
 function takePage<T>(rows: T[], pageSize: number) {
   const hasMore = rows.length > pageSize;
@@ -73,8 +78,11 @@ export async function listMovementExportPage(
   if (cursor) {
     conditions.push(
       or(
-        lt(stockMovements.createdAt, cursor.createdAt),
-        and(eq(stockMovements.createdAt, cursor.createdAt), lt(stockMovements.id, cursor.id)),
+        sql`${stockMovements.createdAt} < ${cursor.createdAt}::timestamptz`,
+        and(
+          sql`${stockMovements.createdAt} = ${cursor.createdAt}::timestamptz`,
+          lt(stockMovements.id, cursor.id),
+        ),
       )!,
     );
   }
@@ -83,6 +91,7 @@ export async function listMovementExportPage(
     .select({
       id: stockMovements.id,
       createdAt: stockMovements.createdAt,
+      cursorCreatedAt: sql<string>`to_char(${stockMovements.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       date: stockMovements.date,
       productName: products.name,
       sku: products.sku,
@@ -104,7 +113,7 @@ export async function listMovementExportPage(
   return {
     rows: pageRows,
     nextCursor: last && pageRows.length > 0 && rows.length > pageSize
-      ? { createdAt: last.createdAt, id: last.id }
+      ? { createdAt: last.cursorCreatedAt, id: last.id }
       : null,
   };
 }
@@ -136,8 +145,11 @@ export async function listPurchaseOrderExportPage(
       : undefined,
     cursor
       ? or(
-          lt(purchaseOrders.createdAt, cursor.createdAt),
-          and(eq(purchaseOrders.createdAt, cursor.createdAt), lt(purchaseOrders.id, cursor.id)),
+          sql`${purchaseOrders.createdAt} < ${cursor.createdAt}::timestamptz`,
+          and(
+            sql`${purchaseOrders.createdAt} = ${cursor.createdAt}::timestamptz`,
+            lt(purchaseOrders.id, cursor.id),
+          ),
         )
       : undefined,
   ].filter((condition) => condition !== undefined);
@@ -146,6 +158,7 @@ export async function listPurchaseOrderExportPage(
     .select({
       id: purchaseOrders.id,
       createdAt: purchaseOrders.createdAt,
+      cursorCreatedAt: sql<string>`to_char(${purchaseOrders.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       number: purchaseOrders.number,
       date: purchaseOrders.date,
       expectedDate: purchaseOrders.expectedDate,
@@ -165,7 +178,7 @@ export async function listPurchaseOrderExportPage(
   return {
     rows: pageRows,
     nextCursor: last && pageRows.length > 0 && rows.length > pageSize
-      ? { createdAt: last.createdAt, id: last.id }
+      ? { createdAt: last.cursorCreatedAt, id: last.id }
       : null,
   };
 }
@@ -182,12 +195,17 @@ export async function listReceiptExportPage(
     warehouseId?: string;
     status?: string;
     source?: string;
+    returnStatus?: string;
   },
   cursor?: ReceiptExportCursor | null,
   limit = 500,
 ) {
   const pageSize = Math.min(Math.max(Math.trunc(limit), 1), 1_000);
   const q = input.q?.trim();
+  const postedSqlStatuses = sql.join(
+    POSTED_RETURN_STATUSES.map((status) => sql`${status}`),
+    sql`, `,
+  );
   const conditions = [
     eq(stockReceipts.companyId, input.companyId),
     input.from ? gte(stockReceipts.date, input.from) : undefined,
@@ -196,6 +214,40 @@ export async function listReceiptExportPage(
     input.warehouseId ? eq(stockReceipts.warehouseId, input.warehouseId) : undefined,
     input.status ? eq(stockReceipts.status, input.status) : undefined,
     input.source ? eq(stockReceipts.source, input.source) : undefined,
+    input.returnStatus === "none"
+      ? sql`NOT EXISTS (
+          SELECT 1 FROM stock_receipt_lines srl
+          INNER JOIN supplier_return_lines srel ON srel.receipt_line_id = srl.id
+          INNER JOIN supplier_returns sret ON sret.id = srel.return_id
+          WHERE srl.receipt_id = ${stockReceipts.id} AND sret.status != 'void'
+        )`
+      : input.returnStatus === "returned"
+        ? sql`EXISTS (
+            SELECT 1 FROM stock_receipt_lines srl
+            INNER JOIN supplier_return_lines srel ON srel.receipt_line_id = srl.id
+            INNER JOIN supplier_returns sret ON sret.id = srel.return_id
+            WHERE srl.receipt_id = ${stockReceipts.id} AND sret.status in (${postedSqlStatuses})
+          )`
+        : input.returnStatus === "full"
+          ? sql`(
+              SELECT coalesce(sum(srl.qty), 0) FROM stock_receipt_lines srl WHERE srl.receipt_id = ${stockReceipts.id}
+            ) > 0 AND (
+              SELECT coalesce(sum(srel.qty), 0)
+              FROM stock_receipt_lines srl
+              INNER JOIN supplier_return_lines srel ON srel.receipt_line_id = srl.id
+              INNER JOIN supplier_returns sret ON sret.id = srel.return_id
+              WHERE srl.receipt_id = ${stockReceipts.id} AND sret.status in (${postedSqlStatuses})
+            ) >= (
+              SELECT coalesce(sum(srl.qty), 0) FROM stock_receipt_lines srl WHERE srl.receipt_id = ${stockReceipts.id}
+            )`
+          : input.returnStatus === "has_draft"
+            ? sql`EXISTS (
+                SELECT 1 FROM stock_receipt_lines srl
+                INNER JOIN supplier_return_lines srel ON srel.receipt_line_id = srl.id
+                INNER JOIN supplier_returns sret ON sret.id = srel.return_id
+                WHERE srl.receipt_id = ${stockReceipts.id} AND sret.status = 'draft'
+              )`
+            : undefined,
     q
       ? or(
           ilike(stockReceipts.number, `%${q}%`),
@@ -205,8 +257,11 @@ export async function listReceiptExportPage(
       : undefined,
     cursor
       ? or(
-          lt(stockReceipts.createdAt, cursor.createdAt),
-          and(eq(stockReceipts.createdAt, cursor.createdAt), lt(stockReceipts.id, cursor.id)),
+          sql`${stockReceipts.createdAt} < ${cursor.createdAt}::timestamptz`,
+          and(
+            sql`${stockReceipts.createdAt} = ${cursor.createdAt}::timestamptz`,
+            lt(stockReceipts.id, cursor.id),
+          ),
         )
       : undefined,
   ].filter((condition) => condition !== undefined);
@@ -215,6 +270,7 @@ export async function listReceiptExportPage(
     .select({
       id: stockReceipts.id,
       createdAt: stockReceipts.createdAt,
+      cursorCreatedAt: sql<string>`to_char(${stockReceipts.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       number: stockReceipts.number,
       date: stockReceipts.date,
       supplierInvoiceNumber: stockReceipts.supplierInvoiceNumber,
@@ -237,7 +293,7 @@ export async function listReceiptExportPage(
   return {
     rows: pageRows,
     nextCursor: last && pageRows.length > 0 && rows.length > pageSize
-      ? { createdAt: last.createdAt, id: last.id }
+      ? { createdAt: last.cursorCreatedAt, id: last.id }
       : null,
   };
 }
@@ -291,9 +347,9 @@ export async function listStockCardExportPage(
         and(
           eq(stockMovements.date, cursor.date),
           or(
-            gt(stockMovements.createdAt, cursor.createdAt),
+            sql`${stockMovements.createdAt} > ${cursor.createdAt}::timestamptz`,
             and(
-              eq(stockMovements.createdAt, cursor.createdAt),
+              sql`${stockMovements.createdAt} = ${cursor.createdAt}::timestamptz`,
               gt(stockMovements.id, cursor.id),
             ),
           ),
@@ -306,6 +362,7 @@ export async function listStockCardExportPage(
       id: stockMovements.id,
       date: stockMovements.date,
       createdAt: stockMovements.createdAt,
+      cursorCreatedAt: sql<string>`to_char(${stockMovements.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       movementType: stockMovements.movementType,
       qty: stockMovements.qty,
       unitCost: stockMovements.unitCost,
@@ -326,7 +383,7 @@ export async function listStockCardExportPage(
     rows: pageRows,
     openingBalance,
     nextCursor: last && pageRows.length > 0 && rows.length > pageSize
-      ? { date: last.date, createdAt: last.createdAt, id: last.id }
+      ? { date: last.date, createdAt: last.cursorCreatedAt, id: last.id }
       : null,
   };
 }

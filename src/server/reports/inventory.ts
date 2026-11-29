@@ -383,7 +383,14 @@ export async function getStockCard(
     eq(stockMovements.productId, productId),
     eq(stockMovements.warehouseId, opts.warehouseId),
   );
-  const order = [asc(stockMovements.createdAt), asc(stockMovements.id)];
+  // Urutan tanggal bisnis + waktu posting, sama dengan ekspor kartu
+  // stok. Dokumen backdate tidak boleh muncul setelah movement yang
+  // lebih baru hanya karena waktu posting-nya.
+  const order = [
+    asc(stockMovements.date),
+    asc(stockMovements.createdAt),
+    asc(stockMovements.id),
+  ];
 
   const [totalRow] = await tx.select({ value: count() }).from(stockMovements).where(where);
 
@@ -402,6 +409,7 @@ export async function getStockCard(
   const rows = await tx
     .select({
       id: stockMovements.id,
+      date: stockMovements.date,
       createdAt: stockMovements.createdAt,
       movementType: stockMovements.movementType,
       qty: stockMovements.qty,

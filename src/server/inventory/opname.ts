@@ -6,7 +6,6 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
   opnameCountSessions,
-  opnameCountSnapshot,
   products,
   stockDocumentLines,
   stockDocuments,
@@ -116,6 +115,8 @@ export async function createOpname(
     sessionId?: string | null;
     /** Batch 1 Gudang (F-01): konfirmasi sadar atas movement setelah hitung. */
     acknowledgeMovements?: boolean;
+    /** Action publik menuntut alasan untuk setiap baris selisih ≠ 0. */
+    requireLineReasons?: boolean;
     lines: CreateOpnameLine[];
   },
 ) {
@@ -182,23 +183,6 @@ export async function createOpname(
         warehouseId: input.warehouseId,
       })
     : null;
-  const snapshotByProduct = new Map<string, ReturnType<typeof d>>();
-  if (session) {
-    const snapshotRows = await tx
-      .select({
-        productId: opnameCountSnapshot.productId,
-        systemQty: opnameCountSnapshot.systemQty,
-      })
-      .from(opnameCountSnapshot)
-      .where(
-        and(
-          eq(opnameCountSnapshot.companyId, input.companyId),
-          eq(opnameCountSnapshot.sessionId, session.id),
-          inArray(opnameCountSnapshot.productId, opnameProductIds),
-        ),
-      );
-    for (const row of snapshotRows) snapshotByProduct.set(row.productId, d(row.systemQty));
-  }
   const countMovements = session
     ? await listOpnameCountMovements(tx, {
         companyId: input.companyId,
@@ -214,6 +198,28 @@ export async function createOpname(
         "Tinjau pergerakan tersebut; delta opname tetap memakai snapshot saat hitung mulai. " +
         "Kirim ulang dengan konfirmasi (acknowledgeMovements) setelah memeriksanya.",
       { count: countMovements.length },
+    );
+  }
+
+  // Satu opname pending per gudang: dua dokumen pending dengan snapshot
+  // berbeda tidak boleh diposting berurutan (delta tersimpan akan
+  // diterapkan dua kali). Selesaikan/tolak yang lama lebih dulu.
+  const [pendingOpname] = await tx
+    .select({ number: stockDocuments.number })
+    .from(stockDocuments)
+    .where(
+      and(
+        eq(stockDocuments.companyId, input.companyId),
+        eq(stockDocuments.type, "opname"),
+        eq(stockDocuments.status, "pending"),
+        eq(stockDocuments.warehouseId, input.warehouseId),
+      ),
+    )
+    .limit(1);
+  if (pendingOpname) {
+    throw new AppError(
+      "CONFLICT",
+      `Opname ${pendingOpname.number} masih menunggu persetujuan di gudang ini. Selesaikan atau tolak dokumen itu sebelum membuat opname baru.`,
     );
   }
 
@@ -238,6 +244,7 @@ export async function createOpname(
         session && countMovements.length > 0
           ? countMovements.map((movement) => ({
               productId: movement.productId,
+              productName: movement.productName,
               qty: movement.qty,
               type: movement.type,
               referenceNumber: movement.referenceNumber,
@@ -300,7 +307,6 @@ export async function createOpname(
     reason: string | null;
     components: CountBreakdownComponent[] | null;
   }[] = [];
-  const snapshotFallbacks: string[] = [];
 
   const opnameProducts = await tx
     .select({
@@ -319,14 +325,14 @@ export async function createOpname(
     const product = productById.get(line.productId);
     if (!product) throw new AppError("VALIDATION", "Produk tidak ditemukan.");
 
-    // Batch 1 Gudang (F-01): delta dihitung terhadap snapshot saat hitung
-    // dimulai — bukan stok saat ini. Movement setelah hitung karena itu
-    // tetap ada; tanpa snapshot, perilaku lama (stok terkini) dipertahankan.
-    const snapshotQty = snapshotByProduct.get(line.productId);
-    if (session && snapshotQty === undefined) snapshotFallbacks.push(line.productId);
-    const systemQty = snapshotQty ?? lockedStock.get(line.productId) ?? d(0);
-    const systemSource: "snapshot" | "current" =
-      snapshotQty === undefined ? "current" : "snapshot";
+    // Delta dihitung terhadap stok terkini yang SUDAH dikunci, bukan
+    // snapshot awal sesi. Sesi hanya menjadi cutoff/exception report:
+    // hitungan fisik dilakukan setelah hitung dimulai, jadi memakai
+    // snapshot akan mengurangi movement yang sudah tercermin di angka
+    // fisik (mis. stok 10 → jual 2 → hitung 8 → delta snapshot −2,
+    // stok jadi 6). Dengan stok terkini, delta = 8 − 8 = 0.
+    const systemQty = lockedStock.get(line.productId) ?? d(0);
+    const systemSource: "snapshot" | "current" = "current";
     const lineReason = line.reason?.trim() || "Stok opname";
 
     // S3: hitungan campuran — total baris adalah Σ komponen × faktor
@@ -386,6 +392,12 @@ export async function createOpname(
     });
     const delta = counted.minus(systemQty);
     if (delta.eq(0)) continue;
+    if (input.requireLineReasons && !line.reason?.trim()) {
+      throw new AppError(
+        "VALIDATION",
+        `Alasan selisih untuk ${product.name} wajib diisi (minimal 3 karakter).`,
+      );
+    }
     const value = delta.mul(d(product.costPrice));
     totalValue = totalValue.plus(value.abs());
 
@@ -445,7 +457,6 @@ export async function createOpname(
         value: toDb(totalValue),
         status: "pending",
         countSessionId: session?.id ?? null,
-        snapshotFallbacks,
         countStartedAt: session?.startedAt ?? null,
         countExceptions: countMovements.length > 0 ? countMovements.length : 0,
         counts: countWorksheet,
@@ -480,7 +491,6 @@ export async function createOpname(
       number: doc.number,
       counts: countWorksheet,
       countSessionId: session?.id ?? null,
-      snapshotFallbacks,
       countStartedAt: session?.startedAt ?? null,
       countExceptions: countMovements.length > 0 ? countMovements : undefined,
     },
@@ -667,12 +677,9 @@ export async function rejectOpname(
 ) {
   if (!input.reason.trim()) throw new AppError("VALIDATION", "Alasan penolakan wajib diisi.");
   const doc = await loadPendingOpnameForDecision(tx, input.companyId, input.documentId);
-  if (doc.createdBy === input.userId) {
-    throw new AppError(
-      "FORBIDDEN",
-      "Pembuat dokumen tidak dapat menolak opname-nya sendiri. Minta pengguna lain untuk memeriksanya.",
-    );
-  }
+  // Pembuat boleh menarik/membatalkan dokumennya sendiri lewat reject:
+  // tidak ada movement/jurnal, jadi tidak melanggar maker-checker dan
+  // mencegah deadlock di perusahaan satu pengguna.
   await tx
     .update(stockDocuments)
     .set({

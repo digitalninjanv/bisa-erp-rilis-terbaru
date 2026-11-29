@@ -42,7 +42,14 @@ type CreateAdjustmentInput = {
    * digerakkan selalu satuan dasar. `unitCost` tetap harga per
    * SATUAN DASAR — kemasan di sini hanya satuan penulisan qty.
    */
-  lines: { productId: string; qty: string | number; unitCost?: string | number; packagingId?: string | null }[];
+  lines: {
+    productId: string;
+    qty: string | number;
+    unitCost?: string | number;
+    packagingId?: string | null;
+    /** Batch eksplisit (aksi kedaluwarsa); null = alokasi FEFO. */
+    batchId?: string | null;
+  }[];
   // FIX-P1 (AK4-06c): pengubahan harga pokok penyesuaian. Baris tanpa
   // unitCost (atau sama dengan harga berjalan) memakai harga pokok
   // berjalan — perilaku bawaan. unitCost yang MENYIMPANG dari harga
@@ -395,6 +402,7 @@ async function storeAdjustmentLines(tx: Tx, input: CreateAdjustmentInput, doc: {
       productId: line.productId,
       productName: product.name,
       productSku: product.sku,
+      batchId: line.batchId ?? null,
       qty: toDb(delta),
       // S3: bentuk masukan sebagaimana diketik (dalam kemasan
       // terpilih) + faktor cuplikannya; qty di atas tetap dasar.

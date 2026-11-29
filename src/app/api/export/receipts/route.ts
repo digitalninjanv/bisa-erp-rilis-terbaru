@@ -24,6 +24,7 @@ async function GETHandler(request: Request) {
     warehouseId: url.searchParams.get("warehouse") ?? undefined,
     status: url.searchParams.get("status") ?? undefined,
     source: url.searchParams.get("source") ?? undefined,
+    returnStatus: url.searchParams.get("returnStatus") ?? undefined,
   };
   const headers = [
     "Tanggal",

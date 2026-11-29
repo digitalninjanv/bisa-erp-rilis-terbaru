@@ -3,7 +3,8 @@
 import { z } from "zod";
 import { withCompany, withCompanyReadOnly } from "@/db/tenant";
 import { requireAuth } from "@/lib/session";
-import { assertCan, can } from "@/lib/permissions";
+import { assertCan, can, moduleForPermission } from "@/lib/permissions";
+import { assertModuleEnabled } from "@/lib/modules";
 import { guard } from "@/lib/errors";
 import { parseInput } from "@/lib/action-validation";
 import { attachmentPermissionsFor } from "@/lib/attachments";
@@ -20,6 +21,8 @@ export async function deleteAttachmentAction(input: { id: string }) {
     );
     const permissions = attachmentPermissionsFor(entityType);
     assertCan(ctx, permissions.write);
+    const moduleKey = moduleForPermission(permissions.write);
+    if (moduleKey) assertModuleEnabled(ctx.enabledModules, moduleKey);
     await withCompany(ctx.company.id, (tx) =>
       deleteAttachment(tx, {
         companyId: ctx.company.id,

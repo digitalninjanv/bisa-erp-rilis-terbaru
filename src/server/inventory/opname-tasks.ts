@@ -263,7 +263,8 @@ export async function autoCompleteOpnameTaskForPosting(
       ),
     )
     .orderBy(asc(opnameTasks.dueDate), asc(opnameTasks.createdAt))
-    .limit(1);
+    .limit(1)
+    .for("update");
   if (!task) return null;
   await tx
     .update(opnameTasks)

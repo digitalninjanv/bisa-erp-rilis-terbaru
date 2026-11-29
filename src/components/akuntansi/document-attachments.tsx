@@ -29,12 +29,15 @@ export function DocumentAttachments({
   attachments,
   currentUserId,
   canDelete,
+  canUpload = true,
 }: {
   entityType: AttachmentEntityType;
   entityId: string;
   attachments: AttachmentRow[];
   currentUserId: string;
   canDelete: boolean;
+  /** Izin unggah; halaman view-only tidak boleh menampilkan kontrol tulis. */
+  canUpload?: boolean;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -96,27 +99,29 @@ export function DocumentAttachments({
             Invoice, kuitansi, atau bukti transfer. PNG/JPEG/WebP/PDF, maksimal 5 MB.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted">
-            <Upload className="size-3.5" /> Pilih berkas
-            <input
-              ref={inputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,application/pdf"
-              className="sr-only"
-              onChange={(event) => setSelected(event.target.files?.[0] ?? null)}
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => void upload()}
-            disabled={!selected || uploading}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-[11px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
-          >
-            {uploading ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {uploading ? "Mengunggah…" : "Unggah"}
-          </button>
-        </div>
+        {canUpload ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted">
+              <Upload className="size-3.5" /> Pilih berkas
+              <input
+                ref={inputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,application/pdf"
+                className="sr-only"
+                onChange={(event) => setSelected(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => void upload()}
+              disabled={!selected || uploading}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-[11px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
+            >
+              {uploading ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              {uploading ? "Mengunggah…" : "Unggah"}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {attachments.length === 0 ? (

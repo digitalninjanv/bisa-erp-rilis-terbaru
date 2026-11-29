@@ -230,7 +230,7 @@ export default async function ProductDetailPage({
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Waktu</th>
+                      <th>Tanggal</th>
                       <th>Jenis</th>
                       <th>Referensi</th>
                       <th className="text-right">Masuk/Keluar</th>
@@ -246,7 +246,12 @@ export default async function ProductDetailPage({
                     ) : null}
                     {data.card.rows.map((row) => (
                       <tr key={row.id}>
-                        <td className="num whitespace-nowrap text-[11px] text-muted-foreground">{formatDateTime(row.createdAt)}</td>
+                        <td className="num whitespace-nowrap text-[11px] text-muted-foreground">
+                          {formatDate(row.date)}
+                          <span className="ml-1 text-[10px] opacity-70">
+                            {formatDateTime(row.createdAt).split(" ").at(-1)}
+                          </span>
+                        </td>
                         <td className="text-[11px]">{stockMovementTypeLabel(row.movementType)}</td>
                         <td className="num text-[11px] text-muted-foreground">{row.referenceNumber ?? row.reason ?? "—"}</td>
                         <td className={`num text-right font-medium ${d(row.qty).isNegative() ? "text-destructive" : "text-tone-green"}`}>

@@ -41,7 +41,11 @@ export default async function WarehouseApprovalPage() {
     requester: row.requesterName ?? "—",
     summary: `${row.number} · ${formatDate(row.date)} · ${
       row.scopeName ?? "Tanpa gudang/departemen"
-    } · ${APPROVAL_KIND_LABELS[row.kind]}`,
+    } · ${APPROVAL_KIND_LABELS[row.kind]}${
+      row.exceptionCount > 0
+        ? ` · ${row.exceptionCount} movement selama hitung`
+        : ""
+    }`,
     amount: formatIDR(row.amount),
     ageLabel: ageLabel(row.ageDays),
     href:

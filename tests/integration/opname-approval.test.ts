@@ -249,15 +249,6 @@ describe("approval opname (F-02)", () => {
       });
       expect(created.status).toBe("pending");
 
-      await expect(
-        rejectOpname(tx, {
-          companyId: ORG_ID,
-          userId: MAKER,
-          documentId: created.id,
-          reason: "Tidak boleh menolak sendiri",
-        }),
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
-
       const rejected = await rejectOpname(tx, {
         companyId: ORG_ID,
         userId: CHECKER,
@@ -338,8 +329,42 @@ describe("approval opname (F-02)", () => {
   });
 });
 
+describe("penarikan opname pending oleh pembuat", () => {
+  it("pembuat dapat menarik dokumennya sendiri tanpa movement/jurnal", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000" });
+      const warehouse = await defaultWarehouse(tx);
+      const product = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "10000",
+        qty: "5",
+        label: "B2",
+      });
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        lines: [{ productId: product.id, countedQty: 0, reason: "Salah hitung" }],
+      });
+      expect(created.status).toBe("pending");
+
+      const withdrawn = await rejectOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        documentId: created.id,
+        reason: "Ditarik pembuat untuk hitung ulang",
+      });
+      expect(withdrawn.status).toBe("rejected");
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("5.00");
+      expect(await opnameJournal(tx, created.id)).toBeUndefined();
+      expect(await opnameMovementCount(tx, created.id)).toBe(0);
+    });
+  });
+});
+
 describe("snapshot/cutoff opname (F-01)", () => {
-  it("snapshot dipakai untuk delta; stok berubah setelah hitung tetap ada", async () => {
+  it("stok berubah setelah sesi dimulai tidak dihitung ganda saat hitung fisik mengikuti stok terkini", async () => {
     await rollbackTransaction(async (tx) => {
       await setThresholds(tx, { opname: "1000000" });
       const warehouse = await defaultWarehouse(tx);
@@ -391,9 +416,10 @@ describe("snapshot/cutoff opname (F-01)", () => {
       });
       expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("8.00");
 
-      // Hitung fisik 10 (sama dengan snapshot) → delta 0. Bila server
-      // menghitung dari stok saat ini, akan muncul delta +2 dan penjualan
-      // di atas hilang. Snapshot membuat penjualan tetap ada.
+      // Hitung fisik 8 (mengikuti stok terkini setelah penjualan) →
+      // delta 0. Snapshot 10 tidak boleh dipakai sebagai basis delta:
+      // 8 − 10 = −2 akan mengurangi stok menjadi 6 dan mencatat jurnal
+      // selisih palsu, padahal fisik sudah 8.
       const created = await createOpname(tx, {
         companyId: ORG_ID,
         userId: MAKER,
@@ -401,7 +427,7 @@ describe("snapshot/cutoff opname (F-01)", () => {
         date: today,
         sessionId: session.id,
         acknowledgeMovements: true,
-        lines: [{ productId: product.id, countedQty: 10 }],
+        lines: [{ productId: product.id, countedQty: 8 }],
       });
       expect(created.status).toBe("posted");
       expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("8.00");
@@ -482,7 +508,10 @@ describe("snapshot/cutoff opname (F-01)", () => {
         lines: [{ productId: product.id, countedQty: 10 }],
       });
       expect(created.status).toBe("posted");
-      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("9.00");
+      // Hitungan 10 adalah klaim fisik pada saat submit (stok sistem 9
+      // setelah penjualan). Delta +1 benar untuk klaim itu; exception
+      // penjualan tetap tercatat agar checker bisa menilai.
+      expect((await stockQty(tx, warehouse.id, product.id)).toFixed(2)).toBe("10.00");
       const [doc] = await tx
         .select()
         .from(stockDocuments)
@@ -490,6 +519,48 @@ describe("snapshot/cutoff opname (F-01)", () => {
       expect(doc.countExceptions).toHaveLength(1);
       expect(doc.countExceptions?.[0]?.type).toBe("sale");
       expect(doc.countExceptions?.[0]?.referenceNumber).toBe(`SALE-CONFLICT-${suffix}`);
+    });
+  });
+});
+
+describe("serialisasi opname pending (F-01/P1)", () => {
+  it("menolak opname baru selama masih ada opname pending di gudang yang sama", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "0" });
+      const warehouse = await defaultWarehouse(tx);
+      const first = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "1000",
+        qty: "10",
+        label: "G",
+      });
+      const second = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "1000",
+        qty: "10",
+        label: "H",
+      });
+
+      const pending = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        notes: "pending pertama",
+        lines: [{ productId: first.id, countedQty: 5, reason: "Hitung pertama" }],
+      });
+      expect(pending.status).toBe("pending");
+
+      await expect(
+        createOpname(tx, {
+          companyId: ORG_ID,
+          userId: MAKER,
+          warehouseId: warehouse.id,
+          date: today,
+          notes: "pending kedua",
+          lines: [{ productId: second.id, countedQty: 5, reason: "Hitung kedua" }],
+        }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
     });
   });
 });

@@ -415,6 +415,13 @@ export function OpnameForm({
     }
     setRefreshing(true);
     const sessionId = await ensureCountSession();
+    if (!sessionId) {
+      setRefreshing(false);
+      toast.error(
+        "Sesi hitung tidak dapat dimulai. Muat ulang halaman dan mulai hitung lagi sebelum menyimpan opname.",
+      );
+      return;
+    }
     const result = await productsStockAction({
       warehouseId,
       productIds: rows.map((row) => row.productId),
@@ -429,31 +436,17 @@ export function OpnameForm({
       current.map((row) => ({ ...row, system: fresh.get(row.productId) ?? 0 })),
     );
     // Batch 1 Gudang (F-01): tampilkan movement setelah snapshot sebelum
-    // submit; operator harus mengonfirmasi sadar bila ada.
-    if (sessionId) {
-      const preview = await opnameCountPreviewAction({
-        sessionId,
-        productIds: rows.map((row) => row.productId),
-      });
-      if (preview.ok) {
-        // Tampilkan qty SISTEM DARI SNAPSHOT — angka yang sama dengan
-        // yang dipakai server menghitung delta. Produk di luar snapshot
-        // (fallback) tetap memakai stok terkini.
-        const snapshot = new Map(
-          preview.data.snapshot.map((row) => [row.productId, Number(row.systemQty)]),
-        );
-        setRows((current) =>
-          current.map((row) => ({
-            ...row,
-            system: snapshot.get(row.productId) ?? row.system,
-          })),
-        );
-        setMovementExceptions(preview.data.movements);
-      } else {
-        toast.error(preview.message);
-        setMovementExceptions([]);
-      }
+    // submit; operator harus mengonfirmasi sadar bila ada. Qty sistem
+    // yang dibandingkan tetap stok TERKINI (dasar delta server), bukan
+    // snapshot awal — hitungan fisik terjadi setelah sesi dimulai.
+    const preview = await opnameCountPreviewAction({
+      sessionId,
+      productIds: rows.map((row) => row.productId),
+    });
+    if (preview.ok) {
+      setMovementExceptions(preview.data.movements);
     } else {
+      toast.error(preview.message);
       setMovementExceptions([]);
     }
     setAcknowledgedMovements(false);
@@ -509,6 +502,12 @@ export function OpnameForm({
     }
     // Pastikan sesi snapshot ada (draf lama/reload bisa belum punya).
     const sessionId = await ensureCountSession();
+    if (!sessionId) {
+      toast.error(
+        "Sesi hitung tidak dapat dimulai. Muat ulang halaman dan mulai hitung lagi sebelum menyimpan opname.",
+      );
+      return;
+    }
     setBusy(true);
     const result = await createOpnameAction({
       warehouseId,
@@ -540,11 +539,17 @@ export function OpnameForm({
       toast.error(result.message);
       return;
     }
-    toast.success(
-      result.data.status === "pending"
-        ? "Opname tersimpan dan menunggu persetujuan pengguna lain. Stok belum berubah."
-        : "Opname tersimpan dan stok disesuaikan.",
-    );
+    if (result.data.status === "pending") {
+      toast.success(
+        "Opname tersimpan dan menunggu persetujuan pengguna lain. Stok belum berubah.",
+      );
+    } else if (result.data.status === "posted") {
+      toast.success("Opname tersimpan dan stok disesuaikan.");
+    } else {
+      toast.info(
+        "Dokumen opname ini sudah diputuskan sebelumnya; tidak ada stok yang diubah lagi.",
+      );
+    }
     window.localStorage.removeItem(opnameDraftKey(companyId, warehouseId));
     setIdempotencyKey(newUuid());
     setRows([]);

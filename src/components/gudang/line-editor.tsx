@@ -29,6 +29,8 @@ export type DocLine = {
   trackBatch?: boolean;
   batchNumber?: string;
   expiryDate?: string;
+  /** Batch eksplisit untuk aksi kedaluwarsa (penyesuaian). */
+  batchId?: string | null;
   // Serial identity (SIM-2 S7B-2); receipt mode only — one serial per
   // line/comma in the textarea, count must equal qty (domain enforces).
   trackSerial?: boolean;
