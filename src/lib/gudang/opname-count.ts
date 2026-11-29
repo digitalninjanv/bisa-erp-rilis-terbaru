@@ -47,6 +47,11 @@ export type OpnameCountRow = {
    * tidak dipakai; total baris dihitung effectiveCountedQty.
    */
   components?: Record<string, string>;
+  /**
+   * Batch 1 Gudang (F-03): alasan selisih baris, diisi operator pada
+   * langkah tinjau untuk setiap baris dengan selisih ≠ 0.
+   */
+  reason?: string;
 };
 
 export type OpnameReviewRow = OpnameCountRow & {
@@ -195,11 +200,13 @@ export function buildOpnamePostingLines(
 ): {
   productId: string;
   countedQty: string;
+  reason?: string;
   countComponents?: { packagingId: string | null; qty: string }[];
 }[] {
   const lines: {
     productId: string;
     countedQty: string;
+    reason?: string;
     countComponents?: { packagingId: string | null; qty: string }[];
   }[] = [];
   for (const row of rows) {
@@ -209,6 +216,8 @@ export function buildOpnamePostingLines(
       productId: row.productId,
       countedQty: String(countedQty),
     };
+    const reason = row.reason?.trim();
+    if (reason) line.reason = reason;
     // S3: komponen campuran ikut dikirim agar domain menyimpan
     // rinciannya (count_breakdown + audit) — komponen lepas menjadi
     // entri packagingId null; komponen kemasan yang kosong tidak
@@ -250,6 +259,8 @@ export type OpnameDraftRow = {
   unitName?: string | null;
   packagings?: OpnamePackagingOption[];
   components?: Record<string, string>;
+  /** Batch 1 Gudang (F-03): alasan selisih baris. */
+  reason?: string;
 };
 
 export type OpnameScope = "full" | "cycle";
@@ -303,6 +314,7 @@ function isDraftRow(value: unknown): value is OpnameDraftRow {
     typeof row.counted === "string" &&
     (row.unitCost === undefined || row.unitCost === null || typeof row.unitCost === "string") &&
     (row.unitName === undefined || row.unitName === null || typeof row.unitName === "string") &&
+    (row.reason === undefined || typeof row.reason === "string") &&
     packagingsOk &&
     componentsOk
   );

@@ -1,0 +1,170 @@
+// Batch 1 Gudang (F-01): sesi hitung opname + snapshot stok sistem.
+// Snapshot adalah cutoff lembut — movement setelah hitung dimulai tetap
+// boleh terjadi dan dilaporkan sebagai pengecualian, bukan diblokir.
+
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import type { Tx } from "@/db";
+import {
+  categories,
+  opnameCountSessions,
+  opnameCountSnapshot,
+  products,
+  stockMovements,
+} from "@/db/schema";
+import { AppError } from "@/lib/errors";
+import { assertWarehouseOwned } from "./movements";
+
+export type OpnameCountMovement = {
+  productId: string;
+  productName: string;
+  qty: string;
+  type: string;
+  referenceNumber: string | null;
+  date: string;
+};
+
+/**
+ * Mulai sesi hitung: catat waktu mulai lalu isi snapshot stok sistem
+ * untuk SEMUA produk aktif yang dilacak pada scope gudang/kategori
+ * dengan SATU statement `insert ... select` (bukan loop per produk).
+ */
+export async function startOpnameCount(
+  tx: Tx,
+  input: {
+    companyId: string;
+    userId: string;
+    warehouseId: string;
+    categoryId?: string | null;
+  },
+) {
+  await assertWarehouseOwned(tx, input.companyId, input.warehouseId);
+  if (input.categoryId) {
+    const [category] = await tx
+      .select({ id: categories.id })
+      .from(categories)
+      .where(
+        and(eq(categories.companyId, input.companyId), eq(categories.id, input.categoryId)),
+      )
+      .limit(1);
+    if (!category) throw new AppError("VALIDATION", "Kategori cakupan hitung tidak ditemukan.");
+  }
+
+  const [session] = await tx
+    .insert(opnameCountSessions)
+    .values({
+      companyId: input.companyId,
+      warehouseId: input.warehouseId,
+      categoryId: input.categoryId ?? null,
+      userId: input.userId,
+      status: "open",
+    })
+    .returning({ id: opnameCountSessions.id, startedAt: opnameCountSessions.startedAt });
+
+  await tx.execute(sql`
+    insert into ${opnameCountSnapshot} (company_id, session_id, product_id, system_qty)
+    select ${input.companyId}, ${session.id}, p.id, coalesce(s.qty, 0)
+    from ${products} p
+    left join stock_on_hand s
+      on s.company_id = p.company_id
+      and s.product_id = p.id
+      and s.warehouse_id = ${input.warehouseId}
+    where p.company_id = ${input.companyId}
+      and p.is_active = true
+      and p.track_stock = true
+      ${input.categoryId ? sql`and p.category_id = ${input.categoryId}` : sql``}
+  `);
+
+  return { id: session.id, startedAt: session.startedAt };
+}
+
+/**
+ * Movement gudang untuk produk yang dihitung setelah hitung dimulai.
+ * Inilah exception report cutoff: operator melihat apa yang berubah
+ * selama hitung dan memutuskan sadar, tanpa memblokir transaksi.
+ */
+export async function listOpnameCountMovements(
+  tx: Tx,
+  input: {
+    companyId: string;
+    warehouseId: string;
+    startedAt: Date;
+    productIds: string[];
+  },
+): Promise<OpnameCountMovement[]> {
+  if (input.productIds.length === 0) return [];
+  const rows = await tx
+    .select({
+      productId: stockMovements.productId,
+      productName: products.name,
+      qty: stockMovements.qty,
+      type: stockMovements.movementType,
+      referenceNumber: stockMovements.referenceNumber,
+      date: stockMovements.date,
+    })
+    .from(stockMovements)
+    .innerJoin(
+      products,
+      and(
+        eq(products.companyId, input.companyId),
+        eq(products.id, stockMovements.productId),
+      ),
+    )
+    .where(
+      and(
+        eq(stockMovements.companyId, input.companyId),
+        eq(stockMovements.warehouseId, input.warehouseId),
+        inArray(stockMovements.productId, input.productIds),
+        gt(stockMovements.createdAt, input.startedAt),
+      ),
+    )
+    .orderBy(asc(stockMovements.createdAt));
+  return rows;
+}
+
+/** Snapshot system qty untuk produk yang sedang ditinjau di UI. */
+export async function listOpnameCountSnapshotForProducts(
+  tx: Tx,
+  input: { companyId: string; sessionId: string; productIds: string[] },
+) {
+  if (input.productIds.length === 0) return [];
+  return tx
+    .select({
+      productId: opnameCountSnapshot.productId,
+      systemQty: opnameCountSnapshot.systemQty,
+    })
+    .from(opnameCountSnapshot)
+    .where(
+      and(
+        eq(opnameCountSnapshot.companyId, input.companyId),
+        eq(opnameCountSnapshot.sessionId, input.sessionId),
+        inArray(opnameCountSnapshot.productId, input.productIds),
+      ),
+    );
+}
+
+/** Pilihan editor alasan/ambang tidak butuh helper lain di sini. */
+export async function listOpnameCountMovementsForSession(
+  tx: Tx,
+  input: { companyId: string; sessionId: string; productIds: string[] },
+) {
+  const [session] = await tx
+    .select({
+      warehouseId: opnameCountSessions.warehouseId,
+      startedAt: opnameCountSessions.startedAt,
+    })
+    .from(opnameCountSessions)
+    .where(
+      and(
+        eq(opnameCountSessions.companyId, input.companyId),
+        eq(opnameCountSessions.id, input.sessionId),
+      ),
+    )
+    .limit(1);
+  if (!session) throw new AppError("NOT_FOUND", "Sesi hitung opname tidak ditemukan.");
+  return listOpnameCountMovements(tx, {
+    companyId: input.companyId,
+    warehouseId: session.warehouseId,
+    startedAt: session.startedAt,
+    productIds: input.productIds,
+  });
+}

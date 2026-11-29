@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { saveAdjustmentReasonsAction, saveOpnameCycleAction } from "@/server/actions/settings/operasi-gudang";
+import { saveAdjustmentReasonsAction, saveOpnameApprovalThresholdAction, saveOpnameCycleAction } from "@/server/actions/settings/operasi-gudang";
 import {
   DEFAULT_ADJUSTMENT_REASONS,
   MAX_ADJUSTMENT_REASONS,
@@ -239,6 +239,84 @@ export function OpnameCycleEditor({
             </div>
           </div>
         ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** Tampilkan numeric basis data tanpa nol desimal yang tidak bermakna. */
+function trimNumeric(value: string | null): string {
+  if (!value) return "";
+  return value.includes(".")
+    ? value.replace(/0+$/, "").replace(/\.$/, "")
+    : value;
+}
+
+/**
+ * Batch 1 Gudang (F-02): ambang nilai opname. Kosong = approval mati
+ * (opname langsung terposting); terisi = opname di atas ambang menunggu
+ * persetujuan pengguna lain. Disimpan lewat saver seksi SettingsLayout.
+ */
+export function OpnameApprovalThresholdEditor({
+  initialThreshold,
+}: {
+  /** Nilai tersimpan (string numeric) atau null = approval mati. */
+  initialThreshold: string | null;
+}) {
+  const router = useRouter();
+  const initial = trimNumeric(initialThreshold);
+  const [threshold, setThreshold] = useState(initial);
+  const baselineRef = useRef(initial);
+
+  async function saveAll() {
+    const trimmed = threshold.trim();
+    if (trimmed && !(Number(trimmed) >= 0)) {
+      toast.error("Ambang harus berupa angka 0 atau lebih, atau dikosongkan.");
+      throw new Error("Ambang opname tidak valid.");
+    }
+    const result = await saveOpnameApprovalThresholdAction({
+      threshold: trimmed === "" ? null : trimmed,
+    });
+    if (!result.ok) {
+      toast.error(result.message);
+      throw new Error(result.message);
+    }
+    baselineRef.current = trimmed;
+    setThreshold(trimmed);
+    router.refresh();
+  }
+
+  const { setDirty } = useSettingsSection("lokasi-opname-approval", saveAll);
+
+  useEffect(() => {
+    setDirty(threshold !== baselineRef.current);
+  }, [threshold, setDirty]);
+
+  return (
+    <section className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3">
+        <h2 className="text-[13px] font-semibold">Persetujuan opname</h2>
+        <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+          Opname dengan total nilai selisih di atas ambang disimpan menunggu persetujuan
+          pengguna lain; pembuat tidak dapat menyetujui sendiri. Kosongkan untuk mematikan
+          approval — opname langsung terposting.
+        </p>
+      </div>
+      <div className="space-y-2 p-4">
+        <label className="block space-y-1">
+          <span className={labelClass}>Ambang nilai selisih (Rp)</span>
+          <input
+            value={threshold}
+            onChange={(event) => setThreshold(event.target.value)}
+            inputMode="decimal"
+            placeholder="Kosong = approval mati"
+            className={fieldClass}
+            aria-describedby="opname-approval-threshold-hint"
+          />
+        </label>
+        <p id="opname-approval-threshold-hint" className="text-[11px] text-muted-foreground">
+          Bawaan Rp1.000.000. Nilai dihitung dari Σ |selisih qty| × harga pokok saat hitung.
+        </p>
       </div>
     </section>
   );

@@ -2,21 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { newUuid } from "@/lib/uuid";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOpnameSheetImport } from "./use-opname-sheet-import";
-import {
-  ArrowRight,
-  ClipboardList,
-  Eraser,
-  Eye,
-  EyeOff,
-  FileSpreadsheet,
-  Info,
-  ListPlus,
-  Printer,
-  Upload,
-} from "lucide-react";
+import { Info } from "lucide-react";
 import { toast } from "sonner";
 import {
   buildOpnamePostingLines,
@@ -29,16 +17,12 @@ import {
   type OpnameCountRow,
   type OpnameScope,
 } from "@/lib/opname-count";
-import { createOpnameAction } from "@/server/actions/inventory/opname";
-import {
-  loadOpnameProductsAction,
-  productStockAction,
-  productsStockAction,
-} from "@/server/actions/inventory/produk";
-import { ProductPicker } from "@/components/gudang/product-picker";
-import { OpnameCountTable } from "@/components/gudang/opname-count-table";
+import { createOpnameAction, opnameCountPreviewAction, startOpnameCountAction } from "@/server/actions/inventory/opname";
+import { loadOpnameProductsAction, productStockAction, productsStockAction } from "@/server/actions/inventory/produk";
+import { OpnameCountWorkspace, type OpnameCountFilter } from "@/components/gudang/opname-count-workspace";
 import {
   OpnameReviewPanel,
+  type OpnameMovementException,
   type OpnameReviewFilter,
 } from "@/components/gudang/opname-review-panel";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
@@ -46,7 +30,7 @@ import { StatusSteps } from "@/components/blocks/document-page";
 import { DateField } from "@/components/date-field";
 import { fieldClass, labelClass } from "@/components/blocks/field-classes";
 type Row = OpnameCountRow;
-type CountFilter = "all" | "uncounted" | "counted";
+type CountFilter = OpnameCountFilter;
 const COUNT_PAGE_SIZE = 50;
 function byProductName(a: { name: string }, b: { name: string }) {
   return a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" });
@@ -86,17 +70,28 @@ export function OpnameForm({
   const [confirmed, setConfirmed] = useState(false);
   const [draftNotice, setDraftNotice] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
-  const [countFilter, setCountFilter] = useState<CountFilter>("all");
+  const [countFilter, setCountFilter] = useState<OpnameCountFilter>("all");
   const [countPage, setCountPage] = useState(1);
   const [reviewFilter, setReviewFilter] = useState<OpnameReviewFilter>("diff");
   // GDG3-06: kunci idempotensi per pembukaan form (lihat receipt-form).
   const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
+  // Batch 1 Gudang (F-01/F-03): sesi snapshot hitung, exception movement,
+  // dan validasi alasan selisih per baris.
+  const [countSessionId, setCountSessionId] = useState<string | null>(null);
+  const countSessionRef = useRef<{ warehouseId: string; sessionId: string } | null>(null);
+  const startingSessionRef = useRef<Promise<string | null> | null>(null);
+  const warehouseIdRef = useRef(warehouseId);
+  warehouseIdRef.current = warehouseId;
+  const [movementExceptions, setMovementExceptions] = useState<OpnameMovementException[]>([]);
+  const [acknowledgedMovements, setAcknowledgedMovements] = useState(false);
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingAll, setLoadingAll] = useState(false);
   const loadedWarehouseRef = useRef("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { importing, importCountSheet } = useOpnameSheetImport(warehouseId, fileInputRef, (nextRows) => {
+    void ensureCountSession();
     setRows(nextRows);
     setFullLoaded(true);
     setStep("hitung");
@@ -106,6 +101,12 @@ export function OpnameForm({
   /* ---- Draf: muat saat gudang terpilih berubah ---- */
   useEffect(() => {
     let cancelled = false;
+    // Gudang berubah = sesi snapshot lama tidak berlaku. Sesi yang belum
+    // dipakai dibiarkan `open` di server (tidak ada hard freeze); sesi
+    // baru dibuat saat hitung berikutnya. State UI sesi dibersihkan di
+    // handler gudang (bukan di badan effect — aturan react-hooks).
+    countSessionRef.current = null;
+    startingSessionRef.current = null;
     // localStorage adalah sistem eksternal; pemuatan draf berjalan
     // sebagai sinkronisasi async (IIFE) — bukan setState sinkron di
     // badan effect.
@@ -144,6 +145,7 @@ export function OpnameForm({
             unitName: row.unitName ?? null,
             packagings: row.packagings ?? [],
             components: row.components ?? {},
+            reason: row.reason ?? "",
           })),
         );
       } else {
@@ -194,6 +196,7 @@ export function OpnameForm({
             unitName: row.unitName ?? null,
             packagings: row.packagings ?? [],
             components: row.components ?? {},
+            reason: row.reason ?? "",
           })),
         }),
       );
@@ -202,12 +205,58 @@ export function OpnameForm({
     }
   }, [rows, date, notes, step, scope, fullLoaded, warehouseId, companyId]);
 
+  /**
+   * Batch 1 Gudang (F-01): mulai sesi snapshot SEKALI per instance form,
+   * saat hitung benar-benar dimulai (produk pertama dipindai/dimuat).
+   * Snapshot system qty diambil server dengan satu insert…select; form
+   * menyimpan sessionId untuk dikirim saat posting.
+   */
+  async function ensureCountSession(): Promise<string | null> {
+    const targetWarehouse = warehouseIdRef.current;
+    const existing = countSessionRef.current;
+    if (existing && existing.warehouseId === targetWarehouse) return existing.sessionId;
+    if (startingSessionRef.current) return startingSessionRef.current;
+    if (!targetWarehouse) return null;
+
+    const pending = (async () => {
+      const result = await startOpnameCountAction({ warehouseId: targetWarehouse });
+      if (!result.ok) {
+        toast.error(result.message);
+        return null;
+      }
+      // Gudang berubah selama permintaan: jangan pakai sesi gudang lama.
+      if (warehouseIdRef.current !== targetWarehouse) return null;
+      countSessionRef.current = {
+        warehouseId: targetWarehouse,
+        sessionId: result.data.id,
+      };
+      setCountSessionId(result.data.id);
+      return result.data.id;
+    })();
+    startingSessionRef.current = pending;
+    try {
+      return await pending;
+    } finally {
+      if (startingSessionRef.current === pending) startingSessionRef.current = null;
+    }
+  }
+
+  function resetCountSession() {
+    countSessionRef.current = null;
+    startingSessionRef.current = null;
+    setCountSessionId(null);
+    setMovementExceptions([]);
+    setAcknowledgedMovements(false);
+    setReasonError(null);
+  }
+
   // GD-P3-9: mode hitung menyeluruh — muat semua produk aktif terlacak
   // di gudang terpilih (server membatasi 1.000). GDG2-01: baris baru
   // mulai dengan Fisik KOSONG — petugas menghitung dari rak, bukan
   // menyalin angka sistem.
   async function loadAll() {
     if (!warehouseId) return;
+    await ensureCountSession();
     setLoadingAll(true);
     const result = await loadOpnameProductsAction({ warehouseId });
     setLoadingAll(false);
@@ -252,6 +301,7 @@ export function OpnameForm({
     packagings?: { id: string; name: string; isi: string }[];
     scannedPackagingId?: string | null;
   }) {
+    await ensureCountSession();
     const packagings = (product.packagings ?? []).map((pack) => ({
       id: pack.id,
       name: pack.name,
@@ -317,6 +367,13 @@ export function OpnameForm({
     );
   }
 
+  function updateReason(productId: string, reason: string) {
+    setRows((current) =>
+      current.map((row) => (row.productId === productId ? { ...row, reason } : row)),
+    );
+    setReasonError(null);
+  }
+
   function clearComponents(productId: string) {
     setRows((current) =>
       current.map((row) => (row.productId === productId ? { ...row, components: {} } : row)),
@@ -357,6 +414,7 @@ export function OpnameForm({
       return;
     }
     setRefreshing(true);
+    const sessionId = await ensureCountSession();
     const result = await productsStockAction({
       warehouseId,
       productIds: rows.map((row) => row.productId),
@@ -370,6 +428,36 @@ export function OpnameForm({
     setRows((current) =>
       current.map((row) => ({ ...row, system: fresh.get(row.productId) ?? 0 })),
     );
+    // Batch 1 Gudang (F-01): tampilkan movement setelah snapshot sebelum
+    // submit; operator harus mengonfirmasi sadar bila ada.
+    if (sessionId) {
+      const preview = await opnameCountPreviewAction({
+        sessionId,
+        productIds: rows.map((row) => row.productId),
+      });
+      if (preview.ok) {
+        // Tampilkan qty SISTEM DARI SNAPSHOT — angka yang sama dengan
+        // yang dipakai server menghitung delta. Produk di luar snapshot
+        // (fallback) tetap memakai stok terkini.
+        const snapshot = new Map(
+          preview.data.snapshot.map((row) => [row.productId, Number(row.systemQty)]),
+        );
+        setRows((current) =>
+          current.map((row) => ({
+            ...row,
+            system: snapshot.get(row.productId) ?? row.system,
+          })),
+        );
+        setMovementExceptions(preview.data.movements);
+      } else {
+        toast.error(preview.message);
+        setMovementExceptions([]);
+      }
+    } else {
+      setMovementExceptions([]);
+    }
+    setAcknowledgedMovements(false);
+    setReasonError(null);
     setConfirmed(false);
     setReviewFilter("diff");
     setStep("tinjau");
@@ -381,6 +469,31 @@ export function OpnameForm({
       toast.error("Belum ada produk yang dihitung. Isi kolom Fisik lebih dulu.");
       return;
     }
+    // Batch 1 Gudang (F-03): alasan wajib untuk SETIAP baris yang
+    // selisihnya ≠ 0 (minimal 3 karakter) — bukan hanya baris di atas
+    // ambang. Baris cocok tidak perlu alasan.
+    const missingReasons = rows.filter((row) => {
+      const counted = effectiveCountedQty(row);
+      return (
+        counted !== null &&
+        counted !== row.system &&
+        (row.reason?.trim().length ?? 0) < 3
+      );
+    });
+    if (missingReasons.length > 0) {
+      const names = missingReasons
+        .slice(0, 3)
+        .map((row) => row.name)
+        .join(", ");
+      const message = `Alasan selisih wajib diisi (minimal 3 karakter) untuk ${missingReasons.length} baris${
+        names ? `: ${names}${missingReasons.length > 3 ? ", …" : ""}` : ""
+      }.`;
+      setReasonError(message);
+      setReviewFilter("diff");
+      toast.error(message);
+      return;
+    }
+    setReasonError(null);
     if (scope === "full") {
       const uncounted = rows.filter((row) => effectiveCountedQty(row) === null).length;
       if (!fullLoaded) {
@@ -394,20 +507,44 @@ export function OpnameForm({
         return;
       }
     }
+    // Pastikan sesi snapshot ada (draf lama/reload bisa belum punya).
+    const sessionId = await ensureCountSession();
     setBusy(true);
     const result = await createOpnameAction({
       warehouseId,
       idempotencyKey,
       date,
       notes: notes || undefined,
+      sessionId,
+      acknowledgeMovements: movementExceptions.length > 0 ? acknowledgedMovements : undefined,
       lines,
     });
     setBusy(false);
     if (!result.ok) {
+      // Race: movement baru masuk setelah pratinjau. Ambil ulang ringkasan
+      // agar konfirmasi ditampilkan sebelum pengguna mencoba lagi.
+      if (result.code === "CONFLICT" && sessionId) {
+        const preview = await opnameCountPreviewAction({
+          sessionId,
+          productIds: rows.map((row) => row.productId),
+        });
+        if (preview.ok && preview.data.movements.length > 0) {
+          setMovementExceptions(preview.data.movements);
+          setAcknowledgedMovements(false);
+          toast.error(
+            "Ada pergerakan stok baru setelah hitung dimulai. Periksa ringkasannya, centang konfirmasi, lalu kirim lagi.",
+          );
+          return;
+        }
+      }
       toast.error(result.message);
       return;
     }
-    toast.success("Opname tersimpan dan stok disesuaikan.");
+    toast.success(
+      result.data.status === "pending"
+        ? "Opname tersimpan dan menunggu persetujuan pengguna lain. Stok belum berubah."
+        : "Opname tersimpan dan stok disesuaikan.",
+    );
     window.localStorage.removeItem(opnameDraftKey(companyId, warehouseId));
     setIdempotencyKey(newUuid());
     setRows([]);
@@ -418,6 +555,7 @@ export function OpnameForm({
     setDraftNotice(false);
     setCountFilter("all");
     setReviewFilter("diff");
+    resetCountSession();
     router.refresh();
   }
 
@@ -432,6 +570,7 @@ export function OpnameForm({
     setCountFilter("all");
     setReviewFilter("diff");
     setConfirmingClear(false);
+    resetCountSession();
   }
 
   const summary = useMemo(() => summarizeOpnameCount(rows), [rows]);
@@ -487,6 +626,7 @@ export function OpnameForm({
             <select
               value={warehouseId}
               onChange={(event) => {
+                resetCountSession();
                 setWarehouseId(event.target.value);
                 setCountPage(1);
               }}
@@ -531,6 +671,13 @@ export function OpnameForm({
             : "Cycle count: hitung subset produk saja; baris kosong tidak ikut posting."}
         </p>
 
+        {countSessionId ? (
+          <p className="text-[11px] text-muted-foreground">
+            Snapshot stok sistem diambil saat hitung dimulai — pergerakan setelahnya akan
+            ditampilkan sebagai pengecualian untuk Anda periksa.
+          </p>
+        ) : null}
+
         {scope === "full" && !fullLoaded ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-tone-amber/40 bg-tone-amber-soft px-3 py-2 text-[11px] text-tone-amber">
             <p>
@@ -560,219 +707,41 @@ export function OpnameForm({
       </div>
 
       {step === "hitung" ? (
-        <>
-          <div className="border-t border-border bg-muted/20 px-4 py-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-[240px] flex-1">
-                {/* A-28 UI-5 (UX-B05): kotak pindai autofocus seperti
-                    Mode Operasi & terminal POS — tugas opname
-                    digerakkan pindai, petugas tidak perlu klik dulu. */}
-                <ProductPicker
-                  onPick={addOrIncrement}
-                  placeholder="Pindai / cari produk…"
-                  scanMode autoFocus
-                />
-              </div>
-              <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => void loadAll()}
-                  disabled={loadingAll || !warehouseId}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:px-3 sm:text-[12px]"
-                >
-                  <ListPlus className="size-3.5" />
-                  {loadingAll ? "Memuat…" : "Muat semua"}
-                </button>
-                <Link
-                  href={`/app/gudang/opname/lembar-hitung?warehouse=${warehouseId}`}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
-                >
-                  <Printer className="size-3.5" /> Lembar hitung
-                </Link>
-                <a
-                  href={`/api/export/opname-sheet?warehouse=${warehouseId}`}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
-                >
-                  <FileSpreadsheet className="size-3.5" /> Ekspor Excel
-                </a>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={importing || !warehouseId}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:px-3 sm:text-[12px]"
-                >
-                  <Upload className="size-3.5" /> {importing ? "Membaca…" : "Impor hasil"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowSystem((value) => !value)}
-                  aria-pressed={showSystem}
-                  title={showSystem ? "Sembunyikan stok sistem" : "Tampilkan stok sistem"}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
-                >
-                  {showSystem ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                  Stok sistem
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  className="hidden"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) void importCountSheet(file);
-                  }}
-                />
-              </div>
-            </div>
-
-            {rows.length > 0 ? (
-              <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2">
-                  <div
-                    className="h-1.5 w-24 overflow-hidden rounded-full bg-border"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={rows.length}
-                    aria-valuenow={countedSoFar}
-                    aria-label="Progres hitung opname"
-                  >
-                    <div
-                      className="h-full rounded-full bg-primary transition-[width]"
-                      style={{ width: `${progress}%` }}
-                    />
-                  </div>
-                  <span className="num text-[11px] text-muted-foreground">
-                    {countedSoFar}/{rows.length} dihitung
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {countFilters.map((filter) => (
-                    <button
-                      key={filter.key}
-                      type="button"
-                      onClick={() => {
-                        setCountFilter(filter.key);
-                        setCountPage(1);
-                      }}
-                      aria-pressed={countFilter === filter.key}
-                      className={
-                        countFilter === filter.key
-                          ? "inline-flex h-7 items-center gap-1 rounded-full bg-foreground px-2.5 text-[11px] font-medium text-background"
-                          : "inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      }
-                    >
-                      {filter.label}
-                      <span className="num opacity-70">{filter.count}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {scope === "full" && rows.length > countedSoFar ? (
-              <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
-                <span>{rows.length - countedSoFar} baris belum dihitung.</span>
-                <button
-                  type="button"
-                  onClick={markUncountedZero}
-                  className="font-medium text-primary hover:underline"
-                >
-                  Tandai 0
-                </button>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="p-4">
-            {rows.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center">
-                <ClipboardList className="mx-auto size-6 text-muted-foreground/60" />
-                <p className="mt-2 text-[12px] font-medium">Belum ada produk di lembar hitung</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Pindai atau cari produk di atas, atau muat semua produk gudang ini.
-                </p>
-              </div>
-            ) : visibleRows.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center">
-                <p className="text-[12px] text-muted-foreground">
-                  Tidak ada produk pada filter ini.{" "}
-                  <button
-                    type="button"
-                    onClick={() => setCountFilter("all")}
-                    className="font-medium text-primary hover:underline"
-                  >
-                    Tampilkan semua
-                  </button>
-                </p>
-              </div>
-            ) : (
-              <>
-                <OpnameCountTable
-                  rows={pagedRows}
-                  showSystem={showSystem}
-                  onChangeCounted={updateCounted}
-                  onChangeComponent={updateComponent}
-                  onClearComponents={clearComponents}
-                  onDelete={removeRow}
-                />
-                {visibleRows.length > COUNT_PAGE_SIZE ? (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                    <p className="num text-[11px] text-muted-foreground">
-                      Menampilkan {(safeCountPage - 1) * COUNT_PAGE_SIZE + 1}–
-                      {Math.min(safeCountPage * COUNT_PAGE_SIZE, visibleRows.length)} dari{" "}
-                      {visibleRows.length} produk
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setCountPage(Math.max(1, safeCountPage - 1))}
-                        disabled={safeCountPage <= 1}
-                        className="h-8 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted disabled:opacity-40"
-                      >
-                        Sebelumnya
-                      </button>
-                      <span className="num text-[11px] text-muted-foreground">
-                        {safeCountPage}/{countPageCount}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setCountPage(Math.min(countPageCount, safeCountPage + 1))}
-                        disabled={safeCountPage >= countPageCount}
-                        className="h-8 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted disabled:opacity-40"
-                      >
-                        Berikutnya
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
-            <div>
-              {rows.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmingClear(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <Eraser className="size-3.5" /> Hapus draf
-                </button>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              onClick={() => void goReview()}
-              disabled={refreshing || rows.length === 0}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-[12px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-            >
-              {refreshing ? "Mengambil stok sistem…" : "Tinjau selisih"}
-              <ArrowRight className="size-3.5" />
-            </button>
-          </div>
-        </>
+        <OpnameCountWorkspace
+          warehouseId={warehouseId}
+          rows={rows}
+          visibleRows={visibleRows}
+          pagedRows={pagedRows}
+          showSystem={showSystem}
+          onToggleSystem={() => setShowSystem((value) => !value)}
+          loadingAll={loadingAll}
+          onLoadAll={() => void loadAll()}
+          importing={importing}
+          fileInputRef={fileInputRef}
+          onImportCountSheet={importCountSheet}
+          countFilters={countFilters}
+          countFilter={countFilter}
+          onCountFilterChange={(filter) => {
+            setCountFilter(filter);
+            setCountPage(1);
+          }}
+          countedSoFar={countedSoFar}
+          progress={progress}
+          scope={scope}
+          onMarkUncountedZero={markUncountedZero}
+          onChangeCounted={updateCounted}
+          onChangeComponent={updateComponent}
+          onClearComponents={clearComponents}
+          onDelete={removeRow}
+          safeCountPage={safeCountPage}
+          countPageCount={countPageCount}
+          countPageSize={COUNT_PAGE_SIZE}
+          onCountPageChange={setCountPage}
+          onPick={addOrIncrement}
+          refreshing={refreshing}
+          onReview={() => void goReview()}
+          onClearDraft={() => setConfirmingClear(true)}
+        />
       ) : (
         <OpnameReviewPanel
           summary={summary}
@@ -784,6 +753,11 @@ export function OpnameForm({
           busy={busy}
           onBack={() => setStep("hitung")}
           onSubmit={() => void submit()}
+          onReasonChange={updateReason}
+          reasonError={reasonError}
+          movementExceptions={movementExceptions}
+          acknowledged={acknowledgedMovements}
+          onAcknowledgedChange={setAcknowledgedMovements}
         />
       )}
       <ConfirmDialog

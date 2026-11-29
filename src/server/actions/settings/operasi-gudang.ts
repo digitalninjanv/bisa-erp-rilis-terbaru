@@ -13,10 +13,9 @@ import { requirePermission } from "@/lib/session";
 import { AppError, guard } from "@/lib/errors";
 import { parseInput } from "@/lib/action-validation";
 import { sanitizeAdjustmentReasons } from "@/lib/adjustment-reasons";
-import {
-  sanitizeOpnameCycleConfig,
-  type OpnameCycleConfig,
-} from "@/lib/opname-cycle";;
+import { sanitizeOpnameCycleConfig, type OpnameCycleConfig } from "@/lib/opname-cycle";
+import { d, toDb } from "@/lib/money";
+import { getCompanySettingsRow } from "@/server/settings";
 
 const adjustmentReasonsSchema = z.object({
   reasons: z.unknown(),
@@ -115,5 +114,64 @@ export async function saveOpnameCycleAction(input: z.input<typeof opnameCycleSch
     revalidatePath("/app/pengaturan");
     revalidatePath("/app/gudang");
     return { ok: true, config: stored };
+  });
+}
+
+const opnameApprovalThresholdSchema = z.object({
+  threshold: z
+    .union([z.string(), z.number()])
+    .nullable()
+    .optional()
+    .refine(
+      (value) => {
+        if (value === undefined || value === null || value === "") return true;
+        try {
+          const amount = d(value);
+          return amount.isFinite() && amount.gte(0);
+        } catch {
+          return false;
+        }
+      },
+      { message: "Ambang persetujuan opname harus berupa nominal 0 atau lebih." },
+    ),
+});
+
+/**
+ * Batch 1 Gudang (F-02): ambang nilai opname yang wajib disetujui
+ * pengguna lain. Kosong = approval mati; angka = opname dengan total
+ * selisih absolut MELEBIHI angka itu disimpan pending.
+ */
+export async function saveOpnameApprovalThresholdAction(
+  input: z.input<typeof opnameApprovalThresholdSchema>,
+) {
+  return guard(async () => {
+    const ctx = await requirePermission("settings.manage");
+    const data = parseInput(opnameApprovalThresholdSchema, input);
+    const value =
+      data.threshold === undefined || data.threshold === null || data.threshold === ""
+        ? null
+        : toDb(data.threshold);
+    await withCompany(ctx.company.id, async (tx) => {
+      const settings = await getCompanySettingsRow(tx, ctx.company.id);
+      if (!settings) {
+        throw new AppError("NOT_FOUND", "Pengaturan perusahaan belum dibuat.");
+      }
+      await tx
+        .update(companySettings)
+        .set({ opnameApprovalThreshold: value, updatedAt: new Date() })
+        .where(eq(companySettings.companyId, ctx.company.id));
+      await writeAudit(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        action: "settings.opname_approval_threshold.update",
+        entityType: "company_settings",
+        entityId: ctx.company.id,
+        after: { opnameApprovalThreshold: value },
+      });
+    });
+    revalidatePath("/app/pengaturan");
+    revalidatePath("/app/gudang/opname");
+    revalidatePath("/app/gudang/persetujuan");
+    return { ok: true, threshold: value };
   });
 }

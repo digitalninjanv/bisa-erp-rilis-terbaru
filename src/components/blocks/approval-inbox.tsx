@@ -15,6 +15,7 @@ import {
   approveStockAdjustmentAction,
   rejectStockAdjustmentAction,
 } from "@/server/actions/inventory/penyesuaian";
+import { approveOpnameAction, rejectOpnameAction } from "@/server/actions/inventory/opname";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { cn } from "@/lib/utils";
@@ -35,12 +36,14 @@ import { cn } from "@/lib/utils";
  * - purchase_request → decidePurchaseRequestAction({ requestId, approve, note })
  * - stock_adjustment → approveStockAdjustmentAction({ id }) /
  *                      rejectStockAdjustmentAction({ id, reason })
+ * - opname           → approveOpnameAction({ id }) /
+ *                      rejectOpnameAction({ id, reason })
  * Penolakan selalu lewat dialog alasan (opsional untuk semua jenis
- * kecuali penyesuaian stok, yang domainnya mewajibkan alasan ≥3
- * karakter). Baris yang sudah diputuskan hilang dari daftar lokal
+ * kecuali penyesuaian stok & opname, yang domainnya mewajibkan alasan
+ * ≥3 karakter). Baris yang sudah diputuskan hilang dari daftar lokal
  * dan halaman disegarkan.
  */
-export type ApprovalKind = "leave" | "overtime" | "claim" | "purchase_request" | "stock_adjustment";
+export type ApprovalKind = "leave" | "overtime" | "claim" | "purchase_request" | "stock_adjustment" | "opname";
 
 export type ApprovalItem = {
   /** Id entitas sumber (uuid) — diteruskan apa adanya ke aksinya. */
@@ -64,6 +67,7 @@ export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   claim: "Klaim",
   purchase_request: "Permintaan pembelian",
   stock_adjustment: "Penyesuaian stok",
+  opname: "Stok opname",
 };
 
 type ActionResult = { ok: boolean; message?: string };
@@ -83,6 +87,10 @@ async function decideApproval(item: ApprovalItem, approve: boolean, note: string
       return approve
         ? approveStockAdjustmentAction({ id: item.id })
         : rejectStockAdjustmentAction({ id: item.id, reason: trimmed });
+    case "opname":
+      return approve
+        ? approveOpnameAction({ id: item.id })
+        : rejectOpnameAction({ id: item.id, reason: trimmed });
   }
 }
 
@@ -302,7 +310,8 @@ export function ApprovalInbox({
         reason={{
           label: "Alasan penolakan",
           placeholder: "Ditulis pada catatan keputusan",
-          minLength: rejecting?.kind === "stock_adjustment" ? 3 : 0,
+          minLength:
+            rejecting?.kind === "stock_adjustment" || rejecting?.kind === "opname" ? 3 : 0,
         }}
         onConfirm={(reason) => {
           if (rejecting) void run(rejecting, false, reason);

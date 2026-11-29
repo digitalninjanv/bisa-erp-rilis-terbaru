@@ -7,6 +7,7 @@ export * from "./platform";
 export * from "./accounting";
 export * from "./catalog";
 export * from "./inventory";
+export * from "./inventory-opname";
 export * from "./sales";
 export * from "./hr";
 export * from "./payroll";

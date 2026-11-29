@@ -145,6 +145,7 @@ describe("navigasi gudang berkelompok (SIS-09)", () => {
       "/app/gudang/penyesuaian",
       "/app/gudang/transfer",
       "/app/gudang/opname",
+      "/app/gudang/persetujuan",
     ]);
     expect(byGroup.get(null)).toEqual(["/app/gudang"]);
     expect(byGroup.get("Data Master")).toEqual([
@@ -159,7 +160,7 @@ describe("navigasi gudang berkelompok (SIS-09)", () => {
   it("tidak ada href ganda dan label konsisten berbahasa Indonesia", () => {
     const hrefs = MODULES.gudang.nav.map((i) => i.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(20);
+    expect(hrefs).toHaveLength(21);
     const labels = MODULES.gudang.nav.map((i) => i.label);
     expect(labels).toContain("Permintaan pembelian");
     expect(labels).toContain("Riwayat penerimaan");

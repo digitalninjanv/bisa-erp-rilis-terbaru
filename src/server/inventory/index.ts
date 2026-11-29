@@ -5,7 +5,11 @@ export { createAdjustment } from "./adjustments";
 export { approveStockAdjustment, rejectStockAdjustment, cancelStockAdjustment } from "./adjustments-post";
 export { voidStockDocument } from "./documents";
 export { applyStockMovement, getStock, recomputeCostFromLedger } from "./movements";
-export { createOpname } from "./opname";
+export { listWarehouseApprovalInbox } from "./approval-inbox";
+export type { WarehouseApprovalItem, WarehouseApprovalKind } from "./approval-inbox";
+export { approveOpname, createOpname, postOpname, rejectOpname } from "./opname";
+export { listOpnameCountMovements, listOpnameCountMovementsForSession, listOpnameCountSnapshotForProducts, startOpnameCount } from "./opname-count";
+export type { OpnameCountMovement } from "./opname-count";
 export {
   cancelOpnameTask,
   completeOpnameTask,

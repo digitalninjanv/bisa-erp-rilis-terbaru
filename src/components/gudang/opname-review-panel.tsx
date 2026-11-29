@@ -12,6 +12,15 @@ import type { OpnameCountSummary } from "@/lib/gudang/opname-count";
 
 export type OpnameReviewFilter = "all" | "diff" | "match";
 
+export type OpnameMovementException = {
+  productId: string;
+  productName: string;
+  qty: string;
+  type: string;
+  referenceNumber: string | null;
+  date: string;
+};
+
 function byProductName(a: { name: string }, b: { name: string }) {
   return a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" });
 }
@@ -32,6 +41,11 @@ export function OpnameReviewPanel({
   busy,
   onBack,
   onSubmit,
+  onReasonChange,
+  reasonError,
+  movementExceptions,
+  acknowledged,
+  onAcknowledgedChange,
 }: {
   summary: OpnameCountSummary;
   showValues: boolean;
@@ -42,6 +56,11 @@ export function OpnameReviewPanel({
   busy: boolean;
   onBack: () => void;
   onSubmit: () => void;
+  onReasonChange: (productId: string, reason: string) => void;
+  reasonError: string | null;
+  movementExceptions: OpnameMovementException[];
+  acknowledged: boolean;
+  onAcknowledgedChange: (acknowledged: boolean) => void;
 }) {
   const countedRows = useMemo(
     () => summary.reviewRows.filter((row) => row.countedQty !== null).sort(byProductName),
@@ -106,6 +125,55 @@ export function OpnameReviewPanel({
         </div>
       ) : null}
 
+      {reasonError ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2 border-b border-destructive/30 bg-destructive/5 px-4 py-2.5 text-[11px] leading-5 text-destructive"
+        >
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          <p>{reasonError}</p>
+        </div>
+      ) : null}
+
+      {movementExceptions.length > 0 ? (
+        <div className="border-b border-border bg-tone-amber-soft/50 px-4 py-3 text-[11px] leading-5 text-tone-amber">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">
+                {movementExceptions.length} pergerakan stok terjadi setelah hitung dimulai.
+              </p>
+              <p className="mt-0.5">
+                Selisih tetap memakai snapshot saat hitung dimulai, jadi pergerakan ini tidak
+                dihitung ulang. Periksa ringkasannya sebelum melanjutkan:
+              </p>
+              <ul className="mt-1.5 max-h-32 space-y-0.5 overflow-auto font-mono text-[10px]">
+                {movementExceptions.slice(0, 12).map((movement, index) => (
+                  <li key={`${movement.productId}-${index}`}>
+                    {movement.productName} · {movement.qty} · {movement.type}
+                    {movement.referenceNumber ? ` · ${movement.referenceNumber}` : ""} ·{" "}
+                    {movement.date}
+                  </li>
+                ))}
+                {movementExceptions.length > 12 ? (
+                  <li>… dan {movementExceptions.length - 12} pergerakan lain.</li>
+                ) : null}
+              </ul>
+              <label className="mt-2 flex items-start gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={acknowledged}
+                  onChange={(event) => onAcknowledgedChange(event.target.checked)}
+                  className="mt-0.5 size-4"
+                />
+                Saya sudah memeriksa pergerakan di atas dan tetap melanjutkan dengan snapshot
+                hitung.
+              </label>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <div className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -162,6 +230,7 @@ export function OpnameReviewPanel({
                     {showValues ? (
                       <th className="w-[130px] text-right">Nilai selisih</th>
                     ) : null}
+                    <th className="w-[220px] text-left">Alasan selisih</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -212,6 +281,25 @@ export function OpnameReviewPanel({
                               : formatIDRReport(row.diffValue, { symbol: false })}
                           </td>
                         ) : null}
+                        <td>
+                          {hasDiff ? (
+                            <input
+                              value={row.reason ?? ""}
+                              onChange={(event) => onReasonChange(row.productId, event.target.value)}
+                              maxLength={300}
+                              placeholder="Wajib: alasan selisih (min. 3 karakter)"
+                              aria-label={`Alasan selisih ${row.name}`}
+                              aria-invalid={(row.reason?.trim().length ?? 0) < 3}
+                              className={`h-8 w-full rounded-md border bg-background px-2 text-[11px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 ${
+                                (row.reason?.trim().length ?? 0) < 3
+                                  ? "border-destructive/50"
+                                  : "border-input"
+                              }`}
+                            />
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground">—</span>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
@@ -252,7 +340,12 @@ export function OpnameReviewPanel({
             <button
               type="button"
               onClick={onSubmit}
-              disabled={busy || !confirmed || summary.countedCount === 0}
+              disabled={
+                busy ||
+                !confirmed ||
+                summary.countedCount === 0 ||
+                (movementExceptions.length > 0 && !acknowledged)
+              }
               className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-[12px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
               <ClipboardCheck className="size-3.5" />{" "}

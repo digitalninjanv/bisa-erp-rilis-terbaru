@@ -2,9 +2,11 @@
 // domain yang sudah ada di dalamnya. Perilaku tidak berubah;
 // jalur impor publik tetap lewat src/server/inventory.ts.
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
+  opnameCountSessions,
+  opnameCountSnapshot,
   products,
   stockDocumentLines,
   stockDocuments,
@@ -26,8 +28,79 @@ import {
 import { writeAudit } from "@/server/audit";
 import { nextDocumentNumber } from "@/server/sequences";
 import { claimIdempotencyKey } from "@/server/idempotency";
+import { getCompanySettingsRow } from "@/server/settings";
 import { applyDocumentMovement, assertWarehouseOwned, lockStockQtyBatch } from "./movements";
 import { autoCompleteOpnameTaskForPosting } from "./opname-tasks";
+import { listOpnameCountMovements } from "./opname-count";
+
+type CreateOpnameLine = {
+  productId: string;
+  countedQty: string | number;
+  /**
+   * Hitungan campuran (Satuan Kemasan S3): komponen hitung per
+   * bentuk — kemasan produk ini dan/atau satuan dasarnya
+   * (`packagingId` null = pcs lepas). Bila terisi, total hitung
+   * baris adalah Σ komponen × faktor cuplikannya (dihitung di
+   * sini, otoritatif) dan `countedQty` klien hanya penyeimbang.
+   * Rincian komponen disimpan di baris dokumen & muatan audit.
+   */
+  countComponents?: { packagingId?: string | null; qty: string | number }[];
+  /** Batch 1 Gudang (F-03): alasan selisih baris (wajib di UI). */
+  reason?: string;
+};
+
+/**
+ * Muat sesi hitung yang masih terbuka dan pastikan ia milik perusahaan
+ * serta gudang dokumen. Baris sesi dikunci agar satu sesi tidak dipakai
+ * dua dokumen paralel.
+ */
+async function loadOpenOpnameSession(
+  tx: Tx,
+  input: { companyId: string; sessionId: string; warehouseId: string },
+) {
+  const [session] = await tx
+    .select()
+    .from(opnameCountSessions)
+    .where(
+      and(
+        eq(opnameCountSessions.companyId, input.companyId),
+        eq(opnameCountSessions.id, input.sessionId),
+      ),
+    )
+    .limit(1)
+    .for("update");
+  if (!session) {
+    throw new AppError("NOT_FOUND", "Sesi hitung opname tidak ditemukan di perusahaan ini.");
+  }
+  if (session.status !== "open") {
+    throw new AppError(
+      "INVALID_STATE",
+      `Sesi hitung opname sudah ${session.status === "used" ? "dipakai dokumen lain" : "tidak aktif"} — mulai hitung baru untuk menghitung ulang.`,
+    );
+  }
+  if (session.warehouseId !== input.warehouseId) {
+    throw new AppError(
+      "VALIDATION",
+      "Sesi hitung opname milik gudang lain. Mulai hitung baru untuk gudang ini.",
+    );
+  }
+  return session;
+}
+
+async function markOpnameSessionUsed(
+  tx: Tx,
+  input: { companyId: string; sessionId: string; documentId: string },
+) {
+  await tx
+    .update(opnameCountSessions)
+    .set({ status: "used", documentId: input.documentId, completedAt: new Date() })
+    .where(
+      and(
+        eq(opnameCountSessions.companyId, input.companyId),
+        eq(opnameCountSessions.id, input.sessionId),
+      ),
+    );
+}
 
 export async function createOpname(
   tx: Tx,
@@ -39,19 +112,11 @@ export async function createOpname(
     notes?: string;
     /** GDG3-06: kunci idempotensi dari klien (pola POS). */
     idempotencyKey?: string | null;
-    lines: {
-      productId: string;
-      countedQty: string | number;
-      /**
-       * Hitungan campuran (Satuan Kemasan S3): komponen hitung per
-       * bentuk — kemasan produk ini dan/atau satuan dasarnya
-       * (`packagingId` null = pcs lepas). Bila terisi, total hitung
-       * baris adalah Σ komponen × faktor cuplikannya (dihitung di
-       * sini, otoritatif) dan `countedQty` klien hanya penyeimbang.
-       * Rincian komponen disimpan di baris dokumen & muatan audit.
-       */
-      countComponents?: { packagingId?: string | null; qty: string | number }[];
-    }[];
+    /** Batch 1 Gudang (F-01): sesi snapshot hitung (opsional). */
+    sessionId?: string | null;
+    /** Batch 1 Gudang (F-01): konfirmasi sadar atas movement setelah hitung. */
+    acknowledgeMovements?: boolean;
+    lines: CreateOpnameLine[];
   },
 ) {
   if (input.lines.length === 0) throw new AppError("VALIDATION", "Tambahkan minimal satu barang.");
@@ -75,7 +140,9 @@ export async function createOpname(
   };
   if (opnameIdemKey) {
     const existing = await findOpnameByKey();
-    if (existing) return existing;
+    if (existing) {
+      return { id: existing.id, number: existing.number, status: existing.status };
+    }
     const claimed = await claimIdempotencyKey(tx, {
       companyId: input.companyId,
       key: opnameIdemKey,
@@ -83,7 +150,7 @@ export async function createOpname(
     });
     if (!claimed) {
       const winner = await findOpnameByKey();
-      if (winner) return winner;
+      if (winner) return { id: winner.id, number: winner.number, status: winner.status };
       throw new AppError(
         "CONFLICT",
         "Opname dengan kunci yang sama sedang diproses. Coba lagi sebentar.",
@@ -104,6 +171,52 @@ export async function createOpname(
   if (opnameProductIds.length !== input.lines.length) {
     throw new AppError("VALIDATION", "Produk yang sama muncul lebih dari sekali.");
   }
+
+  // Batch 1 Gudang (F-01): session snapshot adalah cutoff lembut. Snapshot
+  // dibaca SEBELUM dokumen dibuat; movement setelah sesi dimulai hanya
+  // dilaporkan, tidak diblokir — penjualan/penerimaan tetap berjalan.
+  const session = input.sessionId
+    ? await loadOpenOpnameSession(tx, {
+        companyId: input.companyId,
+        sessionId: input.sessionId,
+        warehouseId: input.warehouseId,
+      })
+    : null;
+  const snapshotByProduct = new Map<string, ReturnType<typeof d>>();
+  if (session) {
+    const snapshotRows = await tx
+      .select({
+        productId: opnameCountSnapshot.productId,
+        systemQty: opnameCountSnapshot.systemQty,
+      })
+      .from(opnameCountSnapshot)
+      .where(
+        and(
+          eq(opnameCountSnapshot.companyId, input.companyId),
+          eq(opnameCountSnapshot.sessionId, session.id),
+          inArray(opnameCountSnapshot.productId, opnameProductIds),
+        ),
+      );
+    for (const row of snapshotRows) snapshotByProduct.set(row.productId, d(row.systemQty));
+  }
+  const countMovements = session
+    ? await listOpnameCountMovements(tx, {
+        companyId: input.companyId,
+        warehouseId: input.warehouseId,
+        startedAt: session.startedAt,
+        productIds: opnameProductIds,
+      })
+    : [];
+  if (countMovements.length > 0 && input.acknowledgeMovements !== true) {
+    throw new AppError(
+      "CONFLICT",
+      `Ada ${countMovements.length} pergerakan stok gudang untuk produk yang dihitung setelah hitung dimulai. ` +
+        "Tinjau pergerakan tersebut; delta opname tetap memakai snapshot saat hitung mulai. " +
+        "Kirim ulang dengan konfirmasi (acknowledgeMovements) setelah memeriksanya.",
+      { count: countMovements.length },
+    );
+  }
+
   const number = await nextDocumentNumber(tx, input.companyId, "OPNAME", input.date);
   const [doc] = await tx
     .insert(stockDocuments)
@@ -114,11 +227,23 @@ export async function createOpname(
       date: input.date,
       warehouseId: input.warehouseId,
       idempotencyKey: opnameIdemKey,
-      status: "posted",
+      // Transient di dalam transaksi: posting/pending diputuskan setelah
+      // baris tersimpan; status "draft" tidak pernah terlihat pemanggil.
+      status: "draft",
       notes: input.notes,
       reason: "Stok opname",
       createdBy: input.userId,
-      postedAt: new Date(),
+      countStartedAt: session?.startedAt ?? null,
+      countExceptions:
+        session && countMovements.length > 0
+          ? countMovements.map((movement) => ({
+              productId: movement.productId,
+              qty: movement.qty,
+              type: movement.type,
+              referenceNumber: movement.referenceNumber,
+              date: movement.date,
+            }))
+          : null,
     })
     .returning({ id: stockDocuments.id, number: stockDocuments.number });
 
@@ -163,8 +288,6 @@ export async function createOpname(
     resolvedByLine.set(lineIndex, list);
   });
 
-  const map = await getAccountMap(tx, input.companyId);
-  let netValue = d(0);
   let totalValue = d(0);
   // S3: lembar hitung lengkap untuk muatan audit — baris dokumen hanya
   // lahir untuk selisih ≠ 0 (perilaku lama), jadi tanpa ini hitungan
@@ -172,27 +295,39 @@ export async function createOpname(
   const countWorksheet: {
     productId: string;
     countedQty: string;
+    systemQty: string;
+    systemSource: "snapshot" | "current";
+    reason: string | null;
     components: CountBreakdownComponent[] | null;
   }[] = [];
+  const snapshotFallbacks: string[] = [];
 
   const opnameProducts = await tx
-      .select({
-        id: products.id,
-        name: products.name,
-        sku: products.sku,
-        costPrice: products.costPrice,
-        unitName: units.name,
-      })
-      .from(products)
-      .leftJoin(units, eq(products.unitId, units.id))
-      .where(and(eq(products.companyId, input.companyId), inArray(products.id, opnameProductIds)))
-      ;
+    .select({
+      id: products.id,
+      name: products.name,
+      sku: products.sku,
+      costPrice: products.costPrice,
+      unitName: units.name,
+    })
+    .from(products)
+    .leftJoin(units, eq(products.unitId, units.id))
+    .where(and(eq(products.companyId, input.companyId), inArray(products.id, opnameProductIds)));
 
   const productById = new Map(opnameProducts.map((product) => [product.id, product]));
   for (const [lineIndex, line] of input.lines.entries()) {
     const product = productById.get(line.productId);
     if (!product) throw new AppError("VALIDATION", "Produk tidak ditemukan.");
-    const systemQty = lockedStock.get(line.productId) ?? d(0);
+
+    // Batch 1 Gudang (F-01): delta dihitung terhadap snapshot saat hitung
+    // dimulai — bukan stok saat ini. Movement setelah hitung karena itu
+    // tetap ada; tanpa snapshot, perilaku lama (stok terkini) dipertahankan.
+    const snapshotQty = snapshotByProduct.get(line.productId);
+    if (session && snapshotQty === undefined) snapshotFallbacks.push(line.productId);
+    const systemQty = snapshotQty ?? lockedStock.get(line.productId) ?? d(0);
+    const systemSource: "snapshot" | "current" =
+      snapshotQty === undefined ? "current" : "snapshot";
+    const lineReason = line.reason?.trim() || "Stok opname";
 
     // S3: hitungan campuran — total baris adalah Σ komponen × faktor
     // cuplikannya, dihitung di sini (otoritatif); komponen yang sama
@@ -244,12 +379,14 @@ export async function createOpname(
     countWorksheet.push({
       productId: line.productId,
       countedQty: toDb(counted),
+      systemQty: toDb(systemQty),
+      systemSource,
+      reason: line.reason?.trim() || null,
       components: breakdown,
     });
     const delta = counted.minus(systemQty);
     if (delta.eq(0)) continue;
     const value = delta.mul(d(product.costPrice));
-    netValue = netValue.plus(value);
     totalValue = totalValue.plus(value.abs());
 
     await tx.insert(stockDocumentLines).values({
@@ -268,31 +405,163 @@ export async function createOpname(
       systemQty: toDb(systemQty),
       unitCost: product.costPrice,
       lineTotal: toDb(value.abs()),
-      reason: "Stok opname",
+      // Batch 1 Gudang (F-03): alasan per baris dari operator; fallback
+      // "Stok opname" menjaga kompatibilitas pemanggil lama.
+      reason: lineReason,
     });
+  }
+
+  // GD-P2-1: document total = absolute value of the counted differences.
+  await tx
+    .update(stockDocuments)
+    .set({ total: toDb(totalValue) })
+    .where(and(eq(stockDocuments.companyId, input.companyId), eq(stockDocuments.id, doc.id)));
+
+  const settings = await getCompanySettingsRow(tx, input.companyId);
+  const threshold =
+    settings?.opnameApprovalThreshold != null ? d(settings.opnameApprovalThreshold) : null;
+  const requiresApproval = threshold !== null && totalValue.gt(threshold);
+
+  if (requiresApproval) {
+    await tx
+      .update(stockDocuments)
+      .set({ status: "pending" })
+      .where(and(eq(stockDocuments.companyId, input.companyId), eq(stockDocuments.id, doc.id)));
+    if (session) {
+      await markOpnameSessionUsed(tx, {
+        companyId: input.companyId,
+        sessionId: session.id,
+        documentId: doc.id,
+      });
+    }
+    await writeAudit(tx, {
+      companyId: input.companyId,
+      userId: input.userId,
+      action: "inventory.opname.request",
+      entityType: "stock_document",
+      entityId: doc.id,
+      after: {
+        number: doc.number,
+        value: toDb(totalValue),
+        status: "pending",
+        countSessionId: session?.id ?? null,
+        snapshotFallbacks,
+        countStartedAt: session?.startedAt ?? null,
+        countExceptions: countMovements.length > 0 ? countMovements.length : 0,
+        counts: countWorksheet,
+      },
+    });
+    return { id: doc.id, number: doc.number, status: "pending" as const };
+  }
+
+  await postOpname(tx, {
+    companyId: input.companyId,
+    userId: input.userId,
+    documentId: doc.id,
+  });
+  if (session) {
+    await markOpnameSessionUsed(tx, {
+      companyId: input.companyId,
+      sessionId: session.id,
+      documentId: doc.id,
+    });
+  }
+
+  await writeAudit(tx, {
+    companyId: input.companyId,
+    userId: input.userId,
+    action: "inventory.opname",
+    entityType: "stock_document",
+    entityId: doc.id,
+    // S3: counts = lembar hitung lengkap (termasuk baris cocok yang
+    // tidak melahirkan baris dokumen) — jejak audit komponen hitungan
+    // campuran untuk SEMUA baris, bukan hanya yang berselisih.
+    after: {
+      number: doc.number,
+      counts: countWorksheet,
+      countSessionId: session?.id ?? null,
+      snapshotFallbacks,
+      countStartedAt: session?.startedAt ?? null,
+      countExceptions: countMovements.length > 0 ? countMovements : undefined,
+    },
+  });
+  return { id: doc.id, number: doc.number, status: "posted" as const };
+}
+
+/**
+ * Terapkan dokumen opname tersimpan: gerakan stok dari SNAPSHOT baris
+ * (bukan hitung ulang stok saat ini) lalu jurnal selisih neto. Dipakai
+ * jalur posting langsung dan persetujuan checker — logika gerakan/jurnal
+ * hidup tepat sekali.
+ */
+export async function postOpname(
+  tx: Tx,
+  input: { companyId: string; userId: string; documentId: string },
+) {
+  const [doc] = await tx
+    .select()
+    .from(stockDocuments)
+    .where(
+      and(eq(stockDocuments.companyId, input.companyId), eq(stockDocuments.id, input.documentId)),
+    )
+    .limit(1)
+    .for("update");
+  if (!doc) throw new AppError("NOT_FOUND", "Dokumen opname tidak ditemukan.");
+  if (doc.status === "posted") {
+    throw new AppError("CONFLICT", `Dokumen ${doc.number} sudah pernah diposting.`);
+  }
+  if (doc.status !== "draft" && doc.status !== "pending") {
+    throw new AppError(
+      "INVALID_STATE",
+      `Dokumen ${doc.number} berstatus ${doc.status} tidak dapat diposting.`,
+    );
+  }
+  if (!doc.warehouseId) {
+    throw new AppError("INVALID_STATE", `Dokumen ${doc.number} tidak memiliki gudang.`);
+  }
+  await assertPeriodOpen(tx, input.companyId, doc.date);
+
+  const lines = await tx
+    .select()
+    .from(stockDocumentLines)
+    .where(
+      and(
+        eq(stockDocumentLines.companyId, input.companyId),
+        eq(stockDocumentLines.documentId, doc.id),
+      ),
+    )
+    .orderBy(asc(stockDocumentLines.id));
+
+  let netValue = d(0);
+  for (const line of lines) {
+    const delta = d(line.qty);
+    netValue = netValue.plus(delta.mul(d(line.unitCost)));
     // G8/D-7: opname differences follow the shared batch rules — shortfalls
-    // leave FEFO, surpluses land in the batch-null remainder.
+    // leave FEFO, surpluses land in the batch-null remainder. Delta berasal
+    // dari baris tersimpan (snapshot hitung), jadi movement setelah hitung
+    // tidak pernah dihitung ulang dari stok saat ini.
     await applyDocumentMovement(tx, {
       companyId: input.companyId,
       userId: input.userId,
-      warehouseId: input.warehouseId,
+      warehouseId: doc.warehouseId,
       productId: line.productId,
       delta,
-      unitCost: product.costPrice,
+      unitCost: line.unitCost,
       movementType: "opname",
       referenceType: "opname",
       referenceId: doc.id,
       referenceNumber: doc.number,
-      reason: "Stok opname",
-      date: input.date,
+      reason: line.reason ?? doc.reason ?? "Stok opname",
+      date: doc.date,
     });
   }
 
   if (!netValue.eq(0)) {
+    const map = await getAccountMap(tx, input.companyId);
     const abs = netValue.abs();
     await postJournal(tx, {
       companyId: input.companyId,
-      date: input.date,
+      date: doc.date,
       description: `Stok opname ${doc.number}`,
       sourceType: "opname",
       sourceId: doc.id,
@@ -309,34 +578,117 @@ export async function createOpname(
     });
   }
 
-  // GD-P2-1: document total = absolute value of the counted differences.
   await tx
     .update(stockDocuments)
-    .set({ total: toDb(totalValue) })
+    .set({ status: "posted", postedAt: new Date() })
     .where(and(eq(stockDocuments.companyId, input.companyId), eq(stockDocuments.id, doc.id)));
 
-  await writeAudit(tx, {
-    companyId: input.companyId,
-    userId: input.userId,
-    action: "inventory.opname",
-    entityType: "stock_document",
-    entityId: doc.id,
-    // S3: counts = lembar hitung lengkap (termasuk baris cocok yang
-    // tidak melahirkan baris dokumen) — jejak audit komponen hitungan
-    // campuran untuk SEMUA baris, bukan hanya yang berselisih.
-    after: { number: doc.number, counts: countWorksheet },
-  });
-
-  // A-24 T3 (pola G3): tugas opname terbuka milik pemosting untuk
-  // gudang ini selesai otomatis & tertaut ke dokumen ini. Lapisan
-  // penugasan saja — stok & jurnal di atas tidak bergantung padanya.
+  // A-24 T3 (pola G3): tugas opname terbuka milik penghitung untuk gudang
+  // ini selesai otomatis & tertaut ke dokumen ini, termasuk saat posting
+  // terjadi lewat persetujuan checker.
   await autoCompleteOpnameTaskForPosting(tx, {
     companyId: input.companyId,
-    userId: input.userId,
-    warehouseId: input.warehouseId,
+    userId: doc.createdBy ?? input.userId,
+    warehouseId: doc.warehouseId,
     documentId: doc.id,
   });
+  return { id: doc.id, number: doc.number };
+}
+
+async function loadPendingOpnameForDecision(
+  tx: Tx,
+  companyId: string,
+  documentId: string,
+) {
+  const [doc] = await tx
+    .select()
+    .from(stockDocuments)
+    .where(and(eq(stockDocuments.companyId, companyId), eq(stockDocuments.id, documentId)))
+    .limit(1)
+    .for("update");
+  if (!doc) throw new AppError("NOT_FOUND", "Dokumen opname tidak ditemukan.");
+  if (doc.type !== "opname") {
+    throw new AppError("INVALID_STATE", `Dokumen ${doc.number} bukan dokumen opname.`);
+  }
+  if (doc.status !== "pending") {
+    throw new AppError(
+      "INVALID_STATE",
+      `Dokumen ${doc.number} tidak sedang menunggu persetujuan (status saat ini: ${doc.status}).`,
+    );
+  }
   return doc;
 }
 
-/** Lock the stock_on_hand row (creating it when absent) and return its qty. */
+/**
+ * Batch 1 Gudang (F-02): setujui opname pending. Pembuat tidak boleh
+ * menyetujui sendiri (maker-checker). Gerakan & jurnal memakai baris
+ * tersimpan — nilai yang dilihat checker — dan bukan hitung ulang stok.
+ */
+export async function approveOpname(
+  tx: Tx,
+  input: { companyId: string; userId: string; documentId: string },
+) {
+  const doc = await loadPendingOpnameForDecision(tx, input.companyId, input.documentId);
+  if (doc.createdBy === input.userId) {
+    throw new AppError(
+      "FORBIDDEN",
+      "Pembuat dokumen tidak dapat menyetujui opname-nya sendiri. Minta pengguna lain yang memiliki izin mengelola gudang untuk memeriksa dan menyetujuinya.",
+    );
+  }
+  await assertPeriodOpen(tx, input.companyId, doc.date);
+  await postOpname(tx, {
+    companyId: input.companyId,
+    userId: input.userId,
+    documentId: doc.id,
+  });
+  await tx
+    .update(stockDocuments)
+    .set({ approvedBy: input.userId, approvedAt: new Date() })
+    .where(and(eq(stockDocuments.companyId, input.companyId), eq(stockDocuments.id, doc.id)));
+  await writeAudit(tx, {
+    companyId: input.companyId,
+    userId: input.userId,
+    action: "inventory.opname.approve",
+    entityType: "stock_document",
+    entityId: doc.id,
+    after: { number: doc.number, value: doc.total },
+  });
+  return { id: doc.id, number: doc.number, status: "posted" as const };
+}
+
+/**
+ * Batch 1 Gudang (F-02): tolak opname pending dengan alasan wajib.
+ * Tidak ada movement dan tidak ada jurnal; dokumen tetap tersimpan
+ * sebagai jejak keputusan.
+ */
+export async function rejectOpname(
+  tx: Tx,
+  input: { companyId: string; userId: string; documentId: string; reason: string },
+) {
+  if (!input.reason.trim()) throw new AppError("VALIDATION", "Alasan penolakan wajib diisi.");
+  const doc = await loadPendingOpnameForDecision(tx, input.companyId, input.documentId);
+  if (doc.createdBy === input.userId) {
+    throw new AppError(
+      "FORBIDDEN",
+      "Pembuat dokumen tidak dapat menolak opname-nya sendiri. Minta pengguna lain untuk memeriksanya.",
+    );
+  }
+  await tx
+    .update(stockDocuments)
+    .set({
+      status: "rejected",
+      rejectionReason: input.reason.trim(),
+      approvedBy: input.userId,
+      approvedAt: new Date(),
+    })
+    .where(and(eq(stockDocuments.companyId, input.companyId), eq(stockDocuments.id, doc.id)));
+  await writeAudit(tx, {
+    companyId: input.companyId,
+    userId: input.userId,
+    action: "inventory.opname.reject",
+    entityType: "stock_document",
+    entityId: doc.id,
+    after: { number: doc.number, reason: input.reason.trim() },
+  });
+  return { id: doc.id, number: doc.number, status: "rejected" as const };
+}
