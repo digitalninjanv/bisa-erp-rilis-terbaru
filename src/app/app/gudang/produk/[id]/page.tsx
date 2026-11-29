@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Boxes, History, Printer, Warehouse } from "lucide-react";
+import { ArrowLeft, Boxes, Download, History, Printer, Warehouse } from "lucide-react";
 import { and, eq } from "drizzle-orm";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { units as unitTable } from "@/db/schema";
@@ -126,6 +126,17 @@ export default async function ProductDetailPage({
         description={[product.barcode, product.notes].filter(Boolean).join(" · ") || "Detail produk dan kartu stok."}
         actions={
           <div className="flex items-center gap-2">
+            {data.cardWarehouse ? (
+              <Link
+                href={`/api/export/stock-card?${new URLSearchParams({
+                  product: product.id,
+                  warehouse: data.cardWarehouse.id,
+                }).toString()}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted"
+              >
+                <Download className="size-3.5" /> Ekspor kartu stok
+              </Link>
+            ) : null}
             <Link
               href={`/app/gudang/produk/label?ids=${product.id}`}
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted"

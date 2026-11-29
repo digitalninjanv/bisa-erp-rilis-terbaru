@@ -89,7 +89,10 @@ export default async function ReservasiPage({
               {
                 label: "Dalam perjalanan",
                 value: String(data.inTransit.documents),
-                hint: "Transfer dua tahap belum diterima",
+                hint:
+                  data.inTransit.oldestDate && data.inTransit.oldestDays !== null
+                    ? `Tertua ${data.inTransit.oldestDays} hari · ${formatDate(data.inTransit.oldestDate)}`
+                    : "Transfer dua tahap belum diterima",
               },
               {
                 label: "Nilai in-transit",

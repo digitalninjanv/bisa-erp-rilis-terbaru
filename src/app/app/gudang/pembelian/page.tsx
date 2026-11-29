@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import {
   listPurchaseOrderHistory,
@@ -66,12 +67,35 @@ export default async function PurchaseOrdersPage({
     return { supplierRows, orders: history.rows, history };
   });
 
+  const exportParams = new URLSearchParams();
+  for (const [key, value] of Object.entries({
+    q: params.q,
+    status: Object.hasOwn(PURCHASE_ORDER_STATUS_LABELS, params.status ?? "")
+      ? params.status
+      : undefined,
+    supplier: params.supplierId,
+    from: validDateParam(params.from),
+    to: validDateParam(params.to),
+  })) {
+    if (value) exportParams.set(key, value);
+  }
+
   return (
     <div>
       <PageHeader
         eyebrow="Gudang"
         title="Pesanan pembelian (PO)"
         description="Pesan barang ke pemasok sebagai dokumen komitmen. Stok dan utang baru tercatat saat barang diterima terhadap PO dari halaman Penerimaan."
+        actions={
+          <Link
+            href={`/api/export/purchase-orders${
+              exportParams.size > 0 ? `?${exportParams.toString()}` : ""
+            }`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted"
+          >
+            <Download className="size-3.5" /> Unduh CSV
+          </Link>
+        }
       />
 
       {/* A-24 T1 (SIS-05): cabang prasyarat di sini sudah benar (hanya

@@ -11,6 +11,7 @@ import {
   stockMovementTypeLabel,
 } from "@/lib/format";
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { PageHeader } from "@/components/blocks/page-header";
 import { Pagination } from "@/components/blocks/pagination";
 import { DataList, DataListToolbar, dataListFilterClass } from "@/components/blocks/data-list";
@@ -46,12 +47,33 @@ export default async function MovementsPage({
     return { warehouses, list };
   });
 
+  const exportParams = new URLSearchParams();
+  for (const [key, value] of Object.entries({
+    warehouse: params.warehouse,
+    type: params.type,
+    q: params.q,
+    from: params.from,
+    to: params.to,
+  })) {
+    if (value) exportParams.set(key, value);
+  }
+
   return (
     <div>
       <PageHeader
         eyebrow="Gudang"
         title="Pergerakan stok"
         description="Jejak lengkap setiap perubahan stok: dokumen, alasan, pengguna, dan waktu."
+        actions={
+          <Link
+            href={`/api/export/movements${
+              exportParams.size > 0 ? `?${exportParams.toString()}` : ""
+            }`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted"
+          >
+            <Download className="size-3.5" /> Unduh CSV
+          </Link>
+        }
       />
 
       {/* A-25 U3: daftar pergerakan memakai DataList bersama — bar

@@ -25,6 +25,7 @@
     "db:restore": "bash scripts/restore.sh",
     "prune:idempotency": "tsx --env-file=.env.local scripts/prune-idempotency.ts",
     "prune:pos-outbox": "tsx --env-file=.env.local scripts/prune-pos-outbox.ts",
+    "check:stock-integrity": "tsx --env-file-if-exists=.env.local scripts/check-stock-integrity.ts",
     "bench:import": "tsx scripts/bench-import.ts",
     "pos:export": "cd pos-desktop && ../node_modules/.bin/next build",
     "dev:webpack": "next dev --webpack",

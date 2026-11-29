@@ -9,6 +9,20 @@ export type { TrialBalanceRow, StatementLine } from "./statements";
 export { getSalesSummary, getSalesByDay, getSalesByCashier, getSalesByCategory, getTopProducts, getPaymentBreakdown, listSales, getSaleDetail, listHeldSales } from "./sales";
 export { getInventoryValuation, getStockCard, listInventoryValuationExportPage } from "./inventory";
 export type { InventoryValuationExportCursor } from "./inventory";
+export { getStockIntegrity } from "./stock-integrity";
+export type { StockIntegrityRow } from "./stock-integrity";
+export {
+  listMovementExportPage,
+  listPurchaseOrderExportPage,
+  listReceiptExportPage,
+  listStockCardExportPage,
+} from "./inventory-export";
+export type {
+  MovementExportCursor,
+  PurchaseOrderExportCursor,
+  ReceiptExportCursor,
+  StockCardExportCursor,
+} from "./inventory-export";
 export { getCashSessionSummary, listCashSessionHistory, listCashSessionCashiers, getCashSessionHistoryDetail } from "./cash-sessions";
 export type { CashSessionTotals } from "./cash-sessions";
 export { countPendingJournalApprovals, getJournalSummary, listJournalActors, listJournalEntries, listJournalSourceTypes, resolveJournalSourceNumber, resolveJournalSourceHref, getJournalDetail } from "./journal";
