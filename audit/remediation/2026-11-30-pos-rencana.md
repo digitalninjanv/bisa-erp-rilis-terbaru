@@ -50,6 +50,7 @@ Status rencana: disetujui untuk eksekusi bertahap
 | 1.6 | Retur inline/modal | P1-04 | Intercepting route/sheet di atas terminal; terminal tetap mounted | E2E | belum |
 | 1.7 | Hold ownership di UI | P2 | Tampilkan pemilik/umur; disable non-owner; ambil alih eksplisit | Unit + e2e | selesai — pemilik/usia hold terlihat; non-owner tidak bisa resume |
 | 1.8 | Offline review jelas | P2 | Nama kasir/produk; alasan buang wajib; settle legacy aman; outbox server saat tutup | Integration + UI | belum |
+| 1.9 | Login kembali ke POS + ganti kasir terlihat | P1-02 | `?next=/app/pos`; menu terminal “Keluar & ganti kasir” | Unit + manual | selesai — masih login penuh, tetapi kembali ke POS |
 
 ## Phase 2 — Kontrol kas, exchange, dan skala
 
@@ -83,3 +84,4 @@ Status rencana: disetujui untuk eksekusi bertahap
 - 30 November 2026: rencana dibuat dari audit.
 - 30 November 2026: Phase 0.1–0.7 selesai — back link, menu Retur, status kasir/sesi, redirect buka sesi, gate bayar mobile/tunai, keyboard dialog, reset retur. Unit POS 210 test lulus.
 - 30 November 2026: Phase 1.3/1.4/1.7 sebagian — ringkasan tutup shift + prefill float, preview tender retur, kepemilikan hold di UI. PIN/lock/switch dan model terminal/drawer masih butuh keputusan skema.
+- 30 November 2026: login `?next` + menu “Keluar & ganti kasir” ditambahkan; shift masih memerlukan login penuh sampai model PIN disetujui.

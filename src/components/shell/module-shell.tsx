@@ -244,6 +244,7 @@ export async function ModuleShell({
               email={ctx.user.email}
               role={ctx.roleName}
               showSettings={ctx.permissions.includes("settings.manage")}
+              signOutNext={moduleKey === "pos" ? "/app/pos" : "/app"}
             />
           </div>
         </header>

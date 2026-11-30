@@ -10,6 +10,7 @@ import {
   CloudOff,
   History,
   LayoutDashboard,
+  LogOut,
   Menu,
   PauseCircle,
   ReceiptText,
@@ -18,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { CashMovementDialog } from "@/components/pos/terminal/cash-movement-dialog";
+import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import {
   Sheet,
@@ -252,7 +254,22 @@ export function PosActionMenu({
 
         {children ? <div className="border-t border-border p-2">{children}</div> : null}
 
-        <div className="mt-auto border-t border-border p-2">
+        <div className="mt-auto space-y-0.5 border-t border-border p-2">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              void authClient
+                .signOut()
+                .finally(() =>
+                  window.location.replace("/login?next=%2Fapp%2Fpos"),
+                );
+            }}
+            className="flex min-h-11 w-full items-center gap-3 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <LogOut className="size-4" />
+            Keluar & ganti kasir
+          </button>
           <Link
             href="/app"
             prefetch

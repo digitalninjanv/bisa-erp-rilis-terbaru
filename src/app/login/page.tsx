@@ -4,9 +4,21 @@ import { getSession } from "@/lib/session";
 
 export const metadata = { title: "Masuk" };
 
-export default async function LoginPage() {
+function safeNext(value: string | string[] | undefined): string {
+  const next = Array.isArray(value) ? value[0] : value;
+  if (!next || !next.startsWith("/app") || next.startsWith("//")) return "/app";
+  return next;
+}
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const next = safeNext(params.next);
   const session = await getSession();
-  if (session?.user) redirect("/app");
+  if (session?.user) redirect(next);
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.05fr_0.95fr]">
@@ -87,7 +99,7 @@ export default async function LoginPage() {
             Gunakan akun staf toko. Hak akses mengikuti peran yang diberikan pemilik.
           </p>
 
-          <LoginForm />
+          <LoginForm next={next} />
 
           {process.env.NODE_ENV === "development" ? (
             <div className="mt-8 rounded-lg border border-dashed border-border bg-muted/40 px-4 py-3 text-xs leading-5 text-muted-foreground">

@@ -10,11 +10,14 @@ export function UserMenu({
   email,
   role,
   showSettings,
+  signOutNext = "/app",
 }: {
   name: string;
   email: string;
   role: string;
   showSettings?: boolean;
+  /** Setelah login lagi, kembali ke permukaan kerja asal (mis. POS). */
+  signOutNext?: string;
 }) {
   async function signOut() {
     const result = await authClient.signOut();
@@ -30,7 +33,7 @@ export function UserMenu({
     // ID ini hanya partition cache (bukan kredensial); cookie hash sesi
     // tetap HttpOnly dan dihapus oleh proxy saat navigasi ke /login.
     document.cookie = "pos_shell_cache_id=; Max-Age=0; path=/app/pos";
-    window.location.replace("/login");
+    window.location.replace(`/login?next=${encodeURIComponent(signOutNext)}`);
   }
 
   return (
