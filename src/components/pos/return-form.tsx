@@ -41,25 +41,33 @@ export function ReturnForm({
   number,
   lines,
   cashSession,
+  tenders = [],
   outstandingReceivable = 0,
 }: {
   saleId: string;
   number: string;
   lines: Line[];
   cashSession: { openedAtLabel: string } | null;
+  tenders?: { methodName: string; methodType: string; amount: number }[];
   // FIX-P1 (AK2-01/AK4-03): sisa piutang penjualan asal. Bila > 0, nilai
   // retur pertama-tama memotong piutang ini; metode pengembalian di
   // bawah hanya berlaku untuk kelebihannya.
   outstandingReceivable?: number;
 }) {
   const router = useRouter();
+  const cashTender = tenders
+    .filter((row) => row.methodType === "cash")
+    .reduce((sum, row) => sum + row.amount, 0);
+  const hasCashTender = cashTender > 0.004;
   const operationKey = useRef<string | null>(null);
   const [disposition, setDisposition] = useState<"sellable" | "write_off">("sellable");
   const [qty, setQty] = useState<Record<string, number>>({});
   const [serialSelections, setSerialSelections] = useState<Record<string, string[]>>({});
   const [reason, setReason] = useState("");
   const [type, setType] = useState<"return" | "exchange">("return");
-  const [refundMethod, setRefundMethod] = useState<"cash" | "transfer" | "store_credit" | "exchange">("cash");
+  const [refundMethod, setRefundMethod] = useState<"cash" | "transfer" | "store_credit" | "exchange">(
+    hasCashTender ? "cash" : "transfer",
+  );
   // G2 (FRM-05): busy + pemeriksaan hasil kini helper submit bersama.
   const { busy, run } = useActionRunner();
 
@@ -77,7 +85,10 @@ export function ReturnForm({
   const selectedCount = selected.length;
   const reasonValid = reason.trim().length >= 3;
   const cashBlocked =
-    type === "return" && refundMethod === "cash" && estimatedRefund > 0 && !cashSession;
+    type === "return" &&
+    refundMethod === "cash" &&
+    estimatedRefund > 0 &&
+    (!cashSession || !hasCashTender);
   const serialBlocked = selected.some((line) => {
     if (line.serialNumbers.length === 0) return false;
     const needed = Math.round((qty[line.saleLineId] ?? 0) * line.isi);
@@ -88,7 +99,11 @@ export function ReturnForm({
     selectedCount === 0 ? "pilih minimal 1 baris" : null,
     !reasonValid ? "isi alasan minimal 3 karakter" : null,
     serialBlocked ? "lengkapi nomor seri" : null,
-    cashBlocked ? "buka sesi kasir atau pilih metode non-tunai" : null,
+    cashBlocked
+      ? hasCashTender
+        ? "buka sesi kasir atau pilih metode non-tunai"
+        : "nota ini tidak memiliki porsi tunai — pilih transfer atau kredit toko"
+      : null,
   ].filter((value): value is string => Boolean(value));
 
   async function submit() {
@@ -368,7 +383,9 @@ export function ReturnForm({
                 onChange={(event) => {
                   const next = event.target.value as "return" | "exchange";
                   setType(next);
-                  setRefundMethod(next === "exchange" ? "exchange" : "cash");
+                  setRefundMethod(
+                    next === "exchange" ? "exchange" : hasCashTender ? "cash" : "transfer",
+                  );
                 }}
                 className="h-11 w-full rounded-md border border-input bg-background px-3 text-[13px]"
               >
@@ -388,7 +405,9 @@ export function ReturnForm({
                   <option value="exchange">Tukar barang (kredit pelanggan)</option>
                 ) : (
                   <>
-                    <option value="cash">Tunai</option>
+                    <option value="cash" disabled={!hasCashTender}>
+                      Tunai{!hasCashTender ? " (tidak ada porsi tunai)" : ""}
+                    </option>
                     <option value="transfer">Transfer bank</option>
                     <option value="store_credit">Kredit toko (kredit pelanggan)</option>
                   </>
@@ -396,6 +415,21 @@ export function ReturnForm({
               </select>
             </label>
           </div>
+          {tenders.length > 0 ? (
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Tender asal:{" "}
+              {tenders
+                .map((row) => `${row.methodName} ${formatIDR(row.amount)}`)
+                .join(" · ")}
+              {!hasCashTender ? " — tidak ada porsi tunai untuk refund tunai." : ""}
+            </p>
+          ) : null}
+          {refundMethod === "cash" && !hasCashTender && estimatedRefund > 0 ? (
+            <p className="mt-2 text-[11px] font-medium text-destructive">
+              Nota ini tidak memiliki pembayaran tunai. Refund mengikuti tender asal; pilih
+              Transfer atau Kredit toko agar laci kas tidak berkurang tanpa dasar.
+            </p>
+          ) : null}
           {refundMethod === "cash" && estimatedRefund > 0 ? (
             cashSession ? (
               <p className="mt-2 text-[11px] text-muted-foreground">

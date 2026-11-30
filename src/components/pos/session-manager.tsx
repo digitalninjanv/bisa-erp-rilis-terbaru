@@ -82,6 +82,11 @@ export function SessionManager({
   const [moveNotes, setMoveNotes] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [closedSessionId, setClosedSessionId] = useState<string | null>(null);
+  const [closedSummary, setClosedSummary] = useState<{
+    counted: string;
+    expected: string;
+    difference: string;
+  } | null>(null);
   // A-28 Tahap 4 (H-PGT-01): modal awal & nominal mutasi memakai
   // MoneyInput bersama (sisa kas sesi dari Tahap 1); nilai kanonis
   // yang dikirim ke aksi sama seperti angka mentah sebelumnya.
@@ -186,6 +191,14 @@ export function SessionManager({
       }
       toast.success("Sesi kas ditutup.");
       setClosedSessionId(session!.id);
+      setClosedSummary({
+        counted: closePreview.counted,
+        expected: closePreview.expected,
+        difference: closePreview.difference,
+      });
+      // Shift berikutnya mulai dari uang yang benar-benar dihitung,
+      // bukan default Rp500.000 yang tidak berhubungan dengan laci.
+      setOpeningCash(closePreview.counted);
       setDenomCounts({});
       setClosePreview(null);
       setDifferenceReason("");
@@ -238,7 +251,28 @@ export function SessionManager({
 
   if (!session) {
     return (
-      <div className="rounded-lg border border-border bg-card p-5">
+      <div className="space-y-3">
+        {closedSummary ? (
+          <div className="rounded-lg border border-tone-green/30 bg-tone-green-soft p-4 text-tone-green">
+            <h2 className="text-[13px] font-semibold">Shift sebelumnya ditutup</h2>
+            <p className="mt-1 text-[12px]">
+              Uang dihitung {formatIDR(Number(closedSummary.counted))} · kas seharusnya{" "}
+              {formatIDR(Number(closedSummary.expected))} · selisih{" "}
+              {formatIDR(Number(closedSummary.difference))}.
+            </p>
+            <p className="mt-1 text-[11px]">
+              Modal awal shift berikutnya sudah diisi dari hitungan terakhir. Periksa lalu buka
+              sesi; kasir berikutnya tetap perlu masuk dengan akunnya sendiri.
+            </p>
+            <Link
+              href="/app/pos"
+              className="mt-2 inline-flex min-h-11 items-center text-[12px] font-semibold underline"
+            >
+              Kembali ke kasir
+            </Link>
+          </div>
+        ) : null}
+        <div id="pos-open-session" className="rounded-lg border border-border bg-card p-5">
         <div className="flex items-center gap-2">
           <Unlock className="size-4 text-muted-foreground" />
           <h2 className="text-[14px] font-semibold">Buka sesi kas</h2>
@@ -283,6 +317,7 @@ export function SessionManager({
             {busy === "open" ? "Membuka…" : "Buka sesi"}
           </button>
         </div>
+      </div>
       </div>
     );
   }

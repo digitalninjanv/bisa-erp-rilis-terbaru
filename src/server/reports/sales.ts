@@ -521,6 +521,7 @@ export async function listHeldSales(tx: Tx, companyId: string) {
       // POS3-13: halaman ditahan menilai kepemilikan per baris untuk
       // menampilkan tombol hapus hanya kepada yang berhak.
       cashierId: sales.cashierId,
+      cashierName: user.name,
       createdAt: sales.createdAt,
       total: sales.total,
       customerName: customers.name,
@@ -528,6 +529,7 @@ export async function listHeldSales(tx: Tx, companyId: string) {
     })
     .from(sales)
     .leftJoin(customers, eq(sales.customerId, customers.id))
+    .leftJoin(user, eq(sales.cashierId, user.id))
     .where(and(eq(sales.companyId, companyId), eq(sales.status, "held")))
     .orderBy(desc(sales.createdAt))
     .limit(200);

@@ -79,6 +79,11 @@ export default async function ReturnsPage({
             cashSession={
               data.openSession ? { openedAtLabel: formatDateTime(data.openSession.openedAt) } : null
             }
+            tenders={data.detail.payments.map((payment) => ({
+              methodName: payment.methodName ?? "Metode",
+              methodType: payment.methodType ?? "",
+              amount: Number(payment.amount),
+            }))}
             lines={data.detail.lines.map((line) => {
               const isi = Number(line.isiSnapshot) || 1;
               const remainingBase = Math.max(0, Number(line.qty) - (data.returned.get(line.id) ?? 0));

@@ -10,12 +10,16 @@ import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 export function HeldActions({
   id,
   label,
+  ownerName,
+  canResume,
   // POS3-13: tombol hapus hanya dirender untuk pemilik tahanan atau
   // pemegang pos.void — selaras dengan penegakan di deleteHeldSaleAction.
   canDelete,
 }: {
   id: string;
   label: string | null;
+  ownerName?: string | null;
+  canResume: boolean;
   canDelete: boolean;
 }) {
   const router = useRouter();
@@ -42,12 +46,21 @@ export function HeldActions({
 
   return (
     <div className="flex items-center justify-end gap-1.5">
-      <a
-        href={`/app/pos?resume=${id}`}
-        className="inline-flex h-8 items-center gap-1 rounded bg-primary px-2 text-[11px] font-medium text-primary-foreground hover:bg-primary/90"
-      >
-        <Play className="size-3" /> Lanjutkan
-      </a>
+      {canResume ? (
+        <a
+          href={`/app/pos?resume=${id}`}
+          className="inline-flex h-8 items-center gap-1 rounded bg-primary px-2 text-[11px] font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          <Play className="size-3" /> Lanjutkan
+        </a>
+      ) : (
+        <span
+          className="inline-flex h-8 items-center rounded border border-border bg-muted px-2 text-[11px] font-medium text-muted-foreground"
+          title="Pesanan ditahan kasir lain; minta supervisor mengambil alih."
+        >
+          Milik {ownerName ?? "kasir lain"}
+        </span>
+      )}
       {canDelete ? (
         <button
           type="button"

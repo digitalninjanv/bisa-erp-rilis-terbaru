@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function HeldPage() {
   const ctx = await requirePermissionPage("pos.sell");
   const rows = await withCompanyReadOnly(ctx.company.id, (tx) => listHeldSales(tx, ctx.company.id));
+  const canManageHolds = can(ctx, "pos.void");
 
   return (
     <div>
@@ -71,7 +72,9 @@ export default async function HeldPage() {
                     <HeldActions
                       id={row.id}
                       label={row.heldLabel}
-                      canDelete={row.cashierId === ctx.user.id || can(ctx, "pos.void")}
+                      ownerName={row.cashierName}
+                      canResume={row.cashierId === ctx.user.id || canManageHolds}
+                      canDelete={row.cashierId === ctx.user.id || canManageHolds}
                     />
                   </td>
                 </tr>
@@ -95,7 +98,9 @@ export default async function HeldPage() {
                 <HeldActions
                   id={row.id}
                   label={row.heldLabel}
-                  canDelete={row.cashierId === ctx.user.id || can(ctx, "pos.void")}
+                  ownerName={row.cashierName}
+                  canResume={row.cashierId === ctx.user.id || canManageHolds}
+                  canDelete={row.cashierId === ctx.user.id || canManageHolds}
                 />
               </div>
             </div>
