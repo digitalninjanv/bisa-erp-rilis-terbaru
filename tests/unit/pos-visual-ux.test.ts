@@ -92,8 +92,8 @@ describe("POS visual/UX — panel pembayaran", () => {
   it("menjaga footer Total/Bayar/Tahan tetap ada saat keranjang kosong", () => {
     const workspace = source("components/pos/terminal/pos-checkout-workspace.tsx");
     expect(workspace).toContain("cartCount === 0");
-    expect(workspace).toContain("disabled={blocked}");
-    expect(workspace).toContain("disabled={cartCount === 0}");
+    expect(workspace).toContain("disabled={payDisabled}");
+    expect(workspace).toContain("disabled={cartCount === 0 || !sessionOpen}");
     expect(workspace).not.toContain("cartProps.cart.length > 0 ?");
   });
 

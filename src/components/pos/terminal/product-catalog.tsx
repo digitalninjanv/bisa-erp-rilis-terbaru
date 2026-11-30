@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, CloudOff, Search, Wifi, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatIDR, formatQty } from "@/lib/money";
+import { formatDateTime } from "@/lib/format";
 import {
   POS_AUTO_COLUMN_CLASS,
   POS_COLUMN_CLASS,
@@ -75,6 +76,10 @@ export function ProductCatalog(props: {
   applyReservation: (reservation: TerminalReservation) => Promise<void>;
   sessionOpen: boolean;
   sessionId?: string | null;
+  cashierName?: string;
+  sessionOpenedAt?: string | null;
+  canReturn?: boolean;
+  canSession?: boolean;
   heldCount?: number;
   posOfflineEnabled: boolean;
   online: boolean;
@@ -90,7 +95,7 @@ export function ProductCatalog(props: {
   setFullscreenOverride: Dispatch<SetStateAction<boolean | null>>;
   allowNegativeStock?: boolean;
 }) {
-  const { searchRef, search, setSearch, products, searching, page, pageFull, goToPage, scanBarcode, addProduct, warehouses, categories, selectedWarehouse, setSelectedWarehouse, selectedCategory, setSelectedCategory, setReservationId, reservations, reservationId, applyReservation, sessionOpen, sessionId = null, heldCount = 0, posOfflineEnabled, online, queuedCount, oldestQueuedAt, syncing, syncOfflineQueue, cart = [], display, updateDisplay, resetDisplay, fullscreen, setFullscreenOverride, allowNegativeStock = false } = props;
+  const { searchRef, search, setSearch, products, searching, page, pageFull, goToPage, scanBarcode, addProduct, warehouses, categories, selectedWarehouse, setSelectedWarehouse, selectedCategory, setSelectedCategory, setReservationId, reservations, reservationId, applyReservation, sessionOpen, sessionId = null, cashierName = "Kasir", sessionOpenedAt = null, canReturn = true, canSession = true, heldCount = 0, posOfflineEnabled, online, queuedCount, oldestQueuedAt, syncing, syncOfflineQueue, cart = [], display, updateDisplay, resetDisplay, fullscreen, setFullscreenOverride, allowNegativeStock = false } = props;
   const searchBurstRef = useRef<BurstState>(createBurstState());
   // A-28 UI-1 (UX-B02): sorotan hasil pencarian untuk navigasi panah.
   // -1 = belum ada sorotan (Enter berperilaku seperti dulu: hasil
@@ -184,6 +189,46 @@ export function ProductCatalog(props: {
       <section
         className={cn("min-w-0 space-y-3", fullscreen && "lg:flex lg:min-h-0 lg:flex-col")}
       >
+        <div
+          role="status"
+          aria-live="polite"
+          className={cn(
+            "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-1.5 text-[11px]",
+            sessionOpen
+              ? "border-[var(--pos-border-strong)] bg-[var(--pos-panel)] text-[var(--pos-muted)]"
+              : "border-tone-amber/40 bg-tone-amber-soft text-tone-amber",
+          )}
+        >
+          <span>
+            Kasir <strong className="font-semibold">{cashierName}</strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Sesi{" "}
+            <strong className="font-semibold">
+              {sessionOpen
+                ? sessionOpenedAt
+                  ? `terbuka ${formatDateTime(sessionOpenedAt)}`
+                  : "terbuka"
+                : "tertutup"}
+            </strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Gudang{" "}
+            <strong className="font-semibold">
+              {warehouses.find((row) => row.id === selectedWarehouse)?.name ?? "—"}
+            </strong>
+          </span>
+          {!sessionOpen ? (
+            <Link
+              href="/app/pos/sesi"
+              className="ml-auto inline-flex min-h-8 items-center rounded-md bg-amber-600 px-2.5 font-semibold text-white hover:bg-amber-700"
+            >
+              Buka sesi
+            </Link>
+          ) : null}
+        </div>
         <div
           className={cn(
             "overflow-hidden rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] shadow-[var(--shadow-card)]",
@@ -387,6 +432,8 @@ export function ProductCatalog(props: {
               <PosActionMenu
                 sessionOpen={sessionOpen}
                 sessionId={sessionId}
+                canReturn={canReturn}
+                canSession={canSession}
                 heldCount={heldCount}
                 queuedCount={queuedCount}
               >

@@ -17,6 +17,7 @@ export function terminalPayState(input: {
   nonCashNeedsConfirm: boolean;
   nonCashConfirmed: boolean;
   hasCashUnderpay: boolean;
+  cashTenderMissing?: boolean;
   cashShortfall: number;
   mixedShortfall: boolean;
   outstanding: number;
@@ -35,6 +36,7 @@ export function terminalPayState(input: {
     input.quoteError !== null ||
     (input.nonCashNeedsConfirm && !input.nonCashConfirmed) ||
     input.hasCashUnderpay ||
+    input.cashTenderMissing ||
     input.mixedShortfall;
 
   const payLabel = input.submitting
@@ -47,11 +49,15 @@ export function terminalPayState(input: {
           ? "Perhitungan gagal"
           : input.quoteBusy
             ? "Menghitung…"
-            : input.hasCashUnderpay
-              ? `Uang diterima kurang ${formatIDR(input.cashShortfall)}`
-              : input.mixedShortfall
-                ? `Bayar — sisa ${formatIDR(input.outstanding)}`
-                : `Bayar ${formatIDR(input.total)}`;
+            : input.quote === null
+              ? "Menunggu perhitungan…"
+              : input.cashTenderMissing
+                ? "Isi uang diterima"
+                : input.hasCashUnderpay
+                  ? `Uang diterima kurang ${formatIDR(input.cashShortfall)}`
+                  : input.mixedShortfall
+                    ? `Bayar — sisa ${formatIDR(input.outstanding)}`
+                    : `Bayar ${formatIDR(input.total)}`;
 
   return { payDisabled, payLabel };
 }

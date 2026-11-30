@@ -129,7 +129,9 @@ export function SessionManager({
         return;
       }
       toast.success("Sesi kas dibuka.");
-      router.refresh();
+      // Buka sesi = mulai jual. Jangan biarkan kasir mencari sidebar
+      // setelah berhasil membuka laci.
+      router.push("/app/pos");
     } catch {
       toast.error("Koneksi gagal. Periksa jaringan lalu coba lagi.");
     } finally {

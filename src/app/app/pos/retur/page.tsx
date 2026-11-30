@@ -16,6 +16,7 @@ import { DataList, DataListToolbar } from "@/components/blocks/data-list";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
 import { ReturnForm } from "@/components/pos/return-form";
+import { PosBackLink } from "@/components/pos/pos-back-link";
 
 export const metadata = { title: "Retur penjualan" };
 export const dynamic = "force-dynamic";
@@ -58,6 +59,7 @@ export default async function ReturnsPage({
 
   return (
     <div>
+      <PosBackLink />
       <PageHeader
         eyebrow="POS"
         title="Retur penjualan"

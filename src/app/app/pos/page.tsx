@@ -192,6 +192,10 @@ export default async function PosPage({
       companyId={ctx.company.id}
       userId={ctx.user.id}
       canReprint={can(ctx, "pos.receipt.reprint")}
+      canReturn={can(ctx, "pos.return")}
+      canSession={can(ctx, "pos.session")}
+      cashierName={ctx.user.name}
+      sessionOpenedAt={data.session?.openedAt.toISOString() ?? null}
       companyName={data.settings?.legalName ?? ctx.company.name}
       warehouseId={data.warehouseId}
       warehouses={data.warehouses}

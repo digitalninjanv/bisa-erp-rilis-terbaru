@@ -13,6 +13,7 @@ import {
   Menu,
   PauseCircle,
   ReceiptText,
+  RotateCcw,
   Users,
   Wallet,
 } from "lucide-react";
@@ -38,6 +39,7 @@ type MenuItem = {
 // tap pertama sudah memakai RSC yang siap, bukan menunggu server.
 const IDLE_PREFETCH = [
   "/app/pos/riwayat",
+  "/app/pos/retur",
   "/app/pos/ditahan",
   "/app/pos/sesi",
   "/app/pos/piutang",
@@ -48,6 +50,7 @@ const ALL_POS_ROUTES = [
   "/app/pos/sesi/riwayat",
   "/app/pos/piutang",
   "/app/pos/riwayat",
+  "/app/pos/retur",
   "/app/pos/ditahan",
   "/app/pos/offline",
   "/app",
@@ -83,12 +86,16 @@ function PosRoutePrefetcher({ open }: { open: boolean }) {
 export function PosActionMenu({
   sessionOpen,
   sessionId = null,
+  canReturn,
+  canSession,
   heldCount,
   queuedCount,
   children,
 }: {
   sessionOpen: boolean;
   sessionId?: string | null;
+  canReturn: boolean;
+  canSession: boolean;
   heldCount: number;
   queuedCount: number;
   children?: ReactNode;
@@ -98,19 +105,23 @@ export function PosActionMenu({
   const hydrated = useHydrated();
 
   const groups: { title: string; items: MenuItem[] }[] = [
-    {
-      title: "Sesi kas",
-      items: [
-        {
-          href: "/app/pos/sesi",
-          label: "Sesi kas",
-          icon: Wallet,
-          badge: sessionOpen ? "Terbuka" : "Tertutup",
-          tone: sessionOpen ? "green" : "amber",
-        },
-        { href: "/app/pos/sesi/riwayat", label: "Riwayat sesi", icon: History },
-      ],
-    },
+    ...(canSession
+      ? [
+          {
+            title: "Sesi kas",
+            items: [
+              {
+                href: "/app/pos/sesi",
+                label: "Sesi kas",
+                icon: Wallet,
+                badge: sessionOpen ? "Terbuka" : "Tertutup",
+                tone: sessionOpen ? ("green" as const) : ("amber" as const),
+              },
+              { href: "/app/pos/sesi/riwayat", label: "Riwayat sesi", icon: History },
+            ],
+          },
+        ]
+      : []),
     {
       title: "Pelanggan",
       items: [{ href: "/app/pos/piutang", label: "Piutang pelanggan", icon: Users }],
@@ -118,20 +129,29 @@ export function PosActionMenu({
     {
       title: "Transaksi",
       items: [
+        ...(canReturn
+          ? [
+              {
+                href: "/app/pos/retur",
+                label: "Retur penjualan",
+                icon: RotateCcw,
+              },
+            ]
+          : []),
         { href: "/app/pos/riwayat", label: "Riwayat transaksi", icon: ReceiptText },
         {
           href: "/app/pos/ditahan",
           label: "Pesanan ditahan",
           icon: PauseCircle,
           badge: heldCount > 0 ? heldCount : undefined,
-          tone: "amber",
+          tone: "amber" as const,
         },
         {
           href: "/app/pos/offline",
           label: "Peninjauan offline",
           icon: CloudOff,
           badge: queuedCount > 0 ? queuedCount : undefined,
-          tone: "red",
+          tone: "red" as const,
         },
       ],
     },

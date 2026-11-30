@@ -36,6 +36,7 @@ export type PaymentPlan = {
   outstanding: number;
   mixedShortfall: boolean;
   cashShortfall: number;
+  cashTenderMissing: boolean;
   hasCashUnderpay: boolean;
   debtEntryAmount: number;
   debtActive: boolean;
@@ -117,6 +118,13 @@ export function computePaymentPlan(input: PaymentPlanInput): PaymentPlan {
       ? total - cashTendered
       : 0;
   const cashShortfall = Math.max(singleCashShortfall, mixedCashShortfall);
+  // Tunai kosong bukan "uang pas" implisit: tombol Bayar harus meminta
+  // nominal (atau chip Uang Pas) sebelum dapat ditekan.
+  const cashTenderMissing =
+    mode === "single" &&
+    single?.type === "cash" &&
+    total > 0 &&
+    (!Number.isFinite(cashTendered) || cashTendered <= 0);
 
   const debtEntryAmount = debtMethod ? Number(entries[debtMethod.id]?.amount ?? 0) : 0;
   const debtActive = Boolean(
@@ -140,6 +148,7 @@ export function computePaymentPlan(input: PaymentPlanInput): PaymentPlan {
     outstanding,
     mixedShortfall,
     cashShortfall,
+    cashTenderMissing,
     hasCashUnderpay: cashShortfall > 0.004,
     debtEntryAmount,
     debtActive,

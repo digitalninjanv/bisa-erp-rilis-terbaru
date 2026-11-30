@@ -131,6 +131,12 @@ describe("POS deep hardening — terminal pay gate", () => {
     expect(state.payLabel).toContain("Uang diterima kurang");
   });
 
+  it("menonaktifkan Bayar saat nominal tunai belum diisi", () => {
+    const state = terminalPayState({ ...base, cashTenderMissing: true });
+    expect(state.payDisabled).toBe(true);
+    expect(state.payLabel).toContain("Isi uang diterima");
+  });
+
   it("mengaktifkan Bayar saat semua gerbang lolos", () => {
     const state = terminalPayState(base);
     expect(state.payDisabled).toBe(false);

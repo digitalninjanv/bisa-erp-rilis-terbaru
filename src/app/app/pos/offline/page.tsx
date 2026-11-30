@@ -16,6 +16,7 @@ import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { OfflineResolveButtons } from "@/components/pos/offline-review-panel";
+import { PosBackLink } from "@/components/pos/pos-back-link";
 
 export const metadata = { title: "Peninjauan Offline POS" };
 export const dynamic = "force-dynamic";
@@ -46,6 +47,7 @@ export default async function PosOfflinePage({
 
   return (
     <div>
+      <PosBackLink />
       <PageHeader
         eyebrow="POS"
         title="Peninjauan Sinkronisasi Offline"

@@ -142,6 +142,10 @@ export type ReceiptProfile = {
 
 export type PosTerminalProps = {
   canReprint: boolean;
+  canReturn: boolean;
+  canSession: boolean;
+  cashierName: string;
+  sessionOpenedAt?: string | null;
   companyId: string;
   userId: string;
   companyName: string;

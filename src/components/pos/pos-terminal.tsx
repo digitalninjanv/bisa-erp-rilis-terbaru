@@ -45,7 +45,7 @@ import { useTerminalPromotions } from "@/components/pos/terminal/use-terminal-pr
 export type { TerminalReservation };
 
 export function PosTerminal({
-  companyId, userId, canReprint, companyName, warehouseId, warehouses, categories, methods, creditMethod,
+  companyId, userId, canReprint, canReturn, canSession, cashierName, sessionOpenedAt = null, companyName, warehouseId, warehouses, categories, methods, creditMethod,
   debtMethod, initialProducts, qrisImage, groups, sessionOpen, sessionId = null,
   heldCount, resumeId, prefillCreditNumber = null, posOfflineEnabled = false, offlineTaxRate = 0,
   offlineRoundingMode = "none", receivableDefaultTermDays = 7, reservations = [], promotions = [],
@@ -434,6 +434,7 @@ export function PosTerminal({
     outstanding,
     mixedShortfall,
     cashShortfall,
+    cashTenderMissing,
     hasCashUnderpay,
     debtEntryAmount,
     debtActive,
@@ -504,6 +505,7 @@ export function PosTerminal({
     nonCashNeedsConfirm,
     nonCashConfirmed,
     hasCashUnderpay,
+    cashTenderMissing,
     cashShortfall,
     mixedShortfall,
     outstanding,
@@ -673,6 +675,10 @@ export function PosTerminal({
           applyReservation={applyReservation}
           sessionOpen={sessionOpen}
           sessionId={sessionId}
+          cashierName={cashierName}
+          sessionOpenedAt={sessionOpenedAt}
+          canReturn={canReturn}
+          canSession={canSession}
           heldCount={heldCount}
           posOfflineEnabled={posOfflineEnabled}
           online={online}
@@ -704,9 +710,9 @@ export function PosTerminal({
             cartProps={cartPanelProps}
             onOpenPayment={openPayment}
             onHold={() => setHoldOpen(true)}
-            quoteReady={Boolean(quote) && !quoteBusy && !quoteError}
-            quoteBusy={quoteBusy}
-            quoteError={quoteError}
+            payDisabled={payDisabled}
+            payLabel={payLabel}
+            sessionOpen={sessionOpen}
           />
         </aside>
       </div>
@@ -728,9 +734,9 @@ export function PosTerminal({
               cartProps={cartPanelProps}
               onOpenPayment={openPayment}
               onHold={() => setHoldOpen(true)}
-              quoteReady={Boolean(quote) && !quoteBusy && !quoteError}
-              quoteBusy={quoteBusy}
-              quoteError={quoteError}
+              payDisabled={payDisabled}
+              payLabel={payLabel}
+              sessionOpen={sessionOpen}
               mobile
               onClose={() => setMobileCartOpen(false)}
             />
@@ -750,7 +756,11 @@ export function PosTerminal({
       <span className="sr-only" role="status">{submitting && !mobileCartOpen ? "Menyimpan transaksi…" : ""}</span>
       <div inert={submitting || paymentOpen} className="contents">
         <MobilePayBar
-          cart={cart} total={total}
+          cart={cart}
+          total={total}
+          payDisabled={payDisabled}
+          payLabel={payLabel}
+          sessionOpen={sessionOpen}
           onOpenPayment={openPayment}
           onHold={() => setHoldOpen(true)}
           onOpenCart={() => setMobileCartOpen(true)}

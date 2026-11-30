@@ -152,9 +152,13 @@ export function ReturnForm({
     operationKey.current = null;
     toast.success(`Retur ${data.number} tersimpan.`);
     showPostingWarnings(data.warnings);
-    // Bukti retur/kredit adalah dokumen yang diserahkan ke pelanggan;
-    // tampilkan voucher yang dapat dicetak, bukan hanya toast.
-    router.push(`/app/pos/retur/${data.id}/cetak`);
+    // Bukti retur/kredit adalah dokumen yang diserahkan ke pelanggan.
+    // `replace` mencegah tombol Back memulihkan form yang sudah
+    // diposting lalu membuat retur kedua dengan isian yang sama.
+    setQty({});
+    setSerialSelections({});
+    setReason("");
+    router.replace(`/app/pos/retur/${data.id}/cetak`);
     router.refresh();
   }
 

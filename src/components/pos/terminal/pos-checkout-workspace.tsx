@@ -17,18 +17,18 @@ export function PosCheckoutWorkspace({
   cartProps,
   onOpenPayment,
   onHold,
-  quoteReady,
-  quoteBusy,
-  quoteError,
+  payDisabled,
+  payLabel,
+  sessionOpen,
   mobile = false,
   onClose,
 }: {
   cartProps: CartPanelProps;
   onOpenPayment: () => void;
   onHold: () => void;
-  quoteReady: boolean;
-  quoteBusy: boolean;
-  quoteError: string | null;
+  payDisabled: boolean;
+  payLabel: string;
+  sessionOpen: boolean;
   mobile?: boolean;
   onClose?: () => void;
 }) {
@@ -49,9 +49,9 @@ export function PosCheckoutWorkspace({
           <PaymentFooter
             total={cartProps.total}
             cartCount={cartProps.cart.length}
-            quoteReady={quoteReady}
-            quoteBusy={quoteBusy}
-            quoteError={quoteError}
+            payDisabled={payDisabled}
+            payLabel={payLabel}
+            sessionOpen={sessionOpen}
             onOpen={onOpenPayment}
             onHold={onHold}
           />
@@ -64,29 +64,22 @@ export function PosCheckoutWorkspace({
 function PaymentFooter({
   cartCount,
   total,
-  quoteReady,
-  quoteBusy,
-  quoteError,
+  payDisabled,
+  payLabel,
+  sessionOpen,
   onOpen,
   onHold,
 }: {
   cartCount: number;
   total: number;
-  quoteReady: boolean;
-  quoteBusy: boolean;
-  quoteError: string | null;
+  payDisabled: boolean;
+  payLabel: string;
+  sessionOpen: boolean;
   onOpen: () => void;
   onHold: () => void;
 }) {
-  const blocked = cartCount === 0 || quoteBusy || (!quoteReady && !quoteError);
-  const label =
-    cartCount === 0
-      ? "Bayar"
-      : quoteBusy
-        ? "Menghitung…"
-        : quoteError
-          ? "Cek pembayaran"
-          : `Bayar ${formatIDR(total)}`;
+  const primaryClass =
+    "flex h-14 items-center justify-center gap-2 rounded-md bg-[var(--pos-action)] text-base font-bold text-[var(--pos-action-fg)] transition-colors hover:bg-[var(--pos-action-deep)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)] focus-visible:ring-offset-2 disabled:cursor-wait disabled:bg-stone-200 disabled:text-stone-600";
   return (
     <div className="shrink-0 border-t border-[var(--pos-border-strong)] bg-[var(--pos-panel)] px-3 py-2.5">
       <div className="flex items-end justify-between gap-3">
@@ -97,22 +90,28 @@ function PaymentFooter({
           <p className="text-xs text-[var(--pos-muted)]">{cartCount} item</p>
         </div>
         <p className="num shrink-0 text-[26px] font-extrabold leading-none tracking-tight text-[var(--pos-ink)]">
-          {formatIDR(total)}
+          {total > 0 ? formatIDR(total) : "—"}
         </p>
       </div>
       <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
-        <button
-          type="button"
-          onClick={onOpen}
-          disabled={blocked}
-          className="flex h-14 items-center justify-center gap-2 rounded-md bg-[var(--pos-action)] text-base font-bold text-[var(--pos-action-fg)] transition-colors hover:bg-[var(--pos-action-deep)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)] focus-visible:ring-offset-2 disabled:cursor-wait disabled:bg-stone-200 disabled:text-stone-600"
-        >
-          {label}
-        </button>
+        {sessionOpen ? (
+          <button
+            type="button"
+            onClick={onOpen}
+            disabled={payDisabled}
+            className={primaryClass}
+          >
+            {payLabel}
+          </button>
+        ) : (
+          <a href="/app/pos/sesi" className={primaryClass}>
+            Buka sesi
+          </a>
+        )}
         <button
           type="button"
           onClick={onHold}
-          disabled={cartCount === 0}
+          disabled={cartCount === 0 || !sessionOpen}
           className="flex h-14 items-center justify-center gap-1.5 rounded-md border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] px-3 text-sm font-semibold text-[var(--pos-ink)] transition-colors hover:bg-[var(--pos-tray)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)] disabled:cursor-not-allowed disabled:opacity-40"
           title="Tahan pesanan"
         >

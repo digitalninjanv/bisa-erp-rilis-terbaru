@@ -12,6 +12,7 @@ import { Pagination } from "@/components/blocks/pagination";
 import { SessionHistoryTable } from "@/components/pos/session-history-list";
 import { DateRangeField } from "@/components/date-field";
 import { AutoFilterForm } from "@/components/blocks/auto-filter-form";
+import { PosBackLink } from "@/components/pos/pos-back-link";
 
 export const metadata = { title: "Riwayat sesi kasir" };
 export const dynamic = "force-dynamic";
@@ -49,6 +50,7 @@ export default async function SessionHistoryPage({
 
   return (
     <div>
+      <PosBackLink />
       <PageHeader
         eyebrow="POS"
         title="Riwayat sesi kasir"

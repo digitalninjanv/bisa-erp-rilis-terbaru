@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, CSSProperties } from "react";
+import { useEffect, type ComponentProps, type CSSProperties } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { PaymentPanel } from "@/components/pos/payment-panel";
 
@@ -29,12 +29,44 @@ export function PaymentDialog({
   tenderedInputId?: string;
 }) {
   const { setHoldOpen, ...panel } = panelProps;
+  const cashActive = panel.single?.type === "cash";
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => {
+      const input = document.getElementById(tenderedInputId) as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, tenderedInputId, panel.singleMethod]);
+
+  function handleDialogKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "F4") {
+      const input = document.getElementById(tenderedInputId) as HTMLInputElement | null;
+      if (input) {
+        event.preventDefault();
+        input.focus();
+        input.select();
+      }
+      return;
+    }
+    if (event.key === "F9" || (event.key === "Enter" && cashActive)) {
+      const target = event.target as HTMLElement | null;
+      if (event.key === "Enter" && (target?.tagName === "BUTTON" || target?.tagName === "A")) return;
+      if (panel.payDisabled) return;
+      event.preventDefault();
+      void panel.checkout();
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="pos-terminal-surface max-h-[92dvh] max-w-[calc(100%-2rem)] gap-0 overflow-y-auto bg-[var(--pos-panel)] p-0 sm:max-w-md"
         style={themeStyle}
         showCloseButton={false}
+        onKeyDown={handleDialogKeyDown}
       >
         <DialogTitle className="sr-only">Pembayaran</DialogTitle>
         <PaymentPanel
