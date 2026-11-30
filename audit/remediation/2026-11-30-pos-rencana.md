@@ -36,7 +36,7 @@ Status rencana: disetujui untuk eksekusi bertahap
 | 0.5 | Gate bayar mobile dan tunai | P1-07 | Satu kontrak `ready/busy/error/serial/session/tender`; label kontekstual; disable + fokus | Unit + e2e mobile | selesai — terverifikasi |
 | 0.6 | Keyboard dialog pembayaran | P1-08 | Fokus awal nominal; F4/F9/Enter/Esc dalam dialog | Unit + e2e keyboard | selesai — terverifikasi |
 | 0.7 | Retur: CTA balik dan reset | P1-04/P2 | CTA di form/voucher; `router.replace` + reset state setelah sukses | Unit + e2e retur | selesai — terverifikasi |
-| 0.8 | E2E POS disinkronkan | P2 | Perbarui selector/teks; tambah matrix sesi/retur/back/mobile | E2E lulus | belum |
+| 0.8 | E2E POS disinkronkan | P2 | Perbarui selector/teks; tambah matrix sesi/retur/back/mobile | E2E lulus | sebagian — spec kontrak baru 4/4; spec lama masih stale |
 
 ## Phase 1 — Identitas, shift, dan kontrol kas
 
@@ -86,3 +86,4 @@ Status rencana: disetujui untuk eksekusi bertahap
 - 30 November 2026: Phase 1.3/1.4/1.7 sebagian — ringkasan tutup shift + prefill float, preview tender retur, kepemilikan hold di UI. PIN/lock/switch dan model terminal/drawer masih butuh keputusan skema.
 - 30 November 2026: login `?next` + menu “Keluar & ganti kasir” ditambahkan; shift masih memerlukan login penuh sampai model PIN disetujui.
 - 30 November 2026: Phase 1.5 sebagian — draft pembayaran (mode/metode/entries/konfirmasi non-tunai) bertahan di sessionStorage, dibersihkan saat keranjang kosong/logout; guard navigasi dan cek keranjang saat tutup sesi belum.
+- 30 November 2026: verifikasi Phase 0/1a — unit POS 210, unit penuh 1.324, integrasi POS 36, build+typecheck, lint 0 error, e2e navigasi POS 4/4. Laporan: `2026-11-30-pos-laporan.md`.
