@@ -202,13 +202,16 @@ export function PosTerminalModals(props: {
   discardPendingCheckout: () => void;
   searchRef: RefObject<HTMLInputElement | null>;
   mobileCartOpen: boolean;
+  clearCartConfirmOpen: boolean;
+  onCancelClearCart: () => void;
+  onConfirmClearCart: () => void;
 }) {
   const {
     holdOpen, holdLabel, setHoldLabel, setHoldOpen, hold,
     resumeOffer, resumeHolding, resumeHoldActiveFirst, applyResume, resumeCancel,
     completedSale, setCompletedSale, canReprint, companyId, userId,
     pendingCheckout, recoveryError, submitting, retryPendingCheckout, discardPendingCheckout,
-    searchRef, mobileCartOpen,
+    searchRef, mobileCartOpen, clearCartConfirmOpen, onCancelClearCart, onConfirmClearCart,
   } = props;
 
   return (
@@ -253,6 +256,15 @@ export function PosTerminalModals(props: {
         retry={() => void retryPendingCheckout()}
         discard={discardPendingCheckout}
         returnFocus={searchRef}
+      />
+      <ConfirmDialog
+        open={clearCartConfirmOpen}
+        onCancel={onCancelClearCart}
+        title="Kosongkan Keranjang"
+        description="Semua item dalam keranjang saat ini akan dihapus. Lanjutkan?"
+        confirmLabel="Kosongkan"
+        danger
+        onConfirm={onConfirmClearCart}
       />
     </>
   );

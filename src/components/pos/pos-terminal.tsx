@@ -14,6 +14,7 @@ import {
 } from "@/components/pos/terminal-types";
 import { cartStorageKey, useCartPersistence } from "@/components/pos/use-cart-persistence";
 import { useQuote } from "@/components/pos/use-quote";
+import { usePosPaymentDraft } from "@/components/pos/terminal/use-pos-payment-draft";
 import { useHeldSales } from "@/components/pos/use-held-sales";
 import { useOfflineQueue } from "@/components/pos/use-offline-queue";
 import { useReturnCredit } from "@/components/pos/use-return-credit";
@@ -29,8 +30,8 @@ import { PosPrintQueue } from "@/components/pos/terminal/pos-print-queue";
 import {
   addCartLine, changeCartLinePackaging, setCartLineDiscount, setCartLineQty, setCartLineSerial,
 } from "@/components/pos/terminal/cart-lines";
-import { MobilePayBar } from "@/components/pos/terminal/mobile-pay-bar";
 import { PosCheckoutWorkspace } from "@/components/pos/terminal/pos-checkout-workspace";
+import { TerminalMobileSurfaces } from "@/components/pos/terminal/terminal-mobile-surfaces";
 import { PaymentDialog } from "@/components/pos/terminal/payment-dialog";
 import { usePosPaymentDialog } from "@/components/pos/terminal/use-pos-payment-dialog";
 import { usePosCustomerActions } from "@/components/pos/terminal/use-pos-customer-actions";
@@ -38,12 +39,8 @@ import { focusPosTenderedInput, useCloseMobileCartOnDesktop, useExitFullscreenOn
 import { useTerminalReset } from "@/components/pos/terminal/use-terminal-reset";
 import { useNewSaleReset } from "@/components/pos/terminal/use-new-sale-reset";
 import { terminalPayState } from "@/components/pos/terminal/use-terminal-pay-state";
-import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useTerminalPromotions } from "@/components/pos/terminal/use-terminal-promotions";
-
 export type { TerminalReservation };
-
 export function PosTerminal({
   companyId, userId, canReprint, canReturn, canSession, cashierName, sessionOpenedAt = null, companyName, warehouseId, warehouses, categories, methods, creditMethod,
   debtMethod, initialProducts, qrisImage, groups, sessionOpen, sessionId = null,
@@ -82,6 +79,22 @@ export function PosTerminal({
     methodId: string;
     total: number;
   } | null>(null);
+
+  usePosPaymentDraft({
+    companyId,
+    userId,
+    methods,
+    cartCount: cart.length,
+    mode,
+    setMode,
+    singleMethod,
+    setSingleMethod,
+    entries,
+    setEntries,
+    nonCashConfirmedFor,
+    setNonCashConfirmedFor,
+  });
+
   const [lastSale, setLastSale] = useState<CompletedSaleInfo | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const { paymentOpen, setPaymentOpen, openPayment } = usePosPaymentDialog({
@@ -717,33 +730,25 @@ export function PosTerminal({
         </aside>
       </div>
 
-      <Sheet open={mobileCartOpen} onOpenChange={(open) => { if (!checkoutInFlight.current) setMobileCartOpen(open); }}>
-        <SheetContent
-          side="bottom"
-          overlayClassName="z-[70]"
-          showCloseButton={false}
-          style={{
-            height: "92dvh", width: "100%",
-            ...posActionStyle(actionTheme),
-          } as React.CSSProperties}
-          aria-label="Keranjang dan pembayaran"
-          className="pos-terminal-surface z-[71] w-full gap-3 overflow-x-hidden overflow-y-auto rounded-t-2xl bg-[var(--pos-canvas)] px-3 pb-0 pt-0 sm:mx-auto sm:max-w-[560px] lg:hidden"
-        >
-          <div inert={submitting}>
-            <PosCheckoutWorkspace
-              cartProps={cartPanelProps}
-              onOpenPayment={openPayment}
-              onHold={() => setHoldOpen(true)}
-              payDisabled={payDisabled}
-              payLabel={payLabel}
-              sessionOpen={sessionOpen}
-              mobile
-              onClose={() => setMobileCartOpen(false)}
-            />
-          </div>
-          <span className="sr-only" role="status">{submitting ? "Menyimpan transaksi…" : ""}</span>
-        </SheetContent>
-      </Sheet>
+      <TerminalMobileSurfaces
+        mobileCartOpen={mobileCartOpen}
+        onMobileCartOpenChange={(open) => {
+          if (!checkoutInFlight.current) setMobileCartOpen(open);
+        }}
+        onCloseCart={() => setMobileCartOpen(false)}
+        submitting={submitting}
+        paymentOpen={paymentOpen}
+        cartProps={cartPanelProps}
+        openPayment={openPayment}
+        onHold={() => setHoldOpen(true)}
+        payDisabled={payDisabled}
+        payLabel={payLabel}
+        sessionOpen={sessionOpen}
+        cart={cart}
+        total={total}
+        lastItemName={cache[cart[cart.length - 1]?.productId ?? ""]?.name ?? null}
+        themeStyle={posActionStyle(actionTheme)}
+      />
 
       <PaymentDialog
         open={paymentOpen}
@@ -752,21 +757,6 @@ export function PosTerminal({
         themeStyle={posActionStyle(actionTheme)}
         {...paymentPanelProps}
       />
-
-      <span className="sr-only" role="status">{submitting && !mobileCartOpen ? "Menyimpan transaksi…" : ""}</span>
-      <div inert={submitting || paymentOpen} className="contents">
-        <MobilePayBar
-          cart={cart}
-          total={total}
-          payDisabled={payDisabled}
-          payLabel={payLabel}
-          sessionOpen={sessionOpen}
-          onOpenPayment={openPayment}
-          onHold={() => setHoldOpen(true)}
-          onOpenCart={() => setMobileCartOpen(true)}
-          lastItemName={cache[cart[cart.length - 1]?.productId ?? ""]?.name ?? null}
-        />
-      </div>
 
       <PosTerminalModals
         holdOpen={holdOpen}
@@ -791,16 +781,9 @@ export function PosTerminal({
         discardPendingCheckout={discardPendingCheckout}
         searchRef={searchRef}
         mobileCartOpen={mobileCartOpen}
-      />
-
-      <ConfirmDialog
-        open={clearCartConfirmOpen}
-        onCancel={() => setClearCartConfirmOpen(false)}
-        title="Kosongkan Keranjang"
-        description="Semua item dalam keranjang saat ini akan dihapus. Lanjutkan?"
-        confirmLabel="Kosongkan"
-        danger
-        onConfirm={() => {
+        clearCartConfirmOpen={clearCartConfirmOpen}
+        onCancelClearCart={() => setClearCartConfirmOpen(false)}
+        onConfirmClearCart={() => {
           resetNewSale();
           setClearCartConfirmOpen(false);
         }}

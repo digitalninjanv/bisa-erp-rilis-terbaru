@@ -33,6 +33,17 @@ export function UserMenu({
     // ID ini hanya partition cache (bukan kredensial); cookie hash sesi
     // tetap HttpOnly dan dihapus oleh proxy saat navigasi ke /login.
     document.cookie = "pos_shell_cache_id=; Max-Age=0; path=/app/pos";
+    // Draft pembayaran berisi referensi tender; jangan diwariskan ke
+    // kasir berikutnya di tab yang sama.
+    try {
+      const keys = Array.from(
+        { length: window.sessionStorage.length },
+        (_, index) => window.sessionStorage.key(index),
+      ).filter((key): key is string => Boolean(key?.startsWith("bisa.pos.payment.")));
+      for (const key of keys) window.sessionStorage.removeItem(key);
+    } catch {
+      // sessionStorage dapat diblokir; logout tetap berjalan.
+    }
     window.location.replace(`/login?next=${encodeURIComponent(signOutNext)}`);
   }
 

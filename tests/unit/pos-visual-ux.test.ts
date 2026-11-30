@@ -121,10 +121,12 @@ describe("POS visual/UX — panel pembayaran", () => {
 
   it("sheet mobile memakai bottom sheet native dan bar menampilkan item terakhir", () => {
     const terminal = source("components/pos/pos-terminal.tsx");
+    const surfaces = source("components/pos/terminal/terminal-mobile-surfaces.tsx");
     const bar = source("components/pos/terminal/mobile-pay-bar.tsx");
-    expect(terminal).toContain('side="bottom"');
-    expect(terminal).toContain('height: "92dvh"');
-    expect(terminal).toContain("lastItemName=");
+    expect(terminal).toContain("<TerminalMobileSurfaces");
+    expect(surfaces).toContain('side="bottom"');
+    expect(surfaces).toContain('height: "92dvh"');
+    expect(surfaces).toContain("lastItemName=");
     expect(bar).toContain("lastItemName");
   });
 });

@@ -46,7 +46,7 @@ Status rencana: disetujui untuk eksekusi bertahap
 | 1.2 | PIN/lock/switch/idle | P1-02 | Tabel PIN hash, lock screen, switch user, idle 5 menit, approval PIN | Unit + e2e | belum |
 | 1.3 | Handover wizard | P1-06 | Tutup → hitung → tinjau → Z → serah terima → buka shift baru; float dari hitungan | Integration + e2e | sebagian — ringkasan + prefill float; wizard PIN belum |
 | 1.4 | Refund tender preview | P1-03 | Preview per tender; nonaktifkan Tunai tanpa porsi tunai; label jelas | Integration + UI | selesai — tender asal terlihat; Tunai tanpa porsi tunai diblokir |
-| 1.5 | Draft pembayaran + guard navigasi | P2 | Persist mode/metode/entries; konfirmasi keluar; cek cart saat tutup | Unit + e2e | belum |
+| 1.5 | Draft pembayaran + guard navigasi | P2 | Persist mode/metode/entries; konfirmasi keluar; cek cart saat tutup | Unit + e2e | sebagian — draft mode/metode/entries bertahan; guard keluar/sesi belum |
 | 1.6 | Retur inline/modal | P1-04 | Intercepting route/sheet di atas terminal; terminal tetap mounted | E2E | belum |
 | 1.7 | Hold ownership di UI | P2 | Tampilkan pemilik/umur; disable non-owner; ambil alih eksplisit | Unit + e2e | selesai — pemilik/usia hold terlihat; non-owner tidak bisa resume |
 | 1.8 | Offline review jelas | P2 | Nama kasir/produk; alasan buang wajib; settle legacy aman; outbox server saat tutup | Integration + UI | belum |
@@ -85,3 +85,4 @@ Status rencana: disetujui untuk eksekusi bertahap
 - 30 November 2026: Phase 0.1–0.7 selesai — back link, menu Retur, status kasir/sesi, redirect buka sesi, gate bayar mobile/tunai, keyboard dialog, reset retur. Unit POS 210 test lulus.
 - 30 November 2026: Phase 1.3/1.4/1.7 sebagian — ringkasan tutup shift + prefill float, preview tender retur, kepemilikan hold di UI. PIN/lock/switch dan model terminal/drawer masih butuh keputusan skema.
 - 30 November 2026: login `?next` + menu “Keluar & ganti kasir” ditambahkan; shift masih memerlukan login penuh sampai model PIN disetujui.
+- 30 November 2026: Phase 1.5 sebagian — draft pembayaran (mode/metode/entries/konfirmasi non-tunai) bertahan di sessionStorage, dibersihkan saat keranjang kosong/logout; guard navigasi dan cek keranjang saat tutup sesi belum.
