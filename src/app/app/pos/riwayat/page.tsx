@@ -100,6 +100,7 @@ export default async function SalesHistoryPage({
               }
             >
               <PosFilterDisclosure
+                key={`${params.status ?? ""}-${from}-${to}`}
                 active={Boolean(params.from || params.to || params.status)}
               >
                 <DateRangeField

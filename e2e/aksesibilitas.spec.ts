@@ -9,6 +9,8 @@ import { expect, test } from "@playwright/test";
 const ROUTES: { path: string; label: string }[] = [
   { path: "/app", label: "Beranda" },
   { path: "/app/pos", label: "Terminal POS" },
+  { path: "/app/pos/riwayat", label: "Riwayat POS" },
+  { path: "/app/pos/sesi", label: "Sesi kas POS" },
   { path: "/app/gudang/produk", label: "Daftar produk Gudang" },
   { path: "/app/akuntansi/laporan", label: "Laporan Akuntansi" },
   { path: "/app/pengaturan", label: "Pengaturan" },
@@ -57,7 +59,7 @@ test.describe("Aksesibilitas POS mobile", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("menu terminal tetap memiliki nama saat teks disembunyikan", async ({ page }) => {
     await page.goto("/app/pos");
-    await expect(page.getByRole("button", { name: "Menu terminal POS", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Menu POS lainnya", exact: true })).toBeVisible();
     const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(result.violations.filter(v => v.impact === "critical" || v.impact === "serious").map(v => v.id)).toEqual([]);
   });

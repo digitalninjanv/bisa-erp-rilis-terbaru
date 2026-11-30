@@ -504,7 +504,7 @@ export function PosTerminal({
     enabled: !submitting && !pendingCheckout && !recoveryError && sessionOpen && !holdOpen && !resumeOffer && !completedSale,
   });
 
-  const { payDisabled, payLabel } = terminalPayState({
+  const { payDisabled, payLabel, openDisabled, openLabel } = terminalPayState({
     cartLoaded,
     pendingCheckout,
     recoveryError,
@@ -723,8 +723,8 @@ export function PosTerminal({
             cartProps={cartPanelProps}
             onOpenPayment={openPayment}
             onHold={() => setHoldOpen(true)}
-            payDisabled={payDisabled}
-            payLabel={payLabel}
+            openDisabled={openDisabled}
+            openLabel={openLabel}
             sessionOpen={sessionOpen}
           />
         </aside>
@@ -741,8 +741,8 @@ export function PosTerminal({
         cartProps={cartPanelProps}
         openPayment={openPayment}
         onHold={() => setHoldOpen(true)}
-        payDisabled={payDisabled}
-        payLabel={payLabel}
+        openDisabled={openDisabled}
+        openLabel={openLabel}
         sessionOpen={sessionOpen}
         cart={cart}
         total={total}
@@ -755,6 +755,7 @@ export function PosTerminal({
         onOpenChange={setPaymentOpen}
         onClose={() => setPaymentOpen(false)}
         themeStyle={posActionStyle(actionTheme)}
+        finalFocus={searchRef}
         {...paymentPanelProps}
       />
 

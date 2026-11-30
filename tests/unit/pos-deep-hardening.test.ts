@@ -128,13 +128,19 @@ describe("POS deep hardening — terminal pay gate", () => {
   it("menonaktifkan Bayar saat tunai kurang", () => {
     const state = terminalPayState({ ...base, hasCashUnderpay: true, cashShortfall: 20_000 });
     expect(state.payDisabled).toBe(true);
-    expect(state.payLabel).toContain("Uang diterima kurang");
+    expect(state.payLabel.toLowerCase()).toContain("uang diterima kurang");
+    // Tombol pembuka tetap hidup — kasir harus bisa masuk untuk
+    // memperbaiki nominal tunai.
+    expect(state.openDisabled).toBe(false);
+    expect(state.openLabel).toContain("Bayar");
   });
 
   it("menonaktifkan Bayar saat nominal tunai belum diisi", () => {
     const state = terminalPayState({ ...base, cashTenderMissing: true });
     expect(state.payDisabled).toBe(true);
-    expect(state.payLabel).toContain("Isi uang diterima");
+    expect(state.payLabel.toLowerCase()).toContain("isi uang diterima");
+    expect(state.openDisabled).toBe(false);
+    expect(state.openLabel).toContain("100.000");
   });
 
   it("mengaktifkan Bayar saat semua gerbang lolos", () => {
@@ -142,6 +148,14 @@ describe("POS deep hardening — terminal pay gate", () => {
     expect(state.payDisabled).toBe(false);
     expect(state.payLabel).toContain("Bayar");
     expect(state.payLabel).toContain("100.000");
+    expect(state.openDisabled).toBe(false);
+    expect(state.openLabel).toContain("100.000");
+  });
+
+  it("menonaktifkan pembuka saat nomor seri belum lengkap", () => {
+    const state = terminalPayState({ ...base, serialIncomplete: true });
+    expect(state.openDisabled).toBe(true);
+    expect(state.openLabel).toContain("Lengkapi nomor seri");
   });
 });
 

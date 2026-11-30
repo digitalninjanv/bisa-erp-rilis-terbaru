@@ -223,7 +223,7 @@ export function ProductCatalog(props: {
           {!sessionOpen ? (
             <Link
               href="/app/pos/sesi"
-              className="ml-auto inline-flex min-h-8 items-center rounded-md bg-amber-600 px-2.5 font-semibold text-white hover:bg-amber-700"
+              className="ml-auto inline-flex min-h-8 items-center rounded-md bg-amber-700 px-2.5 font-semibold text-white hover:bg-amber-800"
             >
               Buka sesi
             </Link>

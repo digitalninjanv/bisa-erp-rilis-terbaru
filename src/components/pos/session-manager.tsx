@@ -283,7 +283,7 @@ export function SessionManager({
         </p>
         <div className="mt-4 flex flex-wrap items-end gap-2">
           <label className="space-y-1">
-            <span className="block text-[11px] font-medium text-muted-foreground">Cabang</span>
+            <span className="block text-[12px] font-medium text-muted-foreground">Cabang</span>
             <select
               value={branchId}
               onChange={(event) => setBranchId(event.target.value)}
@@ -299,7 +299,7 @@ export function SessionManager({
             </select>
           </label>
           <label className="space-y-1">
-            <span className="block text-[11px] font-medium text-muted-foreground">Modal awal</span>
+            <span className="block text-[12px] font-medium text-muted-foreground">Modal awal</span>
             <MoneyInput
               value={openingCash}
               onChange={setOpeningCash}
@@ -373,7 +373,7 @@ export function SessionManager({
               ["Transaksi", session.transactionCount],
             ].map(([label, value]) => (
               <div key={label as string} className="px-4 py-3">
-                <dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
+                <dt className="text-[12px] font-medium text-muted-foreground">{label}</dt>
                 <dd className="num mt-1 text-[14px] font-semibold">
                   {label === "Transaksi" ? (value as number) : formatIDR(value as number)}
                 </dd>
@@ -381,29 +381,29 @@ export function SessionManager({
             ))}
           </dl>
 
-          <div className="px-4 py-3 text-[11px] text-muted-foreground">
+          <div className="px-4 py-3 text-[12px] text-muted-foreground">
             {session.transactionCount} transaksi · setor ke bank {formatIDR(session.deposits)} (kas laci
             berkurang) · tarik dari bank {formatIDR(session.withdrawals)} (kas laci bertambah)
           </div>
 
           <div className="border-t border-border p-4">
             <h3 className="text-[12px] font-semibold">Tutup sesi</h3>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">
+              Langkah {closeStep === "hitung" ? "1" : "2"} dari 2 ·{" "}
+              {closeStep === "hitung" ? "Hitung fisik" : "Tinjau & tutup"}
+            </p>
             {heldCount > 0 ? (
-              <div className="mt-2.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span className="text-[12px] font-medium">
-                      Ada {heldCount} pesanan tertahan di seluruh perusahaan. Pesanan kasir lain tidak menghalangi sesi ini; jika Anda memiliki pesanan tertahan, server akan memberi jumlah dan instruksi untuk menyelesaikannya.
-                    </span>
-                  </div>
-                  <Link
-                    href="/app/pos/ditahan"
-                    className="inline-flex h-7 items-center rounded-md bg-amber-600 px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-amber-700"
-                  >
-                    Buka Pesanan Ditahan →
-                  </Link>
-                </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium">
+                  <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  {heldCount} pesanan ditahan di perusahaan
+                </span>
+                <Link
+                  href="/app/pos/ditahan"
+                  className="inline-flex h-8 items-center rounded-md bg-amber-700 px-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-amber-800"
+                >
+                  Lihat
+                </Link>
               </div>
             ) : null}
             {offlineQueued > 0 ? (
@@ -415,42 +415,47 @@ export function SessionManager({
             ) : null}
             {closeStep === "hitung" ? (
               <div className="mt-2">
-                <p className="max-w-lg text-[11px] leading-4 text-muted-foreground">
+                <p className="max-w-lg text-[12px] leading-5 text-muted-foreground">
                   Hitung uang fisik di laci per pecahan secara <strong>buta</strong> — angka
                   pembanding dan selisih baru ditampilkan sesudah hitungan dikunci.
                 </p>
-                <div className="mt-3 grid max-w-xl gap-x-8 sm:grid-cols-2">
+                <div className="mt-3 grid max-w-xl grid-cols-2 gap-x-3 sm:gap-x-8">
                   {IDR_CASH_DENOMINATIONS.map((denom) => {
                     const pieces = Number.parseInt(denomCounts[String(denom)] ?? "", 10);
                     return (
                       <div
                         key={denom}
-                        className="flex items-center justify-between gap-2 border-b border-dashed border-border/70 py-1"
+                        className="flex items-start justify-between gap-2 border-b border-dashed border-border/70 py-2"
                       >
-                        <span className="num text-[12px] font-medium">{formatIDR(denom)}</span>
-                        <div className="flex items-center gap-2">
-                          <span className="num w-24 text-right text-[11px] text-muted-foreground">
+                        <div className="min-w-0">
+                          <span className="num block text-[13px] font-semibold">
+                            {formatIDR(denom)}
+                          </span>
+                          <span className="num block text-[11px] text-muted-foreground">
                             {Number.isFinite(pieces) && pieces > 0 ? formatIDR(denom * pieces) : "—"}
                           </span>
-                          <input
-                            value={denomCounts[String(denom)] ?? ""}
-                            onChange={(event) =>
-                              setDenomCounts((prev) => ({
-                                ...prev,
-                                [String(denom)]: event.target.value.replace(/[^0-9]/g, ""),
-                              }))
-                            }
-                            inputMode="numeric"
-                            placeholder="0"
-                            aria-label={`Jumlah lembar pecahan ${formatIDR(denom)}`}
-                            className="num h-11 w-16 rounded-md border border-input bg-background px-2 text-right text-[12px] lg:h-9"
-                          />
                         </div>
+                        <input
+                          value={denomCounts[String(denom)] ?? ""}
+                          onChange={(event) =>
+                            setDenomCounts((prev) => ({
+                              ...prev,
+                              [String(denom)]: event.target.value.replace(/[^0-9]/g, ""),
+                            }))
+                          }
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          enterKeyHint="next"
+                          autoComplete="off"
+                          placeholder="0"
+                          aria-label={`Jumlah lembar pecahan ${formatIDR(denom)}`}
+                          className="num h-12 w-14 shrink-0 rounded-md border border-input bg-background px-1 text-center text-[16px] font-semibold lg:h-9 lg:w-20 lg:text-[14px]"
+                        />
                       </div>
                     );
                   })}
                 </div>
-                <div className="sticky bottom-16 z-10 -mx-4 mt-3 flex flex-wrap items-center gap-3 border-t border-border bg-[var(--pos-panel)] px-4 py-2 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
+                <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-3 flex flex-wrap items-center gap-3 border-t border-border bg-[var(--pos-panel)] px-4 py-2 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
                   <p className="text-[12px]">
                     Total dihitung:{" "}
                     <span className="num text-[14px] font-semibold">{formatIDR(countedTotal)}</span>
@@ -469,19 +474,19 @@ export function SessionManager({
               <div className="mt-2">
                 <dl className="grid max-w-xl grid-cols-3 gap-3">
                   <div>
-                    <dt className="text-[11px] font-medium text-muted-foreground">Kas seharusnya</dt>
+                    <dt className="text-[12px] font-medium text-muted-foreground">Kas seharusnya</dt>
                     <dd className="num mt-0.5 text-[14px] font-semibold">
                       {closePreview ? formatIDR(Number(closePreview.expected)) : "—"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-medium text-muted-foreground">Uang dihitung</dt>
+                    <dt className="text-[12px] font-medium text-muted-foreground">Uang dihitung</dt>
                     <dd className="num mt-0.5 text-[14px] font-semibold">
                       {closePreview ? formatIDR(Number(closePreview.counted)) : formatIDR(countedTotal)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-medium text-muted-foreground">Selisih</dt>
+                    <dt className="text-[12px] font-medium text-muted-foreground">Selisih</dt>
                     <dd
                       className={`num mt-0.5 text-[14px] font-semibold ${difference === 0 ? "" : difference > 0 ? "text-tone-green" : "text-destructive"}`}
                     >
@@ -489,9 +494,9 @@ export function SessionManager({
                     </dd>
                   </div>
                 </dl>
-                <div className="sticky bottom-16 z-10 -mx-4 mt-3 flex flex-wrap items-end gap-3 border-t border-border bg-[var(--pos-panel)] px-4 py-2 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
+                <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-3 flex flex-wrap items-end gap-3 border-t border-border bg-[var(--pos-panel)] px-4 py-2 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
                   <label className="min-w-[220px] flex-1 space-y-1">
-                    <span className="block text-[11px] font-medium text-muted-foreground">
+                    <span className="block text-[12px] font-medium text-muted-foreground">
                       {reasonRequired
                         ? `Alasan selisih (wajib — melewati toleransi ${formatIDR(tolerance)})`
                         : "Alasan selisih (opsional)"}
@@ -610,7 +615,7 @@ export function SessionManager({
       <aside className="min-w-0 space-y-3">
         <div className="rounded-lg border border-border bg-card p-4">
           <h2 className="text-[13px] font-semibold">Setor / tarik bank</h2>
-          <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+          <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">
             Setor ke Bank — uang keluar dari laci ke bank, kas laci berkurang. Tarik dari Bank — uang
             masuk ke laci dari bank, kas laci bertambah.
           </p>

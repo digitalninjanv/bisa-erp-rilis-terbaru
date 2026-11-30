@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { PauseCircle } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { listHeldSales } from "@/server/reports";
@@ -26,11 +25,6 @@ export default async function HeldPage() {
         eyebrow="POS"
         title="Pesanan ditahan"
         description="Keranjang yang disimpan sementara. Stok belum berkurang sampai pembayaran diselesaikan."
-        actions={
-          <Link href="/app/pos" className="inline-flex h-11 items-center rounded-md bg-primary px-4 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-8">
-            Ke kasir
-          </Link>
-        }
       />
 
       {/* A-25 U8: daftar memakai DataList bersama. Aksi baris tetap

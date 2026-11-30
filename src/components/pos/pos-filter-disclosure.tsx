@@ -19,7 +19,10 @@ export function PosFilterDisclosure({
   active?: boolean;
   label?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  // Filter yang aktif (mis. hasil back/daftar bertaut) langsung terbuka.
+  // Pemanggil memberi `key` dari nilai filter agar perubahan filter
+  // menginisialisasi ulang state ini tanpa setState di dalam effect.
+  const [open, setOpen] = useState(active);
   return (
     <div>
       <button

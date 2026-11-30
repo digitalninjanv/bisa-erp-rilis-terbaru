@@ -22,8 +22,8 @@ export function TerminalMobileSurfaces({
   cartProps,
   openPayment,
   onHold,
-  payDisabled,
-  payLabel,
+  openDisabled,
+  openLabel,
   sessionOpen,
   cart,
   total,
@@ -38,8 +38,8 @@ export function TerminalMobileSurfaces({
   cartProps: ComponentProps<typeof CartPanel>;
   openPayment: () => void;
   onHold: () => void;
-  payDisabled: boolean;
-  payLabel: string;
+  openDisabled: boolean;
+  openLabel: string;
   sessionOpen: boolean;
   cart: CartItem[];
   total: number;
@@ -66,8 +66,8 @@ export function TerminalMobileSurfaces({
               cartProps={cartProps}
               onOpenPayment={openPayment}
               onHold={onHold}
-              payDisabled={payDisabled}
-              payLabel={payLabel}
+              openDisabled={openDisabled}
+              openLabel={openLabel}
               sessionOpen={sessionOpen}
               mobile
               onClose={onCloseCart}
@@ -86,8 +86,8 @@ export function TerminalMobileSurfaces({
         <MobilePayBar
           cart={cart}
           total={total}
-          payDisabled={payDisabled}
-          payLabel={payLabel}
+          openDisabled={openDisabled}
+          openLabel={openLabel}
           sessionOpen={sessionOpen}
           onOpenPayment={openPayment}
           onHold={onHold}

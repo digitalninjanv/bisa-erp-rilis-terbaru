@@ -73,8 +73,19 @@ test("campuran: Bayar nonaktif selama sisa > 0, tender tampil terformat, F9 meny
   await expect(card).toBeVisible();
   await card.click();
 
-  const panel = page.getByRole("complementary").filter({ hasText: "Pembayaran" });
-  await panel.getByRole("button", { name: "Campuran" }).click();
+  // Keranjang hanya membuka dialog pembayaran; kontrol metode tinggal
+  // di dalam dialog agar terminal tetap fokus pada katalog.
+  await page
+    .getByRole("complementary")
+    .filter({ hasText: "Keranjang" })
+    .getByRole("button", { name: /^Bayar Rp/ })
+    .click();
+  const panel = page.getByRole("dialog", { name: "Pembayaran" });
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Opsi pembayaran lain" }).click();
+  const options = page.getByRole("dialog", { name: "Opsi pembayaran lain" });
+  await expect(options).toBeVisible();
+  await options.getByRole("button", { name: "Bayar dengan beberapa metode" }).click();
 
   // UX-B07: sisa masih penuh → Bayar nonaktif & label menyatakan sisa.
   const payButton = panel.getByRole("button", { name: /Bayar/ });
@@ -96,7 +107,7 @@ test("campuran: Bayar nonaktif selama sisa > 0, tender tampil terformat, F9 meny
   await expect(page.getByRole("heading", { name: "Transaksi berhasil", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cetak struk" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tutup dialog transaksi berhasil" })).toBeVisible();
-  await page.getByRole("button", { name: "Tanpa cetak" }).click();
+  await page.getByRole("button", { name: "Tutup dialog transaksi berhasil" }).click();
   await expect(page.getByRole("heading", { name: "Transaksi berhasil", exact: true })).toBeHidden();
   await expect(search).toBeFocused();
 });

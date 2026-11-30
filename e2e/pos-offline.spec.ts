@@ -38,6 +38,7 @@ const sql = postgres(directUrl(), { max: 1 });
 const DEMO = "01900000-0000-7000-8000-000000000001";
 let warehouseId = "";
 let sessionId = "";
+let allowNegativeBefore = false;
 const productId: Record<string, string> = {};
 
 async function one<T = Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T> {
@@ -109,6 +110,15 @@ async function readQueue(page: Page): Promise<QueuedItem[]> {
 }
 
 async function addProduct(page: Page, name: string, times = 1) {
+  // Modal sukses transaksi sebelumnya menutupi katalog — tutup lewat
+  // tombol tutup yang labelnya stabil sebelum membangun keranjang
+  // berikutnya (label aksi utama berubah sesuai status printer).
+  const closeSale = page.getByRole("button", { name: "Tutup dialog transaksi berhasil" });
+  const saleModalOpen = await closeSale
+    .waitFor({ state: "visible", timeout: 3_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (saleModalOpen) await closeSale.click();
   await page.getByLabel("Cari produk atau scan barcode").fill(name);
   const button = page.getByRole("button", { name: new RegExp(name) }).first();
   await expect(button).toBeVisible();
@@ -158,6 +168,24 @@ async function expectPayTotal(page: Page, label: string) {
   return pay;
 }
 
+/** Buka dialog pembayaran dari keranjang; kontrol metode ada di dialog. */
+async function openPayment(page: Page, label: string) {
+  const open = await expectPayTotal(page, label);
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Pembayaran" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Pembayaran tunai dengan chip Uang Pas, lalu tombol Bayar final. */
+async function payCash(page: Page, label: string) {
+  const dialog = await openPayment(page, label);
+  await dialog.getByRole("button", { name: "Uang Pas", exact: true }).click();
+  const pay = dialog.getByRole("button", { name: new RegExp(`^Bayar Rp\\s?${label}$`) });
+  await expect(pay).toBeEnabled();
+  await pay.click();
+}
+
 test.beforeAll(async () => {
   const wh = await one<{ id: string }>(
     `select id from warehouses where company_id = $1 and name = 'Gudang Utama'`,
@@ -176,11 +204,24 @@ test.beforeAll(async () => {
     );
     productId[name] = row.id;
   }
-  await sql.unsafe(`update company_settings set pos_offline_enabled = true where company_id = $1`, [DEMO]);
+  const [settings] = await sql.unsafe<{ allow_negative_stock: boolean }[]>(
+    `select allow_negative_stock from company_settings where company_id = $1`,
+    [DEMO],
+  );
+  allowNegativeBefore = settings.allow_negative_stock;
+  // Skenario C menguji konflik stok; izinkan stok negatif akan membuat
+  // penjualan offline lolos, jadi matikan dulu dan pulihkan sesudahnya.
+  await sql.unsafe(
+    `update company_settings set pos_offline_enabled = true, allow_negative_stock = false where company_id = $1`,
+    [DEMO],
+  );
 });
 
 test.afterAll(async () => {
-  await sql.unsafe(`update company_settings set pos_offline_enabled = false where company_id = $1`, [DEMO]);
+  await sql.unsafe(
+    `update company_settings set pos_offline_enabled = false, allow_negative_stock = $2 where company_id = $1`,
+    [DEMO, allowNegativeBefore],
+  );
   await sql.end();
 });
 
@@ -191,10 +232,10 @@ test("skenario A: offline di tengah sesi — 3 penjualan antre, sinkron, angka c
   const cashBefore = await sessionCashTotal();
   const stockAqua0 = await stockOf("Aqua Air Mineral 600ml");
   await page.goto("/app/pos");
-  await expect(page.getByText("Sesi kas terbuka")).toBeVisible();
+  await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible();
   await addProduct(page, "Aqua Air Mineral 600ml", 2);
-  await (await expectPayTotal(page, "8\\.000")).click();
-  await expect(page.getByText("Transaksi berhasil")).toBeVisible();
+  await payCash(page, "8\\.000");
+  await expect(page.getByRole("heading", { name: "Transaksi berhasil" })).toBeVisible();
   const controlSales = await sql.unsafe(
     `select id from sales where company_id = $1 order by created_at desc limit 1`,
     [DEMO],
@@ -203,31 +244,38 @@ test("skenario A: offline di tengah sesi — 3 penjualan antre, sinkron, angka c
 
   // --- Offline: bangun 3 keranjang SESUDAH jaringan putus ---
   await page.goto("/app/pos");
-  await expect(page.getByText("Sesi kas terbuka")).toBeVisible();
+  await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible();
   const stockBeng0 = await stockOf("Beng Beng Chocolate");
   const stockCoke0 = await stockOf("Coca Cola 390ml");
   await page.context().setOffline(true);
 
   // A1 tunai: Aqua x2 = 8.000 (Diterima kosong = uang pas)
   await addProduct(page, "Aqua Air Mineral 600ml", 2);
-  await (await expectPayTotal(page, "8\\.000")).click();
+  await payCash(page, "8\\.000");
   await expect(page.getByText(/tersimpan di antrean/).first()).toBeVisible();
 
   // A2 QRIS: Beng Beng x3 = 9.000 + konfirmasi penerimaan
   await addProduct(page, "Beng Beng Chocolate", 3);
-  await page.getByRole("button", { name: /^QRIS/ }).click();
-  await page.locator("label", { hasText: "Pembayaran sudah diterima" }).click();
-  await (await expectPayTotal(page, "9\\.000")).click();
+  const qrisDialog = await openPayment(page, "9\\.000");
+  await qrisDialog.getByRole("button", { name: /^QRIS/ }).click();
+  await qrisDialog.locator("label", { hasText: "Pembayaran sudah diterima" }).click();
+  await qrisDialog.getByRole("button", { name: /^Bayar Rp/ }).click();
   await expect(page.getByText(/tersimpan di antrean/).first()).toBeVisible();
 
   // A3 campuran: Coca Cola x2 = 14.000 → Tunai 10.000 + QRIS 4.000
   await addProduct(page, "Coca Cola 390ml", 2);
-  await page.getByRole("button", { name: "Campuran" }).click();
-  await page.getByLabel("Nominal pembayaran Tunai").fill("10000");
-  await page.getByLabel("Uang diterima untuk Tunai").fill("10000");
-  await page.getByLabel("Nominal pembayaran QRIS").fill("4000");
-  await (await expectPayTotal(page, "14\\.000")).click();
+  const mixedDialog = await openPayment(page, "14\\.000");
+  await mixedDialog.getByRole("button", { name: "Opsi pembayaran lain" }).click();
+  const mixedOptions = page.getByRole("dialog", { name: "Opsi pembayaran lain" });
+  await mixedOptions.getByRole("button", { name: "Bayar dengan beberapa metode" }).click();
+  await mixedDialog.getByLabel("Nominal pembayaran Tunai").fill("10000");
+  await mixedDialog.getByLabel("Uang diterima untuk Tunai").fill("10000");
+  await mixedDialog.getByLabel("Nominal pembayaran QRIS").fill("4000");
+  await mixedDialog.getByRole("button", { name: /^Bayar Rp/ }).click();
   await expect(page.getByText(/tersimpan di antrean/).first()).toBeVisible();
+  // Penulisan IndexedDB terjadi sesudah respons server; tunggu ketiganya
+  // sebelum membaca isi antrean.
+  await expect.poll(async () => (await readQueue(page)).length, { timeout: 10_000 }).toBe(3);
 
   const queue = await readQueue(page);
   expect(queue.map((item) => item.expectedTotal).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([8000, 9000, 14000]);
@@ -327,17 +375,18 @@ test("skenario C: konflik harga & stok — item masuk peninjauan, tidak hilang d
   );
   // Terminal memuat snapshot (harga & stok lama), lalu offline
   await page.goto("/app/pos");
-  await expect(page.getByText("Sesi kas terbuka")).toBeVisible();
+  await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible();
   await page.context().setOffline(true);
 
   // C1: Fanta x1 pada harga snapshot 7.000
   await addProduct(page, "Fanta Strawberry 390ml", 1);
-  await (await expectPayTotal(page, "7\\.000")).click();
+  await payCash(page, "7\\.000");
   await expect(page.getByText(/tersimpan di antrean/).first()).toBeVisible();
   // C2: Ember x1 (stok snapshot = stok saat ini)
   await addProduct(page, "Ember Plastik 10L", 1);
-  await (await expectPayTotal(page, "30\\.000")).click();
+  await payCash(page, "30\\.000");
   await expect(page.getByText(/tersimpan di antrean/).first()).toBeVisible();
+  await expect.poll(async () => (await readQueue(page)).length, { timeout: 10_000 }).toBe(2);
   const queue = await readQueue(page);
   expect(queue.length).toBe(2);
 
@@ -359,11 +408,11 @@ test("skenario C: konflik harga & stok — item masuk peninjauan, tidak hilang d
   // Perangkat lain mengosongkan stok Ember: jual seluruh stok yang ada
   // di POS-nya (jumlah dinamis dari stok saat ini — total ikut menyesuaikan)
   await other.goto("/app/pos");
-  await expect(other.getByText("Sesi kas terbuka")).toBeVisible();
+  await expect(other.getByText(/Sesi\s+terbuka/)).toBeVisible();
   await addProduct(other, "Ember Plastik 10L", emberStock);
   const emberTotalLabel = (emberStock * 30000).toLocaleString("id-ID").replace(/\./g, "\\.");
-  await (await expectPayTotal(other, emberTotalLabel)).click();
-  await expect(other.getByText("Transaksi berhasil")).toBeVisible();
+  await payCash(other, emberTotalLabel);
+  await expect(other.getByRole("heading", { name: "Transaksi berhasil" })).toBeVisible();
   expect(await stockOf("Ember Plastik 10L")).toBe(0);
 
   // Terminal online lagi → sinkron → kedua item tertahan sebagai konflik

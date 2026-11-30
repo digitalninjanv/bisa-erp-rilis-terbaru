@@ -24,14 +24,32 @@ async function terminal(page: Page) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
 }
+/** Tombol pembuka dialog pembayaran di panel keranjang. */
+function openPaymentButton(page: Page) {
+  return page
+    .getByRole("complementary")
+    .filter({ hasText: "Keranjang" })
+    .getByRole("button", { name: /^Bayar/ });
+}
+
+/** Tombol Bayar final di dalam dialog pembayaran. */
 function payButton(page: Page) {
-  return page.getByRole("complementary").filter({ hasText: "Pembayaran" }).getByRole("button", { name: /^Bayar/ });
+  return page.getByRole("dialog", { name: "Pembayaran" }).getByRole("button", { name: /^Bayar/ });
+}
+
+/** Tunai uang pas lalu proses pembayaran. */
+async function payCash(page: Page) {
+  await openPaymentButton(page).click();
+  const dialog = page.getByRole("dialog", { name: "Pembayaran" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Uang Pas", exact: true }).click();
+  await payButton(page).click();
 }
 async function add(page: Page) {
   await page.getByLabel("Cari produk atau scan barcode").fill("Aqua Air Mineral 600ml");
   await expect(page.locator("[data-catalog-index]")).toHaveCount(1);
   await page.getByRole("button", { name: /Aqua Air Mineral 600ml/ }).click();
-  await expect(payButton(page)).toBeEnabled();
+  await expect(openPaymentButton(page)).toBeEnabled();
 }
 
 test("lost checkout response survives reload and replays the exact payment only once", async ({ page }) => {
@@ -53,7 +71,7 @@ test("lost checkout response survives reload and replays the exact payment only 
     }
     await route.continue();
   });
-  await payButton(page).click();
+  await payCash(page);
   await expect(page.getByRole("dialog", { name: "Pembayaran belum terkonfirmasi" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("dialog", { name: "Pembayaran belum terkonfirmasi" })).toBeVisible();
@@ -88,9 +106,9 @@ test("holding clears the cart and resumes without a false replacement prompt", a
   await expect(page.getByRole("button", { name: /Tambah jumlah/ })).toHaveCount(0);
   const [held] = await sql!`select id from sales where company_id=${companyId} and status='held' order by created_at desc limit 1`;
   await page.goto(`/app/pos?resume=${held.id}`);
-  await expect(payButton(page)).toBeEnabled();
+  await expect(openPaymentButton(page)).toBeEnabled();
   await expect(page.getByRole("dialog", { name: "Keranjang aktif belum kosong" })).toHaveCount(0);
-  await payButton(page).click();
+  await payCash(page);
   await expect(page.getByRole("heading", { name: "Transaksi berhasil", exact: true })).toBeVisible();
   expect(await sql!`select id from sales where id=${held.id}`).toHaveLength(0);
 });
@@ -130,7 +148,7 @@ test("offline mode generates no quote requests while the cart is idle for five s
     });
     await page.waitForTimeout(5000);
     expect(quotes).toBe(0);
-    await expect(payButton(page)).toBeEnabled();
+    await expect(openPaymentButton(page)).toBeEnabled();
   } finally {
     await sql!`update company_settings set pos_offline_enabled=${settings.pos_offline_enabled} where company_id=${companyId}`;
   }
@@ -144,13 +162,13 @@ test("void traps Tab, focuses Cancel and remains open during a failed network su
     const body = request.postData() ?? "";
     if (request.method() === "POST" && body.includes("idempotencyKey") && body.includes("payments")) key = JSON.parse(body)[0].idempotencyKey;
   });
-  await payButton(page).click();
+  await payCash(page);
   await expect(page.getByRole("heading", { name: "Transaksi berhasil", exact: true })).toBeVisible();
   const [sale] = await sql!`select id,number from sales where company_id=${companyId} and idempotency_key=${key}`;
   await page.goto(`/app/pos/riwayat?q=${sale.number}`);
   await page.getByRole("button", { name: `Aksi lain untuk transaksi ${sale.number}` }).click();
-  await page.getByRole("menuitem", { name: "Void transaksi", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: `Void transaksi ${sale.number}` });
+  await page.getByRole("menuitem", { name: "Batalkan transaksi", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `Batalkan transaksi ${sale.number}` });
   await expect(dialog.getByRole("button", { name: "Batal", exact: true })).toBeFocused();
   for (let i = 0; i < 7; i++) {
     await page.keyboard.press("Tab");
@@ -163,16 +181,16 @@ test("void traps Tab, focuses Cancel and remains open during a failed network su
     if (route.request().method() === "POST") { await gate; await route.abort("failed"); }
     else await route.continue();
   });
-  await dialog.getByRole("button", { name: "Void transaksi", exact: true }).click();
+  await dialog.getByRole("button", { name: "Batalkan transaksi", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Memproses…" })).toBeVisible();
   try {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeVisible();
   } finally { release(); }
-  await expect(dialog.getByRole("button", { name: "Void transaksi", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Batalkan transaksi", exact: true })).toBeEnabled();
   await expect(dialog).toBeVisible();
   await page.unroute("**/app/pos/riwayat**");
-  await dialog.getByRole("button", { name: "Void transaksi", exact: true }).click();
+  await dialog.getByRole("button", { name: "Batalkan transaksi", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const [voided] = await sql!`select status from sales where id=${sale.id}`;
   expect(voided.status).toBe("void");
@@ -192,11 +210,19 @@ test("checkout sends no payment when its recovery record cannot be stored", asyn
       original.call(this, key, value);
     };
   });
+  await openPaymentButton(page).click();
+  const dialog = page.getByRole("dialog", { name: "Pembayaran" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Uang Pas", exact: true }).click();
   await payButton(page).click();
   await expect(page.getByText("Pembayaran belum dikirim. Aktifkan penyimpanan browser agar transaksi dapat dipulihkan.")).toBeVisible();
   expect(payments).toBe(0);
+  // Dialog tetap terbuka saat penyimpanan gagal; tutup dulu untuk
+  // memastikan keranjang masih utuh di belakangnya.
+  await dialog.getByRole("button", { name: "Tutup pembayaran" }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Tambah jumlah Aqua Air Mineral 600ml" })).toBeVisible();
-  await expect(payButton(page)).toBeEnabled();
+  await expect(openPaymentButton(page)).toBeEnabled();
 });
 
 test.describe("PWA hydration", () => {
@@ -216,8 +242,8 @@ test.describe("PWA hydration", () => {
       await expect(page.getByLabel("Cari produk atau scan barcode")).toBeVisible();
       await expect(page.getByRole("link", { name: "POS offline", exact: true })).toContainText("Offline");
       await page.getByRole("button", { name: /Aqua Air Mineral 600ml/ }).click();
-      await expect(payButton(page)).toBeEnabled();
-      await payButton(page).click();
+      await expect(openPaymentButton(page)).toBeEnabled();
+      await payCash(page);
       await expect(page.getByRole("heading", { name: "Tersimpan di perangkat", exact: true })).toBeVisible();
       const queue = await page.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {

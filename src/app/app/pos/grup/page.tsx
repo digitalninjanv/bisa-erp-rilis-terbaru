@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Search, Tags, Users } from "lucide-react";
+import { Tags, Users } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { listCustomerGroupsWithCounts } from "@/server/catalog";
 import { requirePermissionPage } from "@/lib/session";
@@ -23,14 +23,6 @@ export default async function PosGroupsPage() {
         eyebrow="POS"
         title="Kelompok harga"
         description="Harga khusus hanya aktif saat kelompok dipilih di kasir. Tanpa kelompok, semua produk memakai harga normal."
-        actions={
-          <Link
-            href="/app/pos"
-            className="inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-4 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-8"
-          >
-            <Search className="size-3.5" /> Ke kasir
-          </Link>
-        }
       />
 
       {groups.length === 0 ? (

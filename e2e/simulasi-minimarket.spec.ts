@@ -52,13 +52,13 @@ test("simulasi minimarket: terima tunai 100, jual 1 di POS, stok berkurang tepat
   // 4) POS: pastikan sesi kas terbuka (seed menyediakan sesi owner;
   //    bila tidak ada, buka sesi baru lewat halaman sesi).
   await page.goto("/app/pos");
-  if (await page.getByText("Sesi kas belum dibuka").first().isVisible().catch(() => false)) {
+  if (await page.getByText(/Sesi\s+tertutup/).first().isVisible().catch(() => false)) {
     await page.goto("/app/pos/sesi");
     await page.getByLabel("Modal awal").fill("100000");
     await page.getByRole("button", { name: "Buka sesi" }).click();
     await page.goto("/app/pos");
   }
-  await expect(page.getByText("Sesi kas terbuka")).toBeVisible();
+  await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible();
 
   // 5) Jual 1 unit produk yang sama, bayar tunai pas.
   await page.getByLabel("Cari produk atau scan barcode").fill(PRODUCT);
@@ -74,8 +74,13 @@ test("simulasi minimarket: terima tunai 100, jual 1 di POS, stok berkurang tepat
   await expect(payButton).toHaveText(/Bayar Rp\s?4\.000/);
   await payButton.click();
 
+  // Pembayaran tunai memakai dialog fokus: isi uang pas lalu Bayar.
+  const paymentDialog = page.getByRole("dialog", { name: "Pembayaran" });
+  await paymentDialog.getByRole("button", { name: "Uang Pas", exact: true }).click();
+  await paymentDialog.getByRole("button", { name: /^Bayar Rp\s?4\.000/ }).click();
+
   // 6) Modal sukses menandai transaksi selesai; nota dibuka dari tautannya.
-  await expect(page.getByText("Transaksi berhasil")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Transaksi berhasil" })).toBeVisible();
   const notaHref = await page
     .getByRole("link", { name: /Buka detail nota/ })
     .getAttribute("href");

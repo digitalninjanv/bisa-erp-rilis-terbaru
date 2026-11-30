@@ -834,9 +834,28 @@
   transform: rotate(180deg);
 }
 
+/* Transisi antar-permukaan POS: hanya opacity agar bilah bayar yang
+   `fixed` tidak terkurung containing block transform selama animasi.
+   Gerak dibiarkan statis bila pengguna memilih reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .pos-native-shell .pos-page {
+    animation: pos-page-enter 160ms ease-out both;
+  }
+}
+
+@keyframes pos-page-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @media (prefers-contrast: more) {
   .pos-terminal-root,
-  .pos-terminal-surface {
+  .pos-terminal-surface,
+  .pos-native-shell {
     --pos-canvas: #ded2be;
     --pos-tray: #d4c6ae;
     --pos-surface-alt: #eee3d0;
@@ -853,11 +872,15 @@
   .pos-terminal-root select,
   .pos-terminal-surface button,
   .pos-terminal-surface input,
-  .pos-terminal-surface select {
+  .pos-terminal-surface select,
+  .pos-native-shell button,
+  .pos-native-shell input,
+  .pos-native-shell select {
     border: 1px solid ButtonText;
   }
   .pos-terminal-root [aria-pressed="true"],
-  .pos-terminal-surface [aria-pressed="true"] {
+  .pos-terminal-surface [aria-pressed="true"],
+  .pos-native-shell [aria-pressed="true"] {
     outline: 2px solid Highlight;
   }
 }

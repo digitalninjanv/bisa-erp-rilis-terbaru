@@ -39,6 +39,22 @@ export function terminalPayState(input: {
     input.cashTenderMissing ||
     input.mixedShortfall;
 
+  // Tombol di keranjang hanya MEMBUKA dialog pembayaran. Gerbang tunai
+  // (nominal kosong/kurang) baru berlaku untuk tombol Bayar final di
+  // dalam dialog — kalau tidak, tombol pembuka ikut mati dan kasir
+  // tidak punya jalan masuk untuk mengisi nominal tunai.
+  const openDisabled =
+    !input.cartLoaded ||
+    Boolean(input.pendingCheckout) ||
+    Boolean(input.recoveryError) ||
+    input.submitting ||
+    input.cartCount === 0 ||
+    !input.sessionOpen ||
+    input.quote === null ||
+    input.quoting ||
+    input.quoteError !== null ||
+    input.serialIncomplete;
+
   const payLabel = input.submitting
     ? "Menyimpan…"
     : input.cartCount === 0
@@ -52,12 +68,26 @@ export function terminalPayState(input: {
             : input.quote === null
               ? "Menunggu perhitungan…"
               : input.cashTenderMissing
-                ? "Isi uang diterima"
+                ? "Bayar — isi uang diterima"
                 : input.hasCashUnderpay
-                  ? `Uang diterima kurang ${formatIDR(input.cashShortfall)}`
+                  ? `Bayar — uang diterima kurang ${formatIDR(input.cashShortfall)}`
                   : input.mixedShortfall
                     ? `Bayar — sisa ${formatIDR(input.outstanding)}`
                     : `Bayar ${formatIDR(input.total)}`;
 
-  return { payDisabled, payLabel };
+  const openLabel = input.submitting
+    ? "Menyimpan…"
+    : input.cartCount === 0
+      ? "Bayar"
+      : input.serialIncomplete
+        ? "Lengkapi nomor seri"
+        : input.quoteError
+          ? "Perhitungan gagal"
+          : input.quoteBusy
+            ? "Menghitung…"
+            : input.quote === null
+              ? "Menunggu perhitungan…"
+              : `Bayar ${formatIDR(input.total)}`;
+
+  return { payDisabled, payLabel, openDisabled, openLabel };
 }

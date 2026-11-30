@@ -89,6 +89,18 @@ async function expectPayTotal(page: Page, label: string) {
   return pay;
 }
 
+/** Buka dialog pembayaran, isi uang pas, lalu proses pembayaran tunai. */
+async function payCash(page: Page, label: string) {
+  const open = await expectPayTotal(page, label);
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Pembayaran" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Uang Pas", exact: true }).click();
+  const pay = dialog.getByRole("button", { name: new RegExp(`^Bayar Rp\\s?${label}$`) });
+  await expect(pay).toBeEnabled();
+  await pay.click();
+}
+
 /** Terminal harus berakhir pada sesi kas terbuka; buka lewat UI bila belum ada. */
 async function ensureOpenSession(page: Page) {
   await page.goto("/app/pos");
@@ -102,7 +114,7 @@ async function ensureOpenSession(page: Page) {
   if (open.length > 0) return;
   await page.getByLabel("Modal awal").fill("100000");
   await page.getByRole("button", { name: "Buka sesi" }).click();
-  await expect(page.getByText("Sesi kas terbuka")).toBeVisible();
+  await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible();
 }
 
 test.beforeAll(async () => {
@@ -145,7 +157,7 @@ test("T6B: reload saat jaringan mati membuka terminal dari cache; penjualan meng
   let controlled = false;
   for (let attempt = 0; attempt < 3 && !controlled; attempt += 1) {
     await page.reload();
-    await expect(page.getByText("Sesi kas terbuka")).toBeVisible();
+    await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible();
     try {
       await expect
         .poll(
@@ -170,25 +182,25 @@ test("T6B: reload saat jaringan mati membuka terminal dari cache; penjualan meng
   // --- Pemanasan jalur bayar selagi online (chunk pembayaran termuat
   // & ikut ter-cache, meniru kasir yang sudah berjualan hari itu) ---
   await page.goto("/app/pos");
-  await expect(page.getByText("Sesi kas terbuka")).toBeVisible();
+  await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible();
   await addProduct(page, "Aqua Air Mineral 600ml", 1);
-  await (await expectPayTotal(page, "4\\.000")).click();
-  await expect(page.getByText("Transaksi berhasil")).toBeVisible();
+  await payCash(page, "4\\.000");
+  await expect(page.getByRole("heading", { name: "Transaksi berhasil" })).toBeVisible();
   await page.goto("/app/pos");
-  await expect(page.getByText("Sesi kas terbuka")).toBeVisible();
+  await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible();
   const stockBefore = await stockOfAqua();
 
   // --- 2. Jaringan mati → reload → terminal TERBUKA dari cache ---
   await page.context().setOffline(true);
   await page.reload();
-  await expect(page.getByText("Sesi kas terbuka")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Sesi\s+terbuka/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /Aqua Air Mineral 600ml/ }).first()).toBeVisible();
   await page.screenshot({ path: path.join(BUKTI_DIR, "e2e-reload-dari-cache.png") });
 
   // --- 3. Jualan dari halaman cache → antre → jaringan pulih →
   // sinkron tuntas dengan angka DB cocok ---
   await addProduct(page, "Aqua Air Mineral 600ml", 2);
-  await (await expectPayTotal(page, "8\\.000")).click();
+  await payCash(page, "8\\.000");
   await expect(page.getByText(/tersimpan di antrean/).first()).toBeVisible();
   const queue = await readQueue(page);
   expect(queue.length).toBe(1);

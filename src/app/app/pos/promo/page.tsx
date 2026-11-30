@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { ShoppingCart } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { listProductOptions } from "@/server/catalog";
 import { listPosPromotions } from "@/server/pos";
@@ -27,14 +25,6 @@ export default async function PosPromotionsPage() {
         eyebrow="POS"
         title="Promo penjualan"
         description="Atur promo diskon otomatis untuk kasir Web dan Desktop berdasarkan produk atau minimal total belanja."
-        actions={
-          <Link
-            href="/app/pos"
-            className="inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-4 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-8"
-          >
-            <ShoppingCart className="size-3.5" /> Ke kasir
-          </Link>
-        }
       />
 
       <PromotionsManager rows={promotions} products={products} />

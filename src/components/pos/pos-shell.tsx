@@ -2,13 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   CloudOff,
-  History,
   LayoutDashboard,
-  Menu,
   MonitorSmartphone,
   MoreHorizontal,
   PauseCircle,
@@ -21,6 +19,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { UserMenu } from "@/components/shell/user-menu";
+import { PosOverlayHistory } from "@/components/pos/pos-overlay-history";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { CompanyContext } from "@/lib/session";
 
@@ -50,6 +49,7 @@ const MORE = [
 
 const TITLES: Record<string, string> = {
   "/app/pos/sesi": "Sesi kas",
+  "/app/pos/sesi/riwayat": "Riwayat sesi",
   "/app/pos/riwayat": "Riwayat transaksi",
   "/app/pos/retur": "Retur penjualan",
   "/app/pos/ditahan": "Pesanan ditahan",
@@ -64,16 +64,39 @@ function isActive(pathname: string, href: string) {
   return href === "/app/pos" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+function pageTitle(pathname: string) {
+  if (TITLES[pathname]) return TITLES[pathname];
+  if (pathname.startsWith("/app/pos/sesi/riwayat/")) return "Detail sesi";
+  if (pathname.startsWith("/app/pos/nota/")) return "Nota";
+  if (pathname.startsWith("/app/pos/retur/")) return "Cetak retur";
+  return "POS";
+}
+
 export function PosShell({ ctx, children }: { ctx: CompanyContext; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
   const isTerminal = pathname === "/app/pos";
-  const title = TITLES[pathname] ?? "POS";
+  const title = pageTitle(pathname);
+  const moreActive = MORE.some((item) => isActive(pathname, item.href));
+  const lastPath = useRef<string | null>(null);
+  const previousPath = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (lastPath.current !== pathname) {
+      previousPath.current = lastPath.current;
+      lastPath.current = pathname;
+    }
+  }, [pathname]);
 
   function goBack() {
-    // Kontrak POS: back selalu ke terminal, bukan ke halaman ERP
-    // sebelumnya atau keluar dari aplikasi.
+    // Back native: kembali ke layar POS sebelumnya (terminal/daftar)
+    // bila ada; deep link langsung ke subhalaman tetap mendarat di kasir
+    // dan tidak melempar kasir keluar aplikasi.
+    if (previousPath.current?.startsWith("/app/pos")) {
+      router.back();
+      return;
+    }
     router.push("/app/pos");
   }
 
@@ -130,7 +153,7 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[10px] font-semibold transition-colors xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[13px]",
+                  "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-semibold transition-colors xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[13px]",
                   active
                     ? "bg-white/12 text-[var(--pos-gold-soft)]"
                     : "text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white",
@@ -146,7 +169,13 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
-            className="flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-[10px] font-semibold text-[var(--pos-command-muted)] transition-colors hover:bg-white/8 hover:text-white xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[13px]"
+            aria-current={moreActive ? "page" : undefined}
+            className={cn(
+              "flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-semibold transition-colors xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[13px]",
+              moreActive
+                ? "bg-white/12 text-[var(--pos-gold-soft)]"
+                : "text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white",
+            )}
           >
             <MoreHorizontal className="size-5 shrink-0" aria-hidden="true" />
             <span className="truncate">Lainnya</span>
@@ -160,7 +189,7 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
             </span>
             <div className="min-w-0">
               <p className="truncate text-[12px] font-semibold">{ctx.user.name}</p>
-              <p className="truncate text-[10px] text-[var(--pos-command-muted)]">{ctx.roleName}</p>
+              <p className="truncate text-[11px] text-[var(--pos-command-muted)]">{ctx.roleName}</p>
             </div>
           </div>
           <Link
@@ -191,18 +220,16 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
                 {ctx.user.name} · {ctx.roleName}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setMoreOpen(true)}
-              aria-label="Menu lainnya"
-              className="grid size-11 shrink-0 place-items-center rounded-lg text-[var(--pos-ink)] hover:bg-[var(--pos-tray)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)] md:hidden"
-            >
-              <Menu className="size-5" aria-hidden="true" />
-            </button>
           </header>
         ) : null}
 
-        <main className={cn("min-w-0 flex-1", !isTerminal && "px-3 pb-24 pt-3 md:px-4 md:pb-6 md:pt-4")}>
+        <main
+          key={pathname}
+          className={cn(
+            "pos-page min-w-0 flex-1",
+            !isTerminal && "px-3 pb-24 pt-3 md:px-4 md:pb-6 md:pt-4",
+          )}
+        >
           {children}
         </main>
 
@@ -220,7 +247,7 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold",
+                    "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold",
                     active ? "text-[var(--pos-command)]" : "text-[var(--pos-muted)]",
                   )}
                 >
@@ -239,9 +266,18 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
-              className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-[var(--pos-muted)]"
+              aria-current={moreActive ? "page" : undefined}
+              className={cn(
+                "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold",
+                moreActive ? "text-[var(--pos-command)]" : "text-[var(--pos-muted)]",
+              )}
             >
-              <span className="grid h-7 w-10 place-items-center rounded-full">
+              <span
+                className={cn(
+                  "grid h-7 w-10 place-items-center rounded-full",
+                  moreActive && "bg-[var(--pos-gold-soft)]",
+                )}
+              >
                 <MoreHorizontal className="size-5" aria-hidden="true" />
               </span>
               Lainnya
@@ -249,6 +285,8 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
           </nav>
         ) : null}
       </div>
+
+      <PosOverlayHistory />
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
         <SheetContent side="right" className="w-[min(92vw,360px)] gap-0 p-0">
@@ -262,8 +300,12 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={isActive(pathname, item.href) ? "page" : undefined}
                   onClick={() => setMoreOpen(false)}
-                  className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-[13px] font-medium hover:bg-muted"
+                  className={cn(
+                    "flex min-h-11 items-center gap-3 rounded-lg px-3 text-[13px] font-medium hover:bg-muted",
+                    isActive(pathname, item.href) && "bg-[var(--pos-surface-alt)] text-[var(--pos-command)]",
+                  )}
                 >
                   <Icon className="size-4" aria-hidden="true" />
                   {item.label}

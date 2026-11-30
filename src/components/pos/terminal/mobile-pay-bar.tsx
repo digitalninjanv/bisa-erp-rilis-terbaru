@@ -14,8 +14,8 @@ import type { CartItem } from "@/components/pos/terminal-types";
 export function MobilePayBar(props: {
   cart: CartItem[];
   total: number;
-  payDisabled: boolean;
-  payLabel: string;
+  openDisabled: boolean;
+  openLabel: string;
   sessionOpen: boolean;
   onOpenPayment: () => void;
   onHold: () => void;
@@ -25,8 +25,8 @@ export function MobilePayBar(props: {
   const {
     cart,
     total,
-    payDisabled,
-    payLabel,
+    openDisabled,
+    openLabel,
     sessionOpen,
     onOpenPayment,
     onHold,
@@ -39,6 +39,7 @@ export function MobilePayBar(props: {
           type="button"
           onClick={onOpenCart}
           title="Buka keranjang"
+          aria-label={`Buka keranjang, ${cart.length} baris`}
           className="min-h-11 min-w-0 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-white/10"
         >
           <p className="truncate text-xs font-semibold text-[var(--pos-command-muted)]">
@@ -65,10 +66,10 @@ export function MobilePayBar(props: {
             <button
               type="button"
               onClick={onOpenPayment}
-              disabled={payDisabled}
+              disabled={openDisabled}
               className="flex h-14 min-w-28 max-w-48 shrink-0 items-center justify-center rounded-md bg-[var(--pos-gold)] px-5 text-[15px] font-bold text-[var(--pos-gold-ink)] shadow-sm transition-colors hover:bg-[var(--pos-gold-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--pos-command)] disabled:cursor-not-allowed disabled:border disabled:border-white/20 disabled:bg-white/15 disabled:text-white/60 disabled:shadow-none disabled:opacity-100"
             >
-              <span className="truncate">{payLabel}</span>
+              <span className="truncate">{openLabel}</span>
             </button>
           ) : (
             <a

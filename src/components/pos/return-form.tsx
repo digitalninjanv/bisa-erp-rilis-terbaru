@@ -352,8 +352,8 @@ export function ReturnForm({
                 aria-pressed={reason === preset}
                 className={
                   reason === preset
-                    ? "h-11 rounded-full bg-foreground px-3 text-[11px] font-medium text-background"
-                    : "h-11 rounded-full border border-border bg-card px-3 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "h-11 rounded-full bg-foreground px-3 text-[12px] font-medium text-background"
+                    : "h-11 rounded-full border border-border bg-card px-3 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
                 }
               >
                 {preset}
@@ -377,7 +377,7 @@ export function ReturnForm({
           </p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <label className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Jenis</span>
+              <span className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Jenis</span>
               <select
                 value={type}
                 onChange={(event) => {
@@ -394,7 +394,7 @@ export function ReturnForm({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Pengembalian</span>
+              <span className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Pengembalian</span>
               <select
                 value={refundMethod}
                 onChange={(event) => setRefundMethod(event.target.value as typeof refundMethod)}

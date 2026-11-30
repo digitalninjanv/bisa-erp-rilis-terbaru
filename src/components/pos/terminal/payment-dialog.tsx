@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ComponentProps, type CSSProperties } from "react";
+import { useEffect, type ComponentProps, type CSSProperties, type RefObject } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { PaymentPanel } from "@/components/pos/payment-panel";
 
@@ -17,6 +17,7 @@ export function PaymentDialog({
   onClose,
   themeStyle,
   tenderedInputId = "pos-tendered-input",
+  finalFocus,
   ...panelProps
 }: Omit<
   PaymentPanelProps,
@@ -27,6 +28,7 @@ export function PaymentDialog({
   onClose: () => void;
   themeStyle?: CSSProperties;
   tenderedInputId?: string;
+  finalFocus?: RefObject<HTMLElement | null>;
 }) {
   const { setHoldOpen, ...panel } = panelProps;
   const cashActive = panel.single?.type === "cash";
@@ -67,6 +69,7 @@ export function PaymentDialog({
         style={themeStyle}
         showCloseButton={false}
         onKeyDown={handleDialogKeyDown}
+        finalFocus={finalFocus}
       >
         <DialogTitle className="sr-only">Pembayaran</DialogTitle>
         <PaymentPanel

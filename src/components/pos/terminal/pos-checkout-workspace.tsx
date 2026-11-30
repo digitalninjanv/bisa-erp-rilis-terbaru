@@ -17,8 +17,8 @@ export function PosCheckoutWorkspace({
   cartProps,
   onOpenPayment,
   onHold,
-  payDisabled,
-  payLabel,
+  openDisabled,
+  openLabel,
   sessionOpen,
   mobile = false,
   onClose,
@@ -26,8 +26,8 @@ export function PosCheckoutWorkspace({
   cartProps: CartPanelProps;
   onOpenPayment: () => void;
   onHold: () => void;
-  payDisabled: boolean;
-  payLabel: string;
+  openDisabled: boolean;
+  openLabel: string;
   sessionOpen: boolean;
   mobile?: boolean;
   onClose?: () => void;
@@ -49,8 +49,8 @@ export function PosCheckoutWorkspace({
           <PaymentFooter
             total={cartProps.total}
             cartCount={cartProps.cart.length}
-            payDisabled={payDisabled}
-            payLabel={payLabel}
+            openDisabled={openDisabled}
+            openLabel={openLabel}
             sessionOpen={sessionOpen}
             onOpen={onOpenPayment}
             onHold={onHold}
@@ -64,16 +64,16 @@ export function PosCheckoutWorkspace({
 function PaymentFooter({
   cartCount,
   total,
-  payDisabled,
-  payLabel,
+  openDisabled,
+  openLabel,
   sessionOpen,
   onOpen,
   onHold,
 }: {
   cartCount: number;
   total: number;
-  payDisabled: boolean;
-  payLabel: string;
+  openDisabled: boolean;
+  openLabel: string;
   sessionOpen: boolean;
   onOpen: () => void;
   onHold: () => void;
@@ -98,10 +98,10 @@ function PaymentFooter({
           <button
             type="button"
             onClick={onOpen}
-            disabled={payDisabled}
+            disabled={openDisabled}
             className={primaryClass}
           >
-            {payLabel}
+            {openLabel}
           </button>
         ) : (
           <a href="/app/pos/sesi" className={primaryClass}>
