@@ -55,7 +55,7 @@ export default async function SessionHistoryDetailPage({
       >
         <ArrowLeft className="size-3.5" /> Kembali ke riwayat sesi
       </Link>
-      <PageHeader
+      <PageHeader compact
         eyebrow="POS"
         title="Rincian sesi kas"
         description={`${session.userName ?? "Kasir"}${session.branchName ? ` · ${session.branchName}` : ""} · dibuka ${formatDateTime(session.openedAt)}`}

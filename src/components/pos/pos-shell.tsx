@@ -1,0 +1,296 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import {
+  ArrowLeft,
+  CloudOff,
+  History,
+  LayoutDashboard,
+  Menu,
+  MonitorSmartphone,
+  MoreHorizontal,
+  PauseCircle,
+  ReceiptText,
+  RotateCcw,
+  ShoppingCart,
+  Tag,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { UserMenu } from "@/components/shell/user-menu";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import type { CompanyContext } from "@/lib/session";
+
+const PRIMARY = [
+  { href: "/app/pos", label: "Kasir", icon: ShoppingCart },
+  { href: "/app/pos/retur", label: "Retur", icon: RotateCcw },
+  { href: "/app/pos/riwayat", label: "Riwayat", icon: ReceiptText },
+  { href: "/app/pos/ditahan", label: "Ditahan", icon: PauseCircle },
+  { href: "/app/pos/sesi", label: "Sesi", icon: Wallet },
+] as const;
+
+const MOBILE_PRIMARY = [
+  { href: "/app/pos", label: "Kasir", icon: ShoppingCart },
+  { href: "/app/pos/retur", label: "Retur", icon: RotateCcw },
+  { href: "/app/pos/riwayat", label: "Riwayat", icon: ReceiptText },
+  { href: "/app/pos/sesi", label: "Sesi", icon: Wallet },
+] as const;
+
+const MORE = [
+  { href: "/app/pos/ditahan", label: "Pesanan ditahan", icon: PauseCircle },
+  { href: "/app/pos/offline", label: "Peninjauan offline", icon: CloudOff },
+  { href: "/app/pos/piutang", label: "Piutang pelanggan", icon: Users },
+  { href: "/app/pos/promo", label: "Promo penjualan", icon: Tag },
+  { href: "/app/pos/grup", label: "Kelompok harga", icon: Users },
+  { href: "/app/pos/terminal", label: "Terminal desktop", icon: MonitorSmartphone },
+] as const;
+
+const TITLES: Record<string, string> = {
+  "/app/pos/sesi": "Sesi kas",
+  "/app/pos/riwayat": "Riwayat transaksi",
+  "/app/pos/retur": "Retur penjualan",
+  "/app/pos/ditahan": "Pesanan ditahan",
+  "/app/pos/offline": "Peninjauan offline",
+  "/app/pos/piutang": "Piutang pelanggan",
+  "/app/pos/promo": "Promo penjualan",
+  "/app/pos/grup": "Kelompok harga",
+  "/app/pos/terminal": "Terminal desktop",
+};
+
+function isActive(pathname: string, href: string) {
+  return href === "/app/pos" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function PosShell({ ctx, children }: { ctx: CompanyContext; children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const isTerminal = pathname === "/app/pos";
+  const title = TITLES[pathname] ?? "POS";
+
+  function goBack() {
+    // Kontrak POS: back selalu ke terminal, bukan ke halaman ERP
+    // sebelumnya atau keluar dari aplikasi.
+    router.push("/app/pos");
+  }
+
+  return (
+    <div
+      className="pos-native-shell min-h-dvh bg-[var(--pos-canvas)] text-[var(--pos-ink)]"
+      style={
+        {
+          "--pos-canvas": "#e7ddcc",
+          "--pos-panel": "#fffdf8",
+          "--pos-tray": "#dfd3bf",
+          "--pos-surface-alt": "#f4ecdd",
+          "--pos-command": "#064e3b",
+          "--pos-command-fg": "#ffffff",
+          "--pos-command-muted": "#c7e0d4",
+          "--pos-gold": "#f3b63f",
+          "--pos-gold-soft": "#fde68a",
+          "--pos-gold-ink": "#3f2c05",
+          "--pos-ink": "#1c1917",
+          "--pos-muted": "#4f4a42",
+          "--pos-border-strong": "#6f6658",
+          "--background": "#fffdf8",
+          "--foreground": "#1c1917",
+          "--card": "#fffdf8",
+          "--card-foreground": "#1c1917",
+          "--primary": "#047857",
+          "--primary-foreground": "#ffffff",
+          "--border": "#c9bca8",
+          "--input": "#8a7d6c",
+          "--ring": "#b7791f",
+        } as React.CSSProperties
+      }
+    >
+      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-[88px] flex-col bg-[var(--pos-command)] text-[var(--pos-command-fg)] md:flex xl:w-[220px]">
+        <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-3 xl:px-4">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--pos-gold)] text-base font-black text-[var(--pos-gold-ink)]">
+            b
+          </span>
+          <div className="min-w-0 leading-tight xl:block">
+            <p className="hidden truncate text-[13px] font-bold xl:block">POS</p>
+            <p className="hidden truncate text-[10px] text-[var(--pos-command-muted)] xl:block">
+              {ctx.company.name}
+            </p>
+          </div>
+        </div>
+
+        <nav aria-label="Navigasi POS" className="flex-1 space-y-1 p-2">
+          {PRIMARY.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[10px] font-semibold transition-colors xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[13px]",
+                  active
+                    ? "bg-white/12 text-[var(--pos-gold-soft)]"
+                    : "text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white",
+                )}
+              >
+                <Icon className="size-5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+
+          <div className="my-2 border-t border-white/10" />
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            className="flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-[10px] font-semibold text-[var(--pos-command-muted)] transition-colors hover:bg-white/8 hover:text-white xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[13px]"
+          >
+            <MoreHorizontal className="size-5 shrink-0" aria-hidden="true" />
+            <span className="truncate">Lainnya</span>
+          </button>
+        </nav>
+
+        <div className="border-t border-white/10 p-2 xl:p-3">
+          <div className="hidden items-center gap-2 xl:flex">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--pos-gold)] text-[11px] font-bold text-[var(--pos-gold-ink)]">
+              {ctx.user.name.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[12px] font-semibold">{ctx.user.name}</p>
+              <p className="truncate text-[10px] text-[var(--pos-command-muted)]">{ctx.roleName}</p>
+            </div>
+          </div>
+          <Link
+            href="/app"
+            className="mt-2 flex min-h-10 items-center justify-center gap-2 rounded-lg text-[10px] font-medium text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white xl:justify-start xl:px-2 xl:text-[12px]"
+          >
+            <LayoutDashboard className="size-4" aria-hidden="true" />
+            <span className="truncate xl:hidden">ERP</span>
+            <span className="hidden truncate xl:inline">Dashboard ERP</span>
+          </Link>
+        </div>
+      </aside>
+
+      <div className="flex min-h-dvh min-w-0 flex-col md:pl-[88px] xl:pl-[220px]">
+        {!isTerminal ? (
+          <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-[var(--pos-border-strong)] bg-[var(--pos-panel)] px-3 md:px-4">
+            <button
+              type="button"
+              onClick={goBack}
+              aria-label="Kembali ke kasir"
+              className="grid size-11 shrink-0 place-items-center rounded-lg text-[var(--pos-ink)] hover:bg-[var(--pos-tray)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)]"
+            >
+              <ArrowLeft className="size-5" aria-hidden="true" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-[15px] font-bold">{title}</h1>
+              <p className="truncate text-[11px] text-[var(--pos-muted)]">
+                {ctx.user.name} · {ctx.roleName}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              aria-label="Menu lainnya"
+              className="grid size-11 shrink-0 place-items-center rounded-lg text-[var(--pos-ink)] hover:bg-[var(--pos-tray)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)] md:hidden"
+            >
+              <Menu className="size-5" aria-hidden="true" />
+            </button>
+          </header>
+        ) : null}
+
+        <main className={cn("min-w-0 flex-1", !isTerminal && "px-3 pb-24 pt-3 md:px-4 md:pb-6 md:pt-4")}>
+          {children}
+        </main>
+
+        {!isTerminal ? (
+          <nav
+            aria-label="Navigasi POS bawah"
+            className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[var(--pos-border-strong)] bg-[var(--pos-panel)] pb-[env(safe-area-inset-bottom)] md:hidden"
+          >
+            {MOBILE_PRIMARY.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold",
+                    active ? "text-[var(--pos-command)]" : "text-[var(--pos-muted)]",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "grid h-7 w-10 place-items-center rounded-full",
+                      active && "bg-[var(--pos-gold-soft)]",
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  {item.label}
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[var(--pos-muted)]"
+            >
+              <span className="grid h-7 w-10 place-items-center rounded-full">
+                <MoreHorizontal className="size-5" aria-hidden="true" />
+              </span>
+              Lainnya
+            </button>
+          </nav>
+        ) : null}
+      </div>
+
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent side="right" className="w-[min(92vw,360px)] gap-0 p-0">
+          <SheetHeader className="border-b border-border px-4 py-3">
+            <SheetTitle className="text-[15px]">Menu POS</SheetTitle>
+          </SheetHeader>
+          <nav aria-label="Menu POS lainnya" className="p-2">
+            {MORE.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMoreOpen(false)}
+                  className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-[13px] font-medium hover:bg-muted"
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              );
+            })}
+            <div className="my-2 border-t border-border" />
+            <Link
+              href="/app"
+              onClick={() => setMoreOpen(false)}
+              className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-[13px] font-medium text-muted-foreground hover:bg-muted"
+            >
+              <LayoutDashboard className="size-4" aria-hidden="true" />
+              Dashboard ERP
+            </Link>
+            <div className="mt-2 border-t border-border pt-2">
+              <UserMenu
+                name={ctx.user.name}
+                email={ctx.user.email}
+                role={ctx.roleName}
+                showSettings={ctx.permissions.includes("settings.manage")}
+                signOutNext="/app/pos"
+              />
+            </div>
+          </nav>
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}

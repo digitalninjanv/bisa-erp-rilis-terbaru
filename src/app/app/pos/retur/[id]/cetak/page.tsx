@@ -6,7 +6,6 @@ import { requirePermissionPage } from "@/lib/session";
 import { formatIDR, formatQty } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { ReceiptPrint } from "@/components/pos/receipt-print";
-import { PosBackLink } from "@/components/pos/pos-back-link";
 import { PrintFooter, PrintHeader, PrintShell } from "@/components/print/print-shell";
 import { documentQrDataUrl } from "@/components/print/qr";
 import { paperSpec, toPrintSettings } from "@/components/print/types";
@@ -54,7 +53,6 @@ export default async function SaleReturnVoucherPage({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PosBackLink />
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[13px] text-muted-foreground">Bukti retur penjualan</p>

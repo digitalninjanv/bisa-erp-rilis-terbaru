@@ -22,7 +22,7 @@ export default async function HeldPage() {
 
   return (
     <div>
-      <PageHeader
+      <PageHeader compact
         eyebrow="POS"
         title="Pesanan ditahan"
         description="Keranjang yang disimpan sementara. Stok belum berkurang sampai pembayaran diselesaikan."

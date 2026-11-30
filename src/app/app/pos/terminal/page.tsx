@@ -20,7 +20,6 @@ import {
   TerminalCreateForm,
   TerminalRowActions,
 } from "@/components/pos/terminal-admin-panel";
-import { PosBackLink } from "@/components/pos/pos-back-link";
 
 export const metadata = { title: "Terminal Desktop POS" };
 export const dynamic = "force-dynamic";
@@ -51,8 +50,7 @@ export default async function PosTerminalPage() {
 
   return (
     <div className="space-y-4">
-      <PosBackLink />
-      <PageHeader
+      <PageHeader compact
         title="Terminal Desktop POS"
         description="Komputer kasir yang menjalankan aplikasi Bisa POS desktop (Tauri). Pasangkan terminal dengan kode sekali pakai dari supervisor; token perangkat tersimpan di keychain OS terminal dan dapat dicabut kapan pun dari sini."
       />

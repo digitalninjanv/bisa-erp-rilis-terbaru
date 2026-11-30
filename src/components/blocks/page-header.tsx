@@ -14,6 +14,7 @@ export function PageHeader({
   description,
   actions,
   className,
+  compact = false,
 }: {
   /**
    * @deprecated A-25 U1 (ARAH-DESAIN-A25 §2.2/§3.2): eyebrow halaman
@@ -26,6 +27,8 @@ export function PageHeader({
   description?: string;
   actions?: React.ReactNode;
   className?: string;
+  /** Shell POS sudah menyediakan judul di app bar; jangan ulangi h1. */
+  compact?: boolean;
 }) {
   void eyebrow;
   // CT-06: the page header is screen chrome (title + action buttons) —
@@ -33,6 +36,28 @@ export function PageHeader({
   const text = description?.trim();
   const shortText = text && text.length <= SHORT_DESCRIPTION_MAX ? text : null;
   const longText = text && text.length > SHORT_DESCRIPTION_MAX ? text : null;
+  if (compact) {
+    return (
+      <div className={cn("page-header no-print mb-4 flex flex-wrap items-center justify-between gap-3", className)}>
+        <div className="min-w-0">
+          {shortText ? (
+            <p className="max-w-2xl text-[12px] leading-5 text-muted-foreground">{shortText}</p>
+          ) : null}
+          {longText ? (
+            <details className="group">
+              <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1 text-[12px] font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">
+                <Info className="size-3.5" />
+                Penjelasan halaman
+                <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
+              </summary>
+              <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-muted-foreground">{longText}</p>
+            </details>
+          ) : null}
+        </div>
+        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      </div>
+    );
+  }
   return (
     <div className={cn("page-header no-print mb-5 flex flex-wrap items-end justify-between gap-3", className)}>
       <div className="min-w-0">

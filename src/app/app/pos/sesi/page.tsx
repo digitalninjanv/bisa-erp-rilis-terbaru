@@ -11,7 +11,6 @@ import { can } from "@/lib/permissions";
 import { d } from "@/lib/money";
 import { PageHeader } from "@/components/blocks/page-header";
 import { SessionManager } from "@/components/pos/session-manager";
-import { PosBackLink } from "@/components/pos/pos-back-link";
 
 export const metadata = { title: "Sesi kas" };
 export const dynamic = "force-dynamic";
@@ -52,8 +51,7 @@ export default async function SessionPage() {
 
   return (
     <div>
-      <PosBackLink />
-      <PageHeader
+      <PageHeader compact
         eyebrow="POS"
         title="Sesi kas"
         description="Buka dan tutup laci kas, catat setoran/penarikan, dan rekonsiliasi uang fisik."

@@ -18,7 +18,6 @@ import { FilterChips } from "@/components/blocks/search-form";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { PaymentForm } from "@/components/akuntansi/payment-form";
-import { PosBackLink } from "@/components/pos/pos-back-link";
 
 export const metadata = { title: "Piutang pelanggan" };
 export const dynamic = "force-dynamic";
@@ -112,8 +111,7 @@ export default async function PosReceivablesPage({
 
   return (
     <div>
-      <PosBackLink />
-      <PageHeader
+      <PageHeader compact
         eyebrow="POS"
         title="Piutang pelanggan"
         description="Tagihan terbuka dari penjualan tempo. Terima pembayaran langsung dari sini; klik nomor dokumen untuk melihat rincian penjualan."

@@ -16,17 +16,17 @@ test("menu terminal memuat Retur dan halaman retur punya jalan kembali", async (
   await retur.click();
 
   await expect(page.getByRole("heading", { name: "Retur penjualan" })).toBeVisible();
-  await page.getByRole("link", { name: "Kembali ke kasir" }).click();
+  await page.getByRole("button", { name: "Kembali ke kasir" }).click();
   await expect(page).toHaveURL(/\/app\/pos$/);
 });
 
 test("sesi kas dan peninjauan offline punya jalan kembali ke kasir", async ({ page }) => {
   await page.goto("/app/pos/sesi");
-  await page.getByRole("link", { name: "Kembali ke kasir" }).click();
+  await page.getByRole("button", { name: "Kembali ke kasir" }).click();
   await expect(page).toHaveURL(/\/app\/pos$/);
 
   await page.goto("/app/pos/offline");
-  await page.getByRole("link", { name: "Kembali ke kasir" }).click();
+  await page.getByRole("button", { name: "Kembali ke kasir" }).click();
   await expect(page).toHaveURL(/\/app\/pos$/);
 });
 

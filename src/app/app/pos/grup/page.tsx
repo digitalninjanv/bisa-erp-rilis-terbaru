@@ -19,7 +19,7 @@ export default async function PosGroupsPage() {
 
   return (
     <div>
-      <PageHeader
+      <PageHeader compact
         eyebrow="POS"
         title="Kelompok harga"
         description="Harga khusus hanya aktif saat kelompok dipilih di kasir. Tanpa kelompok, semua produk memakai harga normal."

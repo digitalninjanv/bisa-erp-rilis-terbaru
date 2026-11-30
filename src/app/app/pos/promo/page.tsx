@@ -23,7 +23,7 @@ export default async function PosPromotionsPage() {
 
   return (
     <div>
-      <PageHeader
+      <PageHeader compact
         eyebrow="POS"
         title="Promo penjualan"
         description="Atur promo diskon otomatis untuk kasir Web dan Desktop berdasarkan produk atau minimal total belanja."

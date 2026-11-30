@@ -745,7 +745,8 @@
    ERP lain. Warna aksi tetap mengikuti preferensi Hijau/Teal/Biru/Odoo;
    --pos-command diturunkan dari --pos-action-deep milik tema aktif. */
 .pos-terminal-root,
-.pos-terminal-surface {
+.pos-terminal-surface,
+.pos-native-shell {
   color-scheme: light;
   /* Kontras (dihitung terhadap pasangan yang dipakai):
      putih / command bawaan #065f46 = 7.68:1 (fallback #064e3b = 9.72:1),

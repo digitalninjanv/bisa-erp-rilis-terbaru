@@ -16,7 +16,6 @@ import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { OfflineResolveButtons } from "@/components/pos/offline-review-panel";
-import { PosBackLink } from "@/components/pos/pos-back-link";
 
 export const metadata = { title: "Peninjauan Offline POS" };
 export const dynamic = "force-dynamic";
@@ -47,8 +46,7 @@ export default async function PosOfflinePage({
 
   return (
     <div>
-      <PosBackLink />
-      <PageHeader
+      <PageHeader compact
         eyebrow="POS"
         title="Peninjauan Sinkronisasi Offline"
         description="Penjualan offline yang tidak dapat disinkronkan otomatis — konflik stok tidak dipaksakan masuk. Supervisor dapat memposting ulang, menyelesaikan pada harga struk offline / ke sesi asal yang tertutup, menandai selesai, atau membuang dengan catatan; semua tindakan teraudit. Antrean lokal terminal web hanya mencakup produk yang sudah dimuat; katalog penuh offline ada di aplikasi desktop POS."

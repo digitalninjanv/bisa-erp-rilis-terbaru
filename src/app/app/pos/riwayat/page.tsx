@@ -48,7 +48,7 @@ export default async function SalesHistoryPage({
 
   return (
     <div>
-      <PageHeader
+      <PageHeader compact
         eyebrow="POS"
         title="Riwayat transaksi"
         description="Semua nota penjualan, status pembayaran, cetak ulang, retur, dan pembatalan dengan otorisasi."
@@ -76,14 +76,16 @@ export default async function SalesHistoryPage({
           yang sama seperti daftar berdialog di U3/U4). */}
       <DataList
         kpis={
-          <SummaryStrip
-            items={[
-              { label: "Transaksi", value: formatNumber(data.summary.transactions), hint: "Periode terpilih" },
-              { label: "Penjualan", value: formatIDR(data.summary.total), hint: "Setelah diskon & pembulatan" },
-              { label: "Diskon", value: formatIDR(data.summary.discount), hint: "Diskon baris & pelanggan" },
-              { label: "Rata-rata / nota", value: formatIDR(data.summary.average), hint: "Nilai transaksi rata-rata" },
-            ]}
-          />
+          <div className="hidden lg:block">
+            <SummaryStrip
+              items={[
+                { label: "Transaksi", value: formatNumber(data.summary.transactions), hint: "Periode terpilih" },
+                { label: "Penjualan", value: formatIDR(data.summary.total), hint: "Setelah diskon & pembulatan" },
+                { label: "Diskon", value: formatIDR(data.summary.discount), hint: "Diskon baris & pelanggan" },
+                { label: "Rata-rata / nota", value: formatIDR(data.summary.average), hint: "Nilai transaksi rata-rata" },
+              ]}
+            />
+          </div>
         }
         toolbar={
           <>
