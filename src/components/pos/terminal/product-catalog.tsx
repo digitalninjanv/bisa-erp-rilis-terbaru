@@ -193,7 +193,7 @@ export function ProductCatalog(props: {
           role="status"
           aria-live="polite"
           className={cn(
-            "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-1.5 text-[11px]",
+            "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-[10px] sm:gap-x-3 sm:px-3 sm:text-[11px]",
             sessionOpen
               ? "border-[var(--pos-border-strong)] bg-[var(--pos-panel)] text-[var(--pos-muted)]"
               : "border-tone-amber/40 bg-tone-amber-soft text-tone-amber",
@@ -213,8 +213,8 @@ export function ProductCatalog(props: {
                 : "tertutup"}
             </strong>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
+          <span aria-hidden="true" className="hidden sm:inline">·</span>
+          <span className="hidden sm:inline">
             Gudang{" "}
             <strong className="font-semibold">
               {warehouses.find((row) => row.id === selectedWarehouse)?.name ?? "—"}

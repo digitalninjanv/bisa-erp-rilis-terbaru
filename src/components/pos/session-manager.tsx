@@ -450,7 +450,7 @@ export function SessionManager({
                     );
                   })}
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-3">
+                <div className="sticky bottom-16 z-10 -mx-4 mt-3 flex flex-wrap items-center gap-3 border-t border-border bg-[var(--pos-panel)] px-4 py-2 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
                   <p className="text-[12px]">
                     Total dihitung:{" "}
                     <span className="num text-[14px] font-semibold">{formatIDR(countedTotal)}</span>
@@ -489,7 +489,7 @@ export function SessionManager({
                     </dd>
                   </div>
                 </dl>
-                <div className="mt-3 flex flex-wrap items-end gap-3">
+                <div className="sticky bottom-16 z-10 -mx-4 mt-3 flex flex-wrap items-end gap-3 border-t border-border bg-[var(--pos-panel)] px-4 py-2 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
                   <label className="min-w-[220px] flex-1 space-y-1">
                     <span className="block text-[11px] font-medium text-muted-foreground">
                       {reasonRequired

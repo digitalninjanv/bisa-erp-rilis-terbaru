@@ -220,7 +220,7 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold",
+                    "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold",
                     active ? "text-[var(--pos-command)]" : "text-[var(--pos-muted)]",
                   )}
                 >
@@ -239,7 +239,7 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
-              className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[var(--pos-muted)]"
+              className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-[var(--pos-muted)]"
             >
               <span className="grid h-7 w-10 place-items-center rounded-full">
                 <MoreHorizontal className="size-5" aria-hidden="true" />

@@ -28,11 +28,11 @@ Status: disetujui untuk eksekusi
 
 | Item | Langkah | Verifikasi |
 |---|---|---|
-| B1 | Riwayat mobile: sembunyikan KPI, filter dalam disclosure/sheet, list dimulai di atas fold | Screenshot 390; e2e |
+| B1 | Riwayat mobile: sembunyikan KPI, filter dalam disclosure/sheet, list dimulai di atas fold | Screenshot 390; e2e  selesai — KPI disembunyikan, filter dilipat; daftar di atas fold |
 | B2 | Riwayat desktop: pertahankan tabel, perkecil chrome header | Screenshot 1440 selesai |
-| B3 | Sesi: wizard tutup 2 langkah dengan sticky action dan input denominasi lebih besar | E2E sesi; screenshot |
+| B3 | Sesi: wizard tutup 2 langkah dengan sticky action dan input denominasi lebih besar | E2E sesi; screenshot  sebagian — sticky action + 2 langkah; numpad penuh belum |
 | B4 | Retur: page header native + list row; form tetap satu alur | E2E retur selesai |
-| B5 | Form/table: target 44px, label ≥12px, angka tabular; tidak ada overflow | Axe/overflow |
+| B5 | Form/table: target 44px, label ≥12px, angka tabular; tidak ada overflow | Axe/overflow  sebagian — target 44px dan label; audit tipografi menyeluruh belum |
 | B6 | Terminal: status strip tidak wrap di 1024; command bar lebih ringkas | Screenshot 1024 selesai |
 
 ## Phase C — Motion & state
@@ -60,3 +60,5 @@ Status: disetujui untuk eksekusi
 ## Log
 
 - 30 November 2026: PosShell native (sidebar/rail/bottom nav), app bar back, compact page headers, theme POS, mobile history KPI disembunyikan. Unit POS 214, unit penuh 1.324, build+typecheck, e2e navigasi 4/4, e2e Gudang/table/UI 10/10.
+
+- 30 November 2026: PosShell adaptif (sidebar 220px/rail 88px/bottom nav 5 item), app bar back, compact header, filter riwayat dilipat, sticky aksi tutup sesi, status strip mobile dipadatkan. Unit POS 214, unit penuh 1.324, e2e 13/13, build+typecheck.

@@ -13,6 +13,7 @@ import { Pagination } from "@/components/blocks/pagination";
 import { FilterChips } from "@/components/blocks/search-form";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { SalesHistoryTable } from "@/components/pos/sales-history-table";
+import { PosFilterDisclosure } from "@/components/pos/pos-filter-disclosure";
 
 export const metadata = { title: "Riwayat transaksi" };
 export const dynamic = "force-dynamic";
@@ -98,27 +99,31 @@ export default async function SalesHistoryPage({
                 params.q || params.status || params.from || params.to ? "/app/pos/riwayat" : undefined
               }
             >
-              <DateRangeField
-                from={{ name: "from", defaultValue: from }}
-                to={{ name: "to", defaultValue: to }}
-              />
+              <PosFilterDisclosure
+                active={Boolean(params.from || params.to || params.status)}
+              >
+                <DateRangeField
+                  from={{ name: "from", defaultValue: from }}
+                  to={{ name: "to", defaultValue: to }}
+                />
+                <div className="mt-2">
+                  <FilterChips
+                    basePath="/app/pos/riwayat"
+                    param="status"
+                    value={params.status}
+                    q={params.q}
+                    params={{ from, to }}
+                    options={[
+                      { label: "Semua", value: "" },
+                      { label: "Selesai", value: "completed" },
+                      { label: "Ditahan", value: "held" },
+                      { label: "Batal", value: "void" },
+                      { label: "Retur", value: "returned" },
+                    ]}
+                  />
+                </div>
+              </PosFilterDisclosure>
             </DataListToolbar>
-            <div className="mt-2">
-              <FilterChips
-                basePath="/app/pos/riwayat"
-                param="status"
-                value={params.status}
-                q={params.q}
-                params={{ from, to }}
-                options={[
-                  { label: "Semua", value: "" },
-                  { label: "Selesai", value: "completed" },
-                  { label: "Ditahan", value: "held" },
-                  { label: "Batal", value: "void" },
-                  { label: "Retur", value: "returned" },
-                ]}
-              />
-            </div>
           </>
         }
         isEmpty={data.list.rows.length === 0}
