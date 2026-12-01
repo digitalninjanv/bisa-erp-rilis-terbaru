@@ -377,10 +377,11 @@ async function loadPendingAdjustmentForDecision(
 
 export async function approveStockAdjustment(
   tx: Tx,
-  input: { companyId: string; userId: string; documentId: string },
+  input: { companyId: string; userId: string; userRole?: string | null; documentId: string },
 ) {
   const doc = await loadPendingAdjustmentForDecision(tx, input.companyId, input.documentId);
-  if (doc.createdBy === input.userId) {
+  const canSelfApprove = input.userRole === "owner" || input.userRole === "admin";
+  if (doc.createdBy === input.userId && !canSelfApprove) {
     throw new AppError(
       "FORBIDDEN",
       "Pembuat dokumen tidak dapat menyetujui dokumennya sendiri. Minta pengguna lain yang memiliki izin mengelola gudang untuk memeriksa dan menyetujuinya.",

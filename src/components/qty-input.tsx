@@ -36,6 +36,9 @@ export function QtyInput({
   min,
   max,
   "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
+  "aria-required": ariaRequired,
 }: {
   value: string;
   onChange: (canonical: string) => void;
@@ -51,6 +54,10 @@ export function QtyInput({
   min?: string;
   max?: string;
   "aria-label"?: string;
+  /** UX-22: atribut dari `Field` diteruskan ke input internal. */
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  "aria-required"?: boolean;
 }) {
   const autoId = useId();
   const inputId = id ?? autoId;
@@ -58,6 +65,8 @@ export function QtyInput({
   const limits: QtyLimits = { decimals, min, max };
   const [text, setText] = useState(() => formatQtyText(value, limits));
   const [error, setError] = useState<string | null>(null);
+  const describedBy =
+    [ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(" ") || undefined;
   const lastEmitted = useRef(value);
 
   // External reset (e.g. the parent form re-initialised the quantity).
@@ -134,8 +143,9 @@ export function QtyInput({
         placeholder={placeholder}
         disabled={disabled}
         aria-label={ariaLabel}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
+        aria-invalid={error || ariaInvalid ? true : undefined}
+        aria-describedby={describedBy}
+        aria-required={ariaRequired}
         className={cn(
           "num h-11 w-full rounded-md border border-input bg-background px-2.5 text-right text-[13px] outline-none focus:border-ring disabled:opacity-50 lg:h-9",
           error && "border-destructive",

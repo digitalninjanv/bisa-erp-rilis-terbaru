@@ -10,6 +10,10 @@ export type ImportField =
   | "name"
   | "barcode"
   | "category"
+  | "openingWarehouse"
+  | "openingUnit"
+  | "openingCost"
+  | "openingDate"
   | "unit"
   | "supplier"
   | "costPrice"
@@ -232,4 +236,43 @@ export function normalizeBarcode(value: unknown): string | null {
     return (combined.slice(0, intPart.length + exp) + "." + combined.slice(intPart.length + exp)).slice(0, 60);
   }
   return text.slice(0, 60);
+}
+
+/**
+ * Normalisasi tanggal sel impor ke ISO (YYYY-MM-DD). Menerima ISO,
+ * DD/MM/YYYY, dan DD-MM-YYYY; tanggal kalender yang tidak nyata
+ * (mis. 31/02/2026) ditolak. Mengembalikan null bila tak terbaca.
+ */
+export function normalizeImportDate(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  const text = String(value).trim();
+  if (!text) return null;
+  let year: number;
+  let month: number;
+  let day: number;
+  const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (iso) {
+    year = Number(iso[1]);
+    month = Number(iso[2]);
+    day = Number(iso[3]);
+  } else if (dmy) {
+    day = Number(dmy[1]);
+    month = Number(dmy[2]);
+    year = Number(dmy[3]);
+  } else {
+    return null;
+  }
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }

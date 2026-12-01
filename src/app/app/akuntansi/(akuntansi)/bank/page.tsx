@@ -3,7 +3,7 @@ import { ArrowRightLeft, Landmark } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { listBankTransfers } from "@/server/bank-transfers";
 import { listAccountBalances } from "@/server/reports";
-import { listCashBankIds } from "@/server/accounting";
+import { listCashBankIds, listCashBankReportAccounts } from "@/server/accounting";
 import { requirePermissionPage } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { formatIDR } from "@/lib/money";
@@ -35,7 +35,7 @@ export default async function BankPage({
   const to = params.to || todayISO();
 
   const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
-    const [balances, transfers, cashBankIds] = await Promise.all([
+    const [balances, transfers, cashBankIds, reportCashBankIds] = await Promise.all([
       listAccountBalances(tx, ctx.company.id),
       // A-24 T4: fungsi baca bernama (ARS1-01) — tiap transfer kini
       // membawa jurnal pembentuknya untuk kolom Jurnal di bawah.
@@ -48,13 +48,23 @@ export default async function BankPage({
         createdBy: params.user,
       }),
       // A-27 B2: keanggotaan kas/bank dari kelas akun (listCashBankIds),
-      // bukan lagi tiga akun pemetaan cash/bank/qris.
+      // bukan lagi tiga akun pemetaan cash/bank/qris. Himpunan aktif
+      // dipakai untuk form/posting.
       listCashBankIds(tx, ctx.company.id),
+      // ACC-11: daftar saldo memakai himpunan laporan yang juga memuat
+      // rekening nonaktif — saldonya masih ada di neraca.
+      listCashBankReportAccounts(tx, ctx.company.id),
     ]);
-    return { balances, transfers, cashBankIds };
+    return {
+      balances,
+      transfers,
+      cashBankIds,
+      reportCashBankIds: new Set(reportCashBankIds.map((row) => row.id)),
+    };
   });
 
-  const cashAccounts = data.balances.filter((row) => data.cashBankIds.has(row.id));
+  const cashAccounts = data.balances.filter((row) => data.reportCashBankIds.has(row.id));
+  const activeCashAccounts = data.balances.filter((row) => data.cashBankIds.has(row.id));
   const equityAccounts = data.balances.filter((row) => row.type === "equity" && row.isPostable);
   const totalCash = cashAccounts.reduce((acc, row) => acc + row.balance, 0);
   const activeTransfers = data.transfers.filter((row) => row.status !== "void");
@@ -91,13 +101,13 @@ export default async function BankPage({
         <div className="space-y-3">
           <div id="transfer-bank" className="scroll-mt-20">
             <BankTransferForm
-              accounts={cashAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name, balance: row.balance }))}
+              accounts={activeCashAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name, balance: row.balance }))}
               today={todayISO()}
             />
           </div>
           {equityAccounts.length > 0 ? (
             <CapitalForm
-              cashAccounts={cashAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name }))}
+              cashAccounts={activeCashAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name }))}
               equityAccounts={equityAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name }))}
               today={todayISO()}
             />
@@ -129,7 +139,14 @@ export default async function BankPage({
             {cashAccounts.map((row) => (
               <li key={row.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
                 <div className="min-w-0">
-                  <p className="truncate text-[12px] font-medium">{row.name}</p>
+                  <p className="truncate text-[12px] font-medium">
+                    {row.name}
+                    {!row.isActive ? (
+                      <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        Nonaktif
+                      </span>
+                    ) : null}
+                  </p>
                   <p className="num text-[11px] text-muted-foreground">
                     {row.code} · {accountTypeLabel(row.type)}
                   </p>

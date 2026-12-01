@@ -20,6 +20,7 @@ import {
 } from "@/lib/gudang/adjustment-prefill";
 import { d, formatIDR, formatQty } from "@/lib/money";
 import { labelClass, fieldClass } from "@/components/blocks/field-classes";
+import { UnsavedChangesGuard } from "@/components/blocks/use-unsaved-changes-guard";
 
 // FIX-P1 (AK4-02): jenis "Retur ke pemasok" DICABUT dari formulir ini.
 // Jalur lamanya mendebit Utang Usaha tanpa alokasi penerimaan (risiko
@@ -150,9 +151,11 @@ export function AdjustmentForm({
     initial?.batchNumber ? `Batch: ${initial.batchNumber}` : "",
   );
   const [lines, setLines] = useState<DocLine[]>(() => (initial ? [initialLine(initial)] : []));
+  const [draftResetKey, setDraftResetKey] = useState(0);
   // G2 (FRM-05): busy + pemeriksaan hasil kini helper submit bersama.
   const { busy, run } = useActionRunner();
 
+  const draftValues = { warehouseId, type, date, reasonCategory, reasonDetail, costOverrideReason, notes, lines };
   const reason = composeAdjustmentReason(reasonCategory, reasonDetail);
 
   // G4: nilai dampak hidup per baris — rumus yang sama dengan gerbang
@@ -213,6 +216,7 @@ export function AdjustmentForm({
     setReasonDetail("");
     setCostOverrideReason("");
     setNotes("");
+    setDraftResetKey((value) => value + 1);
     setOpen(false);
     router.replace(successHref);
     router.refresh();
@@ -220,6 +224,7 @@ export function AdjustmentForm({
 
   return (
     <div className="rounded-lg border border-border bg-card">
+      <UnsavedChangesGuard values={draftValues} enabled={open} resetKey={draftResetKey} />
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <div>
           <h2 className="text-[13px] font-semibold">Dokumen penyesuaian</h2>
@@ -394,7 +399,7 @@ export function AdjustmentForm({
               type="button"
               onClick={submit}
               disabled={busy}
-              className="h-8 rounded-md bg-primary px-4 text-[12px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="h-11 rounded-md bg-primary px-4 text-[12px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 lg:h-9"
             >
               {busy ? "Menyimpan…" : "Posting dokumen"}
             </button>

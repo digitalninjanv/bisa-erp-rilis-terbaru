@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { FileText, Package, ReceiptText, Search, LayoutGrid } from "lucide-react";
-import { filterPalettePages, type PalettePage } from "@/lib/palette";
+import { Contact, FileText, Package, ReceiptText, Search, LayoutGrid, Truck } from "lucide-react";
+import { filterPalettePages, buildPaletteQuickActions, type PalettePage } from "@/lib/palette";
 import { searchPaletteAction } from "@/server/actions/palette";
 import type { PaletteEntity } from "@/server/palette";
 
@@ -13,10 +13,10 @@ type FlatItem = {
   label: string;
   sub: string;
   href: string;
-  icon: "page" | "product" | "sale" | "document";
+  icon: "page" | "product" | "sale" | "document" | "customer" | "supplier";
 };
 
-const GROUP_ORDER = ["Halaman", "Produk", "Nota penjualan", "Dokumen stok"] as const;
+const GROUP_ORDER = ["Aksi cepat", "Halaman", "Produk", "Nota penjualan", "Dokumen stok", "Pelanggan", "Pemasok"] as const;
 
 /**
  * A-24 T1 (SIS-12) — palet perintah Ctrl+K (pola Odoo command
@@ -26,10 +26,18 @@ const GROUP_ORDER = ["Halaman", "Produk", "Nota penjualan", "Dokumen stok"] as c
  * grup. Kasir hanya pernah melihat dunia POS — di halaman maupun
  * entitas.
  */
-const EMPTY_ENTITIES: { products: PaletteEntity[]; sales: PaletteEntity[]; documents: PaletteEntity[] } = {
+const EMPTY_ENTITIES: {
+  products: PaletteEntity[];
+  sales: PaletteEntity[];
+  documents: PaletteEntity[];
+  customers: PaletteEntity[];
+  suppliers: PaletteEntity[];
+} = {
   products: [],
   sales: [],
   documents: [],
+  customers: [],
+  suppliers: [],
 };
 
 export function CommandPalette({ pages }: { pages: PalettePage[] }) {
@@ -128,21 +136,38 @@ export function CommandPalette({ pages }: { pages: PalettePage[] }) {
   const entities = entityState.term === query.trim() ? entityState.results : EMPTY_ENTITIES;
 
   const items = useMemo<FlatItem[]>(() => {
-    const pageItems: FlatItem[] = filterPalettePages(pages, query).map((page) => ({
-      key: `page:${page.href}`,
-      group: "Halaman",
-      label: page.label,
-      sub: page.module,
-      href: page.href,
+    // UX harian: saat palet dibuka tanpa kueri, tampilkan aksi yang paling
+    // sering dipakai lebih dulu; halaman yang sama tidak diduplikasi.
+    const quick = query.trim() ? [] : buildPaletteQuickActions(pages);
+    const quickHrefs = new Set(quick.map((action) => action.href));
+    const quickItems: FlatItem[] = quick.map((action) => ({
+      key: `quick:${action.href}`,
+      group: "Aksi cepat",
+      label: action.label,
+      sub: "Pintasan harian",
+      href: action.href,
       icon: "page",
     }));
+    const pageItems: FlatItem[] = filterPalettePages(pages, query)
+      .filter((page) => !quickHrefs.has(page.href))
+      .map((page) => ({
+        key: `page:${page.href}`,
+        group: "Halaman",
+        label: page.label,
+        sub: page.module,
+        href: page.href,
+        icon: "page",
+      }));
     const toItems = (rows: PaletteEntity[], group: string, icon: FlatItem["icon"]): FlatItem[] =>
       rows.map((row) => ({ key: `${group}:${row.id}`, group, label: row.label, sub: row.sub, href: row.href, icon }));
     return [
+      ...quickItems,
       ...pageItems,
       ...toItems(entities.products, "Produk", "product"),
       ...toItems(entities.sales, "Nota penjualan", "sale"),
       ...toItems(entities.documents, "Dokumen stok", "document"),
+      ...toItems(entities.customers, "Pelanggan", "customer"),
+      ...toItems(entities.suppliers, "Pemasok", "supplier"),
     ];
   }, [pages, query, entities]);
 
@@ -155,6 +180,8 @@ export function CommandPalette({ pages }: { pages: PalettePage[] }) {
     if (icon === "product") return <Package className="size-4 shrink-0 text-muted-foreground" />;
     if (icon === "sale") return <ReceiptText className="size-4 shrink-0 text-muted-foreground" />;
     if (icon === "document") return <FileText className="size-4 shrink-0 text-muted-foreground" />;
+    if (icon === "customer") return <Contact className="size-4 shrink-0 text-muted-foreground" />;
+    if (icon === "supplier") return <Truck className="size-4 shrink-0 text-muted-foreground" />;
     return <LayoutGrid className="size-4 shrink-0 text-muted-foreground" />;
   };
 
@@ -214,7 +241,7 @@ export function CommandPalette({ pages }: { pages: PalettePage[] }) {
                     close();
                   }
                 }}
-                placeholder="Cari produk, nota, dokumen, halaman…"
+                placeholder="Cari produk, nota, pelanggan, pemasok, halaman…"
                 className="h-11 w-full bg-transparent text-[13px] outline-none"
                 aria-label="Kueri pencarian cepat"
               />
@@ -223,7 +250,7 @@ export function CommandPalette({ pages }: { pages: PalettePage[] }) {
               {items.length === 0 ? (
                 <p className="px-3 py-4 text-[12px] text-muted-foreground">
                   {query.trim().length < 2
-                    ? "Ketik minimal 2 huruf — halaman tampil langsung, produk/nota/dokumen dicari di server."
+                    ? "Ketik minimal 2 huruf — halaman tampil langsung, produk/nota/dokumen/pihak dicari di server."
                     : "Tidak ada hasil untuk pencarian ini."}
                 </p>
               ) : (

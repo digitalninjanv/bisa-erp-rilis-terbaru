@@ -1,5 +1,12 @@
 # Peta Fitur & Workflow Bisa ERP
 
+> **Snapshot 28 November 2026 — sebagian status sudah berubah.**
+> Dokumen ini titik-waktu setelah commit `7febd50`. Temuan yang sudah
+> diperbaiki (approval PO, freeze opname, void piutang, exchange, dll.)
+> tercatat di `audit/full-system/2026-11-30-audit-menyeluruh.md` dan
+> `audit/remediation/2026-11-30-full-system-remediation-status.md`.
+> Bila dokumen ini dan kode berbeda, kode + test yang berlaku.
+
 **Tanggal:** 28 November 2026  
 **Basis:** working tree setelah commit `7febd50`  
 **Sifat:** dokumen analisis dan kontrak kerja. Sumber kebenaran tetap kode + test; bila dokumen dan kode berbeda, kode yang berlaku dan perbedaannya wajib dicatat sebagai temuan.

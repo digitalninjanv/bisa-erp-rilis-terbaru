@@ -7,6 +7,7 @@ import { formatDate, todayISO } from "@/lib/format";
 import { PageHeader } from "@/components/blocks/page-header";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { DataList } from "@/components/blocks/data-list";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { FilterChips } from "@/components/blocks/search-form";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import {
@@ -112,7 +113,28 @@ export default async function OvertimeThrPage({
           />
         }
       >
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-border/70 lg:hidden">
+          {filteredRequests.map((row) => (
+            <div key={row.id} className="space-y-1.5 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold">{row.employeeName}</p>
+                  <p className="num text-[11px] text-muted-foreground">{formatDate(row.date)} · {DAY_TYPE_LABELS[row.dayType] ?? row.dayType}</p>
+                </div>
+                <StatusBadge status={row.status} label={STATUS_LABELS[row.status]} />
+              </div>
+              <div className="flex justify-between text-[11px] text-muted-foreground">
+                <span>{row.reason ?? "—"}</span>
+                <span className="num font-medium text-foreground">{row.hours} jam</span>
+              </div>
+              {row.decisionNote ? <p className="text-[11px] text-muted-foreground">{row.decisionNote}</p> : null}
+              {manageable && row.status === "pending" ? (
+                <div className="flex justify-end"><OvertimeDecisionButtons id={row.id} /></div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+        <TableScroll label="Tabel pengajuan lembur" className="hidden lg:block">
           <table className="data-table">
             <thead>
               <tr>
@@ -146,7 +168,7 @@ export default async function OvertimeThrPage({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </DataList>
 
       <section className="mt-3 overflow-hidden rounded-lg border border-border bg-card">

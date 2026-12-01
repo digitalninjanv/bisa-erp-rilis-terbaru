@@ -27,6 +27,25 @@ Status: audit read-only + perbaikan putaran ini. Temuan terbuka ada di `docs/BLO
 3. **Impor akuntansi** memerlukan izin akuntansi pada commit.
 4. **Auth URL produksi wajib HTTPS**; HTTP hanya dengan flag eksplisit.
 
+### Remediasi audit 30 November 2026
+
+- **SEC-01** — lockout 2FA native POS per akun di tabel `two_factor`
+  (5 kegagalan, 15 menit; konfigurasi `accountLockout` Better Auth).
+  Password benar tidak lagi mereset anggaran percobaan; lockout dicatat
+  ke `audit_log` (`auth.two_factor_locked`) dan log terstruktur.
+- **SEC-05** — `listEntityAuditTrail`/`listCompanyAuditTrail` meredaksi
+  `costPrice`/HPP tanpa `inventory.cost` dan angka gaji tanpa
+  `payroll.salary` sebelum baris dikirim ke halaman.
+- **SEC-06** — body login/pair/enroll POS dibatasi 4–8 KB, sync 8 MB,
+  lampiran 5 MB + overhead; pembacaan memakai stream berbatas. Izin
+  lampiran diperiksa dari query sebelum multipart dibuffer.
+- **SEC-08** — trust device menjadi opt-in (bawaan tidak dicentang) dan
+  TTL 7 hari, bukan 30 hari. Perusahaan dapat mengaktifkan
+  `company_settings.require_two_factor`; akun tanpa 2FA ditahan dari POS
+  native dan tetap dapat masuk web untuk mengaktifkannya di Keamanan akun.
+- **Cache-Control** — snapshot, pair, sync, login, dan enroll POS
+  mengirim `no-store`; error enrollment tidak lagi meneruskan pesan mentah.
+
 ## Temuan terbuka (prioritas)
 
 | ID | Risiko | Rekomendasi |

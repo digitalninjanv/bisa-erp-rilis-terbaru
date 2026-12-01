@@ -11,6 +11,7 @@ import {
 } from "@/server/reports";
 import { createLedgerCsvExport } from "@/server/reports/ledger-export-stream";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("accounting.view", "akuntansi");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.ledger", request });
   const url = new URL(request.url);
   const from = url.searchParams.get("from") || `${todayISO().slice(0, 7)}-01`;
   const to = url.searchParams.get("to") || todayISO();

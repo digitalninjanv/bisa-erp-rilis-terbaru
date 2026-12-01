@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2 } from "lucide-react";
@@ -153,9 +152,15 @@ export function ImportWizard({
   const [savingRow, setSavingRow] = useState<number | null>(null);
   const [updateExisting, setUpdateExisting] = useState(false);
   const [importStock, setImportStock] = useState(true);
+  // GUD-23: re-import berkas yang berubah tidak boleh menggandakan stok
+  // secara diam-diam. Mode "set" menyetel on-hand ke qty impor; "add"
+  // mempertahankan perilaku lama sebagai delta eksplisit.
+  const [stockMode, setStockMode] = useState<"add" | "set">("add");
   const [warehouseId, setWarehouseId] = useState(defaultWarehouseId || warehouses[0]?.id || "");
   // Tanggal cut-off migrasi; dipakai untuk gerakan stok & jurnal saldo awal.
   const [stockDate, setStockDate] = useState(todayISO());
+  // POS-IMP-02: biaya 0 hanya sah bila dikonfirmasi eksplisit.
+  const [allowZeroCost, setAllowZeroCost] = useState(false);
 
   const flow = useImportWizard<Analysis, PreviewRow, RowsFilter>({
     pageSize: ROWS_PAGE_SIZE,
@@ -164,6 +169,7 @@ export function ImportWizard({
       setFilterRowNumbers([]);
       setSelectableRowNumbers([]);
       setProblemRowNumbers([]);
+      setAllowZeroCost(false);
     },
     onRowsLoaded: (raw) => {
       const data = raw as unknown as ListData;
@@ -230,8 +236,10 @@ export function ImportWizard({
         ...base,
         updateExisting,
         importStock,
+        stockMode,
         warehouseId: warehouseId || undefined,
         date: stockDate || undefined,
+        allowZeroCost,
       }),
       successMessage: ({ imported, failed }) =>
         `Impor selesai: ${formatNumber(imported)} produk, ${formatNumber(failed)} gagal.`,
@@ -260,7 +268,7 @@ export function ImportWizard({
       {!uploaded ? (
         <ImportUploadCard
           title="Unggah file produk"
-          hint="Ekspor Accurate didukung: Harga Jual dibaca dari Def. Hrg. Jual Satuan #1, stok dari Kuantitas Saldo Awal, dan multi-satuan Satuan #2..#5 otomatis menjadi kemasan. Filter Siap impor hanya menampilkan baris lengkap (SKU, Nama, Barcode, Satuan, Harga beli > 0, Harga jual > 0); baris lain ada di Belum lengkap. Anda juga bisa memakai template Excel/CSV ERP."
+          hint="Ekspor Accurate didukung: Harga Jual dari Def. Hrg. Jual Satuan #1, stok dari Kuantitas Saldo Awal, multi-satuan Satuan #2..#5 menjadi kemasan. Jika file memuat Gudang Saldo Awal, Satuan Saldo Awal, Nilai Satuan, dan Per Tanggal, setiap baris masuk ke gudang/tanggal/biaya baris itu; SKU boleh berulang per gudang. Gudang di bawah hanya default untuk baris tanpa Gudang Saldo Awal. Filter Siap impor menampilkan baris lengkap; baris lain ada di Belum lengkap."
           templateHref="/api/import/template/products?format=xlsx"
           fileName={flow.file?.name ?? null}
           uploading={flow.uploading}
@@ -313,11 +321,25 @@ export function ImportWizard({
                   <select
                     value={warehouseId}
                     onChange={(event) => setWarehouseId(event.target.value)}
+                    aria-label="Gudang bawaan untuk baris tanpa Gudang Saldo Awal"
                     className="h-9 rounded border border-input bg-background px-1.5 text-[11px]"
                   >
                     {warehouses.map((row) => (
                       <option key={row.id} value={row.id}>{row.name}</option>
                     ))}
+                  </select>
+                ) : null}
+                {importStock ? (
+                  <select
+                    value={stockMode}
+                    onChange={(event) => setStockMode(event.target.value as "add" | "set")}
+                    className="h-9 rounded border border-input bg-background px-1.5 text-[11px]"
+                    aria-label="Mode impor stok"
+                  >
+                    <option value="add">Tambah ke stok (delta)</option>
+                    <option value="set" disabled={Boolean(flow.mapping.openingWarehouse)}>
+                      Setel ke qty impor
+                    </option>
                   </select>
                 ) : null}
                 {importStock ? (
@@ -331,6 +353,16 @@ export function ImportWizard({
                       />
                     </span>
                   </span>
+                ) : null}
+                {importStock ? (
+                  <label className="flex items-center gap-1.5" title="Biaya 0 dapat menurunkan AVCO; centang hanya bila stok memang gratis.">
+                    <input
+                      type="checkbox"
+                      checked={allowZeroCost}
+                      onChange={(event) => setAllowZeroCost(event.target.checked)}
+                    />
+                    Izinkan biaya 0
+                  </label>
                 ) : null}
               </div>
             </div>
@@ -629,16 +661,27 @@ export function ImportWizard({
         history={history}
         busy={busy}
         onCancelRequest={(jobId) => flow.setPendingCancelJob(jobId)}
+        onResume={(jobId) => void flow.resumeJob(jobId)}
         renderAction={(job) =>
           job.status === "preview" ? (
-            <button
-              type="button"
-              onClick={() => flow.setPendingCancelJob(job.id)}
-              disabled={busy}
-              className="text-destructive underline disabled:opacity-50"
-            >
-              Batalkan
-            </button>
+            <span className="inline-flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void flow.resumeJob(job.id)}
+                disabled={busy}
+                className="font-medium text-primary underline disabled:opacity-50"
+              >
+                Lanjutkan
+              </button>
+              <button
+                type="button"
+                onClick={() => flow.setPendingCancelJob(job.id)}
+                disabled={busy}
+                className="text-destructive underline disabled:opacity-50"
+              >
+                Batalkan
+              </button>
+            </span>
           ) : job.journalId ? (
             // A-24 T4: jurnal saldo awal persediaan dari
             // impor ini (bila file membawa stok awal).

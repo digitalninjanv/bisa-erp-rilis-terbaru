@@ -18,7 +18,7 @@ import { createBankTransfer } from "@/server/bank-transfers";
 import { createExpense } from "@/server/expenses";
 import { createReceipt } from "@/server/inventory";
 import { createOpeningBalance, payOpeningBalance } from "@/server/opening-balances";
-import { payPayableDocument } from "@/server/payables";
+import { payExpensePayable, payPayableDocument } from "@/server/payables";
 import { payPayableFifo } from "@/server/quick-entry";
 import { getBalanceSheet, getCashFlow, getControlReconciliation } from "@/server/reports";
 import { AppError } from "@/lib/errors";
@@ -728,6 +728,50 @@ describe("AK2-07 — rekonsiliasi kontrol vs subledger", () => {
       expect(legAfter("inventory").manualJournals.some((row) => row.amount === 50000)).toBe(true);
       // Sisi yang tidak disentuh tetap selaras.
       expect(legAfter("payable").difference).toBe(0);
+    });
+  });
+
+  it("ACC-04: beban terutang & pembayaran expenseId ikut subledger utang — selisih 0", async () => {
+    await rollbackTransaction(async (tx) => {
+      const expense = await createExpense(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        date: TODAY,
+        expenseAccountId: await accountIdByCode(tx, "6010"),
+        supplierId,
+        amount: "350000",
+        description: "Beban terutang uji kontrol",
+      });
+
+      const accrued = await getControlReconciliation(tx, ORG_ID, TODAY);
+      const payableAccrued = accrued.legs.find((row) => row.key === "payable")!;
+      // Beban terutang menambah GL Utang (kredit) dan subledger pada
+      // nilai yang sama — tanpa leg expenses selisihnya 350.000.
+      expect(payableAccrued.subledger).toBe(payableAccrued.gl);
+      expect(payableAccrued.difference).toBe(0);
+      expect(
+        payableAccrued.openDocuments.some((row) => row.title === expense.number),
+      ).toBe(true);
+
+      await fundBank(tx, "1000000");
+      await payExpensePayable(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        expenseId: expense.id,
+        date: TODAY,
+        amount: "150000",
+        accountId: await accountIdByCode(tx, "1100"),
+      });
+
+      const paid = await getControlReconciliation(tx, ORG_ID, TODAY);
+      const payablePaid = paid.legs.find((row) => row.key === "payable")!;
+      expect(payablePaid.subledger).toBe(payablePaid.gl);
+      expect(payablePaid.difference).toBe(0);
+      expect(
+        payablePaid.openDocuments.some(
+          (row) => row.title === expense.number && row.amount === 200000,
+        ),
+      ).toBe(true);
     });
   });
 });

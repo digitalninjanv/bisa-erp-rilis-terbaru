@@ -129,6 +129,7 @@ describe("V-02 — navigasi pengaturan satu pintu", () => {
       "Pemetaan akun",
       "Payroll Indonesia",
       "Kolom kustom",
+      "AI & OCR",
       "Status sistem",
     ]);
     expect(SETTINGS_NAV.map((item) => item.href)).toEqual([
@@ -143,6 +144,7 @@ describe("V-02 — navigasi pengaturan satu pintu", () => {
       "/app/pengaturan?tab=akun",
       "/app/pengaturan/payroll-indonesia",
       "/app/pengaturan?tab=kolom",
+      "/app/pengaturan?tab=ai",
       "/app/pengaturan/status",
     ]);
     expect(SETTINGS_NAV.some((item) => item.href.includes("payroll-indonesia"))).toBe(true);

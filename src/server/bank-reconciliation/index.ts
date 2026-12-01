@@ -18,6 +18,7 @@ export {
   listStatementImports,
   listStatementLines,
   markStatementImportReconciled,
+  reopenStatementImport,
 } from "./statements";
 export {
   autoMatch,

@@ -24,9 +24,12 @@ import { BalanceIndicator } from "./balance-indicator";
 import { MoneyInput } from "@/components/money-input";
 import { DateField } from "@/components/date-field";
 import { DocumentForm } from "@/components/blocks/document-form";
+import { PartyCombobox } from "@/components/blocks/party-combobox";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { ErrorSummary, type FormErrorItem } from "@/components/blocks/error-summary";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
+import { JournalAiScanButton } from "@/components/akuntansi/journal-ai-button";
 
 type Account = ComboboxAccount;
 type Line = JournalLineDraft;
@@ -39,8 +42,6 @@ export function JournalEntryForm({
   mappedAccounts,
   periods = [],
   currentYear,
-  customers = [],
-  suppliers = [],
   copyFrom,
   initialDescription = "",
   initialLines,
@@ -52,9 +53,6 @@ export function JournalEntryForm({
   /** FIX-P1 Tahap 5 (AK5-03): baris periode fiskal dari server. */
   periods?: PeriodStatusRow[];
   currentYear?: number;
-  /** A-21 (R3-09): daftar pihak untuk tag baris akun kontrol. */
-  customers?: { id: string; name: string }[];
-  suppliers?: { id: string; name: string }[];
   /** Nomor jurnal sumber saat pengguna menekan Duplikat. */
   copyFrom?: string;
   initialDescription?: string;
@@ -457,6 +455,13 @@ export function JournalEntryForm({
             <Save className="size-3.5" /> {savingDraft ? "Menyimpan…" : "Simpan draf"}
             <span className="sr-only">(Ctrl atau Command + S)</span>
           </button>
+          <JournalAiScanButton
+            onApply={(aiData) => {
+              if (aiData.date) setDate(aiData.date);
+              setDescription(aiData.description);
+              if (aiData.lines.length >= 2) setLines(aiData.lines);
+            }}
+          />
           <button
             type="button"
             onClick={submit}
@@ -526,7 +531,7 @@ export function JournalEntryForm({
           {/* A-22 K2 (UX-02): tabel penuh hanya di >=lg — di bawahnya
               editor menjadi kartu per baris (lihat blok sesudah tabel)
               agar kolom Debit/Kredit tidak terpotong di layar kecil. */}
-          <div className="hidden w-full max-w-full overflow-x-auto lg:block">
+        <TableScroll label="Tabel baris jurnal" className="hidden w-full max-w-full lg:block">
           <table className="data-table data-table-dense w-full table-fixed">
             {/* Lebar kolom dikunci agar Akun tidak mendominasi dan
                 Debit/Kredit simetris — input memenuhi selnya sendiri. */}
@@ -560,23 +565,19 @@ export function JournalEntryForm({
                       className="w-full"
                     />
                     {partyTypeForAccount(line.accountId) ? (
-                      <select
+                      <PartyCombobox
+                        kind={partyTypeForAccount(line.accountId) === "customer" ? "customer" : "supplier"}
                         value={line.partyId ?? ""}
-                        onChange={(event) =>
-                          update(index, { partyId: event.target.value || undefined })
-                        }
+                        onChange={(partyId) => update(index, { partyId: partyId || undefined })}
                         aria-label={`Pihak baris ${index + 1}`}
-                        className="mt-1 h-9 w-full rounded border border-input bg-background px-1.5 text-[11px]"
-                      >
-                        <option value="">
-                          — pihak (opsional): {partyTypeForAccount(line.accountId) === "customer" ? "pelanggan" : "pemasok"} —
-                        </option>
-                        {(partyTypeForAccount(line.accountId) === "customer" ? customers : suppliers).map((party) => (
-                          <option key={party.id} value={party.id}>
-                            {party.name}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder={`Pihak (opsional): ${partyTypeForAccount(line.accountId) === "customer" ? "pelanggan" : "pemasok"}…`}
+                        createHref={
+                          partyTypeForAccount(line.accountId) === "customer"
+                            ? "/app/gudang/pelanggan"
+                            : "/app/gudang/pemasok"
+                        }
+                        className="mt-1"
+                      />
                     ) : null}
                   </td>
                   <td className="align-middle">
@@ -634,7 +635,7 @@ export function JournalEntryForm({
               </tr>
             </tfoot>
           </table>
-        </div>
+        </TableScroll>
 
         {/* A-22 K2 (UX-02): mode kartu di bawah lg — satu kartu per
             baris jurnal (akun lebar penuh, memo, lalu Debit/Kredit
@@ -668,23 +669,19 @@ export function JournalEntryForm({
                   className="w-full"
                 />
                 {partyTypeForAccount(line.accountId) ? (
-                  <select
+                  <PartyCombobox
+                    kind={partyTypeForAccount(line.accountId) === "customer" ? "customer" : "supplier"}
                     value={line.partyId ?? ""}
-                    onChange={(event) =>
-                      update(index, { partyId: event.target.value || undefined })
-                    }
+                    onChange={(partyId) => update(index, { partyId: partyId || undefined })}
                     aria-label={`Pihak baris ${index + 1}`}
-                    className="mt-2 h-9 w-full rounded border border-input bg-background px-1.5 text-[11px]"
-                  >
-                    <option value="">
-                      — pihak (opsional): {partyTypeForAccount(line.accountId) === "customer" ? "pelanggan" : "pemasok"} —
-                    </option>
-                    {(partyTypeForAccount(line.accountId) === "customer" ? customers : suppliers).map((party) => (
-                      <option key={party.id} value={party.id}>
-                        {party.name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder={`Pihak (opsional): ${partyTypeForAccount(line.accountId) === "customer" ? "pelanggan" : "pemasok"}…`}
+                    createHref={
+                      partyTypeForAccount(line.accountId) === "customer"
+                        ? "/app/gudang/pelanggan"
+                        : "/app/gudang/pemasok"
+                    }
+                    className="mt-2"
+                  />
                 ) : null}
                 <label className="mt-2 block space-y-1">
                   <span className={labelClass}>Memo baris</span>

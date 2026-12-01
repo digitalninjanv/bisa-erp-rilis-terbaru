@@ -14,6 +14,7 @@
 import type { PackagingInput } from "@/lib/packaging";
 import {
   normalizeBarcode,
+  normalizeImportDate,
   numericCell,
   suggestMappingFor,
   type ImportField,
@@ -32,6 +33,30 @@ export const IMPORT_FIELDS: {
   { key: "name", label: "Nama barang", required: true, aliases: ["nama barang", "nama", "item name", "deskripsi", "deskripsi barang"] },
   { key: "barcode", label: "Barcode", aliases: ["barcode", "kode barcode", "upc", "upc barcode", "ean", "ean 13"] },
   { key: "category", label: "Kategori", aliases: ["kategori barang", "kategori", "category", "grup", "kelompok"], exclude: ["rincian grup"] },
+  // Accurate "Impor Barang & Jasa dengan Saldo Awal per Gudang":
+  // kolom stok per baris. Ditaruh SEBELUM field umum `unit`/`costPrice`
+  // agar pencocokan parsial "satuan" / "harga" tidak mencaplok header
+  // "Satuan Saldo Awal" / "Nilai Satuan".
+  {
+    key: "openingWarehouse",
+    label: "Gudang saldo awal",
+    aliases: ["gudang saldo awal", "gudang stok awal", "warehouse saldo awal"],
+  },
+  {
+    key: "openingUnit",
+    label: "Satuan saldo awal",
+    aliases: ["satuan saldo awal", "unit saldo awal", "uom saldo awal"],
+  },
+  {
+    key: "openingCost",
+    label: "Nilai satuan saldo awal",
+    aliases: ["nilai satuan", "nilai satuan saldo awal", "harga satuan saldo awal"],
+  },
+  {
+    key: "openingDate",
+    label: "Tanggal saldo awal",
+    aliases: ["per tanggal", "tanggal saldo awal", "tanggal stok awal"],
+  },
   { key: "unit", label: "Satuan", aliases: ["satuan", "unit", "uom", "satuan utama"] },
   { key: "supplier", label: "Pemasok", aliases: ["pemasok utama", "pemasok", "supplier", "vendor"] },
   {
@@ -134,6 +159,22 @@ export type MappedProduct = {
   salePrice: number;
   minStock: number;
   stock: number;
+  /**
+   * GUD-23: apakah sel Stok benar-benar diisi (bukan sekadar dipetakan
+   * lalu kosong). Mode "set" menolak sel kosong agar tidak mengosongkan
+   * stok produk lama tanpa disadari.
+   */
+  stockProvided: boolean;
+  /**
+   * IMP-03: presence per field. Pembaruan produk lama hanya boleh
+   * menulis harga/status/catatan yang benar-benar diisi di file —
+   * sel kosong bukan perintah untuk menghapus nilai lama.
+   */
+  costPriceProvided: boolean;
+  salePriceProvided: boolean;
+  minStockProvided: boolean;
+  notesProvided: boolean;
+  isActiveProvided: boolean;
   notes: string | null;
   /** Atribut produk; dulu commit memaksa trackStock/isActive = true. */
   trackStock: boolean;
@@ -147,6 +188,16 @@ export type MappedProduct = {
    * menyerahkannya ke `syncProductPackagings` tanpa terjemahan kedua.
    */
   packagings: PackagingInput[];
+  /**
+   * Accurate "Impor Barang & Jasa dengan Saldo Awal per Gudang":
+   * stok pada baris ini milik gudang tertentu, dihitung dalam
+   * `openingUnit`, dengan biaya per satuan itu dan tanggal movement
+   * sendiri. Null = warisan wizard/default.
+   */
+  openingWarehouse: string | null;
+  openingUnit: string | null;
+  openingCost: number | null;
+  openingDate: string | null;
 };
 
 /** Which input group a row error belongs to; analysis counts them apart. */
@@ -164,6 +215,13 @@ export function mapProductRow(
 
   const name = String(get("name") ?? "").trim();
   if (!name) return { error: "Nama barang kosong", errorKind: "name" };
+
+  // IMP-03: presence flag harus dinilai dari sel mentah — angka 0 yang
+  // sah tetap "terisi", sedangkan sel kosong bukan perintah menimpa.
+  const provided = (field: ImportField): boolean => {
+    const column = mapping[field];
+    return Boolean(column) && String(get(field) ?? "").trim() !== "";
+  };
 
   const rawSku = String(get("sku") ?? "").trim();
   const sku = (rawSku || fallbackSku).slice(0, 60);
@@ -184,6 +242,29 @@ export function mapProductRow(
   if ("error" in minStock) return { error: minStock.error, errorKind: "stock" };
   if (minStock.value < 0) {
     return { error: "Stok minimum tidak boleh negatif", errorKind: "stock" };
+  }
+
+  // ACCURATE-STOCK: biaya & tanggal saldo awal per baris. Nilai Satuan
+  // adalah biaya per `Satuan Saldo Awal`, bukan selalu per satuan dasar;
+  // konversi ke satuan dasar dilakukan saat commit setelah kemasan
+  // produk diketahui.
+  const openingCostRaw = get("openingCost");
+  const openingCostProvided = provided("openingCost");
+  const openingCostParsed = numericCell(openingCostRaw, "Nilai satuan saldo awal");
+  if ("error" in openingCostParsed) return { error: openingCostParsed.error, errorKind: "price" };
+  if (openingCostParsed.value < 0) {
+    return { error: "Nilai satuan saldo awal tidak boleh negatif", errorKind: "price" };
+  }
+  const openingDateRaw = get("openingDate");
+  let openingDate: string | null = null;
+  if (openingDateRaw !== null && openingDateRaw !== undefined && String(openingDateRaw).trim() !== "") {
+    openingDate = normalizeImportDate(openingDateRaw);
+    if (!openingDate) {
+      return {
+        error: `Tanggal saldo awal tidak terbaca: "${String(openingDateRaw).trim().slice(0, 40)}"`,
+        errorKind: "stock",
+      };
+    }
   }
 
   const attributes = parseProductAttributes(row, mapping);
@@ -213,9 +294,19 @@ export function mapProductRow(
       salePrice: salePrice.value,
       minStock: minStock.value,
       stock: stock.value,
+      stockProvided: provided("stock"),
+      costPriceProvided: provided("costPrice"),
+      salePriceProvided: provided("salePrice"),
+      minStockProvided: provided("minStock"),
+      notesProvided: provided("notes"),
+      isActiveProvided: provided("activeStatus"),
       notes: String(get("notes") ?? "").trim() || null,
       ...attributes.value,
       packagings: packagings.value,
+      openingWarehouse: String(get("openingWarehouse") ?? "").trim() || null,
+      openingUnit: String(get("openingUnit") ?? "").trim() || null,
+      openingCost: openingCostProvided ? openingCostParsed.value : null,
+      openingDate,
     },
   };
 }

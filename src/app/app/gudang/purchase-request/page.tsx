@@ -7,7 +7,6 @@ import { formatDate } from "@/lib/format";
 import {
   PR_STATUS_LABELS,
   countPurchaseRequestsByStatus,
-  listPurchaseRequestProductOptions,
   listPurchaseRequestsPage,
 } from "@/server/purchase-requests";
 import { listDepartmentOptions, listEmployeeOptions } from "@/server/hr";
@@ -39,10 +38,9 @@ export default async function PurchaseRequestPage({
       }),
       countPurchaseRequestsByStatus(tx, ctx.company.id),
     ]);
-    const productRows = await listPurchaseRequestProductOptions(tx, ctx.company.id);
     const staff = await listEmployeeOptions(tx, ctx.company.id);
     const departmentRows = await listDepartmentOptions(tx, ctx.company.id);
-    return { requestsPage, statusCounts, productRows, staff, departmentRows };
+    return { requestsPage, statusCounts, staff, departmentRows };
   });
 
   const canManage = can(ctx, "inventory.manage");
@@ -57,7 +55,6 @@ export default async function PurchaseRequestPage({
         actions={
           canManage ? (
             <PurchaseRequestForm
-              products={data.productRows}
               employees={data.staff}
               departments={data.departmentRows}
             />

@@ -375,7 +375,7 @@ export async function listPayablesPage(
         THEN 'partial' ELSE receipt.payment_status END::text AS payment_status,
       receipt.supplier_id::text AS party_id,
       supplier.name AS party_name,
-      NULL::text AS reference,
+      coalesce(receipt.supplier_invoice_number, receipt.supplier_tax_invoice_number) AS reference,
       'document'::text AS source,
       NULL::uuid AS journal_id,
       (receipt.total - receipt.paid_amount - coalesce(allocation.amount, 0))::numeric AS outstanding,

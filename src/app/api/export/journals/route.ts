@@ -7,6 +7,7 @@ import { journalSourceLabel, monthStartISO, todayISO } from "@/lib/format";
 import { csvResponse, moneyCsv, toCsv } from "@/lib/csv";
 import { xlsxResponse } from "@/lib/xlsx";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ const MAX_PAGES = 100; // plafon ekspor 10.000 jurnal per unduhan
  */
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("accounting.view", "akuntansi");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.journals", request });
   const url = new URL(request.url);
   const from = url.searchParams.get("from") || monthStartISO();
   const to = url.searchParams.get("to") || todayISO();
@@ -39,6 +41,7 @@ async function GETHandler(request: Request) {
   const createdBy = url.searchParams.get("user") || undefined;
   const format = url.searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
 
+  let totalRows = 0;
   const rows = await withCompanyReadOnly(ctx.company.id, async (tx) => {
     const all: Awaited<ReturnType<typeof listJournalEntries>>["rows"] = [];
     for (let page = 1; page <= MAX_PAGES; page += 1) {
@@ -54,11 +57,18 @@ async function GETHandler(request: Request) {
         page,
         pageSize: PAGE_SIZE,
       });
+      totalRows = result.total;
       all.push(...result.rows);
       if (all.length >= result.total || result.rows.length === 0) break;
     }
     return all;
   });
+  if (totalRows > rows.length) {
+    throw new AppError(
+      "VALIDATION",
+      `Ekspor jurnal melebihi batas ${MAX_PAGES * PAGE_SIZE} baris (${totalRows} baris). Persempit rentang tanggal atau filter, lalu unduh bertahap.`,
+    );
+  }
 
   const headers = ["Nomor", "Tanggal", "Keterangan", "Sumber", "Status", "Nilai"];
   const cells = rows.map((row) => [

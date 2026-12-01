@@ -89,10 +89,31 @@ async function replay(
 }
 
 /**
- * Replay/claim idempotensi jurnal. Mengembalikan jurnal yang sudah ada
- * bila key sama; null bila caller berhak memposting jurnal baru.
+ * Replay idempotensi tanpa mengklaim key. Dibaca SEBELUM validasi dan
+ * pemeriksaan periode: retry atas jurnal yang sudah ada selalu
+ * mengembalikan jurnal itu, bahkan bila periodenya kini sudah ditutup.
  */
-export async function replayJournalIdempotency(
+export async function findJournalIdempotencyReplay(
+  tx: Tx,
+  input: JournalIdempotencyInput,
+  key: string,
+  fingerprint: string,
+): Promise<{ id: string; number: string } | null> {
+  const existing = await findExisting(tx, input.companyId, key);
+  if (existing) return replay(tx, input.companyId, key, fingerprint, existing);
+  return null;
+}
+
+/**
+ * Klaim key SESUDAH semua validasi bisnis dan pemeriksaan periode
+ * lolos. ACC-03: klaim yang dilakukan sebelum assertPeriodOpen bertahan
+ * di transaksi walau posting gagal, sehingga fallback reversal periode
+ * tertutup selalu menemukan key yang sudah diklaim tanpa jurnal.
+ *
+ * Mengembalikan jurnal pemenang bila transaksi lain lebih dulu
+ * menyelesaikan key yang sama; null bila caller berhak memposting.
+ */
+export async function claimJournalIdempotency(
   tx: Tx,
   input: JournalIdempotencyInput,
   key: string,

@@ -23,6 +23,10 @@ import { can } from "@/lib/permissions";
 
 import { todayISO } from "@/lib/format";
 import {
+  normalizedSupplierReference,
+  requiresSupplierReference,
+} from "@/lib/gudang/stock";
+import {
   AppError,
   guard,
 } from "@/lib/errors";
@@ -42,8 +46,14 @@ const receiptSchema = z
     // G7/D-6: optional link to an open purchase order of the same supplier.
     purchaseOrderId: z.string().uuid().nullish(),
     paymentAccountId: z.string().uuid().nullish(),
+    // T1: nomor surat jalan/faktur wajib untuk pembelian (boleh bertanda
+    // "faktur menyusul" bila faktur resmi belum datang). Unik per pemasok
+    // ditegakkan domain saat posting.
     supplierInvoiceNumber: z.string().trim().max(80).nullish(),
     supplierInvoiceDate: isoDateField.optional(),
+    supplierTaxInvoiceNumber: z.string().trim().max(80).nullish(),
+    supplierTaxInvoiceDate: isoDateField.optional(),
+    taxPeriod: z.string().trim().regex(/^\d{4}-\d{2}$/, "Masa pajak harus YYYY-MM").nullish(),
     dueDate: isoDateField.optional(),
     priceVarianceReason: z.string().trim().max(500).nullish(),
     // GDG3-06: kunci idempotensi buatan form (UUID per pembukaan form).
@@ -95,6 +105,17 @@ const receiptSchema = z
         code: "custom",
         path: ["supplierId"],
         message: "Pemasok wajib dipilih untuk penerimaan pembelian.",
+      });
+    }
+    if (
+      requiresSupplierReference(source) &&
+      !normalizedSupplierReference(data.supplierInvoiceNumber)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["supplierInvoiceNumber"],
+        message:
+          "Isi No. surat jalan/faktur pemasok (boleh tulis 'FAKTUR-MENYUSUL-...' bila faktur belum datang).",
       });
     }
     if (data.paymentAccountId && source !== "purchase") {
@@ -164,6 +185,9 @@ export async function receiveStockAction(input: z.input<typeof receiptSchema>) {
         paymentAccountId: data.paymentAccountId ?? null,
         supplierInvoiceNumber: data.supplierInvoiceNumber ?? null,
         supplierInvoiceDate: data.supplierInvoiceDate ?? null,
+        supplierTaxInvoiceNumber: data.supplierTaxInvoiceNumber ?? null,
+        supplierTaxInvoiceDate: data.supplierTaxInvoiceDate ?? null,
+        taxPeriod: data.taxPeriod ?? null,
         dueDate: data.dueDate ?? null,
         priceVarianceReason: data.priceVarianceReason ?? null,
         idempotencyKey: data.idempotencyKey ?? null,
@@ -193,6 +217,9 @@ const recordReceiptInvoiceSchema = z.object({
   receiptId: z.string().uuid(),
   supplierInvoiceNumber: z.string().trim().min(1).max(80),
   supplierInvoiceDate: isoDateField.optional(),
+  supplierTaxInvoiceNumber: z.string().trim().max(80).optional(),
+  supplierTaxInvoiceDate: isoDateField.optional(),
+  taxPeriod: z.string().trim().regex(/^\d{4}-\d{2}$/, "Masa pajak harus YYYY-MM").optional(),
   dueDate: isoDateField.optional(),
 });
 
@@ -211,6 +238,9 @@ export async function recordReceiptInvoiceNumberAction(
         receiptId: data.receiptId,
         supplierInvoiceNumber: data.supplierInvoiceNumber,
         supplierInvoiceDate: data.supplierInvoiceDate,
+        supplierTaxInvoiceNumber: data.supplierTaxInvoiceNumber,
+        supplierTaxInvoiceDate: data.supplierTaxInvoiceDate,
+        taxPeriod: data.taxPeriod,
         dueDate: data.dueDate,
       }),
     );

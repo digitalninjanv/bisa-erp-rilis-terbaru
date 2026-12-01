@@ -184,6 +184,14 @@ export const companySettings = pgTable("company_settings", {
     precision: 19,
     scale: 4,
   }).default("1000000"),
+  // GUD-04: maker-checker PO. Bila terisi, PO dengan total MELEBIHI
+  // ambang tidak dapat dikirim sebelum disetujui pengguna lain. Null =
+  // approval mati (alur lama) agar perusahaan yang belum siap tidak
+  // terkunci; pemilik mengaktifkannya di Pengaturan.
+  poApprovalThreshold: numeric("po_approval_threshold", {
+    precision: 19,
+    scale: 4,
+  }),
   // POS-DISC-01 (D-10): manual line discounts above this percent of the
   // line gross require the `pos.discount` permission.
   posDiscountThresholdPercent: numeric("pos_discount_threshold_percent", { precision: 5, scale: 2 }).notNull().default("10"),
@@ -202,6 +210,11 @@ export const companySettings = pgTable("company_settings", {
   // penjualan saat koneksi putus masuk antrean lokal dan disinkronkan
   // lewat jalur checkout normal dengan kunci idempotensi per transaksi.
   posOfflineEnabled: boolean("pos_offline_enabled").notNull().default(false),
+  // SEC-08: kebijakan 2FA per perusahaan. Mati (bawaan) menjaga
+  // kompatibilitas; menyala = akun yang belum mengaktifkan 2FA tidak
+  // boleh masuk ke POS native. Pengguna tetap dapat masuk web untuk
+  // mengaktifkan 2FA di menu Keamanan akun (jalur pemulihan).
+  requireTwoFactor: boolean("require_two_factor").notNull().default(false),
   // SIM-2 S7B-2 (§4): saklar transfer antar-gudang dua tahap. Mati
   // (bawaan) = transfer satu tahap seperti sebelumnya; menyala = kirim
   // dulu (stok masuk in-transit), tujuan menerima lewat langkah terima.

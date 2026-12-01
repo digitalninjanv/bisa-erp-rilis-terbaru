@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { newUuid } from "@/lib/uuid";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Sparkles } from "lucide-react";
+import { AiIntakeDialog } from "@/components/ai/ai-intake-dialog";
+import type { AkuntansiExpenseMatchedResult } from "@/server/ai/match";
 import {
   Dialog,
   DialogContent,
@@ -166,6 +169,7 @@ function QuickEntryForm({
   const [selectedDraftId, setSelectedDraftId] = useState(initial.selectedDraftId);
   const [busyPost, setBusyPost] = useState(false);
   const [busyDraft, setBusyDraft] = useState(false);
+  const [aiScanOpen, setAiScanOpen] = useState(false);
   const idempotencyKey = useRef(newUuid());
 
   // Muat bootstrap saat pertama dibuka (di-cache di host sesudahnya);
@@ -199,6 +203,26 @@ function QuickEntryForm({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function applyAiExpense(result: AkuntansiExpenseMatchedResult) {
+    const ext = result.extracted;
+    const noteParts = [ext.vendorName, ext.description, ext.referenceNumber]
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .join(" — ");
+    setForm((current) => {
+      const next: FormState = {
+        ...current,
+        kind: "expense",
+        date: ext.documentDate || current.date,
+        amount: String(ext.grandTotal),
+        counterAccountId: result.suggestedAccount?.id ?? current.counterAccountId,
+        taxIncluded: Boolean(ext.taxAmount && ext.taxAmount > 0),
+        notes: noteParts,
+      };
+      return bootstrap ? withDefaults(next, bootstrap) : next;
+    });
+    toast.success("Struk beban berhasil diterapkan ke formulir.");
+  }
 
   function applyPayload(payload: QuickEntryPayload, draftId: string | null) {
     setForm(bootstrap ? withDefaults(payloadToForm(payload), bootstrap) : payloadToForm(payload));
@@ -453,6 +477,12 @@ function QuickEntryForm({
 
   return (
     <div className="min-w-0">
+      <AiIntakeDialog
+        open={aiScanOpen}
+        onOpenChange={setAiScanOpen}
+        docType="akuntansi_expense"
+        onApplyAkuntansiExpense={applyAiExpense}
+      />
       <DraftBar
         drafts={drafts}
         selectedDraftId={selectedDraftId}
@@ -462,7 +492,17 @@ function QuickEntryForm({
         editingDraftId={editingDraftId}
       />
 
-      <KindTabs form={form} switchKind={switchKind} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <KindTabs form={form} switchKind={switchKind} />
+        <button
+          type="button"
+          onClick={() => setAiScanOpen(true)}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+        >
+          <Sparkles className="size-3.5 text-primary" />
+          Scan Struk Beban (AI)
+        </button>
+      </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_290px]">
         <KindFields

@@ -71,7 +71,6 @@ const CASH_BANK_KINDS = [
   { value: "clearing", label: "Kliring / Settlement" },
 ];
 
-const CURRENCIES = ["IDR", "USD", "SGD", "EUR", "JPY", "CNY", "MYR", "AUD", "HKD", "GBP"];
 
 const TYPES = [
   { value: "asset", label: "Aset" },
@@ -105,7 +104,10 @@ export function AccountForm({
   const [bankAccountNumber, setBankAccountNumber] = useState(account?.bankAccountNumber ?? "");
   const [bankBranch, setBankBranch] = useState(account?.bankBranch ?? "");
   const [bankAccountHolder, setBankAccountHolder] = useState(account?.bankAccountHolder ?? "");
-  const [currency, setCurrency] = useState(account?.currency ?? "IDR");
+  // ACC-12: multi-mata-uang belum diimplementasikan (tidak ada konversi
+  // /valuasi), jadi akun baru selalu IDR. Nilai lama non-IDR tetap
+  // ditampilkan apa adanya agar tidak berubah diam-diam saat disunting.
+  const [currency] = useState(account?.currency ?? "IDR");
   // A-27 B5: state tagging — nilai tersimpan menang; akun baru (atau
   // akun lama yang belum tertag) diawali bawaan deterministik dari
   // tipe/section, sama seperti yang diterapkan server.
@@ -228,7 +230,6 @@ export function AccountForm({
       setBankAccountNumber("");
       setBankBranch("");
       setBankAccountHolder("");
-      setCurrency("IDR");
     }
     router.refresh();
   }
@@ -432,11 +433,11 @@ export function AccountForm({
                     </label>
                     <label className="space-y-1 sm:col-span-2">
                       <span className={labelClass}>Mata uang rekening</span>
-                      <select value={currency} onChange={(event) => setCurrency(event.target.value)} className={fieldClass}>
-                        {CURRENCIES.map((row) => (
-                          <option key={row} value={row}>{row}</option>
-                        ))}
-                      </select>
+                      <input value={currency} readOnly className={`${fieldClass} bg-muted/50`} />
+                      <span className="block text-[11px] text-muted-foreground">
+                        Multi-mata-uang belum didukung: saldo akun selalu diperlakukan IDR.
+                        {currency !== "IDR" ? " Akun lama non-IDR tidak dapat diubah mata uangnya." : null}
+                      </span>
                     </label>
                   </>
                 ) : null}

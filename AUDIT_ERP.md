@@ -1,5 +1,10 @@
 # AUDIT_ERP.md — Audit Menyeluruh Bisa ERP
 
+> **Snapshot 2026-11-10 — bukan status terkini.**
+> Repo kini adalah git repository (`.git` ada). Status remediasi terkini:
+> `audit/full-system/2026-11-30-audit-menyeluruh.md` dan
+> `audit/remediation/2026-11-30-full-system-remediation-status.md`.
+
 **Tanggal:** 2026-11-10
 **Repo:** `/home/najib/Downloads/bisa-erp-rilis-terbaru/bisa-erp`
 **Stack:** Next.js 16.4.5 (App Router) · React 19 · TypeScript 5 · Drizzle ORM 0.45 · PostgreSQL (`postgres` driver) · Better Auth · Tailwind 4 · shadcn/Base UI · Vitest + Playwright

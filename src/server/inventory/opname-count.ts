@@ -9,10 +9,13 @@ import {
   opnameCountSessions,
   opnameCountSnapshot,
   products,
+  stockDocumentLines,
   stockMovements,
+  type OpnameCountSnapshotRow,
 } from "@/db/schema";
 import { AppError } from "@/lib/errors";
-import { assertWarehouseOwned } from "./movements";
+import { d } from "@/lib/money";
+import { assertWarehouseOwned, lockStockQtyBatch } from "./movements";
 
 /**
  * Guard hapus produk: produk yang pernah masuk snapshot sesi hitung
@@ -196,4 +199,71 @@ export async function listOpnameCountMovementsForSession(
     startedAt: session.startedAt,
     productIds: input.productIds,
   });
+}
+
+/**
+ * GUD-02: periksa apakah stok produk pada snapshot opname berubah sejak
+ * dokumen dibuat. Bila `reconcileDrift` aktif, kembalikan jumlah produk
+ * yang bergerak agar approval tetap dapat menerapkan selisih di atas
+ * mutasi terbaru (POS/penerimaan yang berjalan saat toko buka).
+ */
+export async function checkOpnameSnapshotDrift(
+  tx: Tx,
+  input: {
+    companyId: string;
+    documentId: string;
+    documentNumber: string;
+    warehouseId: string;
+    countSnapshot: OpnameCountSnapshotRow[] | null;
+    reconcileDrift?: boolean;
+  },
+): Promise<number> {
+  const snapshot: OpnameCountSnapshotRow[] =
+    input.countSnapshot ??
+    (await tx
+      .select({
+        productId: stockDocumentLines.productId,
+        countedQty: stockDocumentLines.qtyInput,
+        systemQty: stockDocumentLines.systemQty,
+      })
+      .from(stockDocumentLines)
+      .where(
+        and(
+          eq(stockDocumentLines.companyId, input.companyId),
+          eq(stockDocumentLines.documentId, input.documentId),
+        ),
+      )
+      .then((rows) =>
+        rows
+          .filter((row) => row.systemQty !== null)
+          .map((row) => ({
+            productId: row.productId,
+            countedQty: row.countedQty,
+            systemQty: row.systemQty as string,
+            systemSource: "current" as const,
+            reason: null,
+            components: null,
+          })),
+      ));
+  const productIds = snapshot.map((row) => row.productId);
+  if (productIds.length === 0) return 0;
+  const current = await lockStockQtyBatch(
+    tx,
+    input.companyId,
+    input.warehouseId,
+    productIds,
+  );
+  const drifted = snapshot.filter((row) => {
+    const now = current.get(row.productId) ?? d(0);
+    return !now.eq(d(row.systemQty));
+  });
+  if (drifted.length > 0 && !input.reconcileDrift) {
+    throw new AppError(
+      "CONFLICT",
+      `Stok berubah setelah hitung opname ${input.documentNumber} dimulai (${drifted.length} produk). ` +
+        "Hitung ulang atau tolak dokumen ini; memposting delta lama akan membuat stok fisik dan sistem berbeda.",
+      { products: drifted.slice(0, 5).map((row) => row.productId), count: drifted.length },
+    );
+  }
+  return drifted.length;
 }

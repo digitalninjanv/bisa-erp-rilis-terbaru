@@ -117,6 +117,8 @@ const receiveSchema = z.object({
     .optional(),
   closeRemainder: z.boolean().optional(),
   differenceReason: z.string().max(300).optional(),
+  /** GUD-18: kunci idempotensi per submit form penerimaan transfer. */
+  idempotencyKey: z.string().trim().min(8).max(120).optional(),
 });
 
 export async function receiveTransferAction(input: z.input<typeof receiveSchema>) {
@@ -133,6 +135,7 @@ export async function receiveTransferAction(input: z.input<typeof receiveSchema>
         lines: data.lines,
         closeRemainder: data.closeRemainder,
         differenceReason: data.differenceReason,
+        idempotencyKey: data.idempotencyKey,
       });
       await writeAudit(tx, {
         companyId: ctx.company.id,

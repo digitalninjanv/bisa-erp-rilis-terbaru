@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  companySettings,
   journalEntries,
   products,
   purchaseOrderLines,
@@ -12,10 +13,12 @@ import {
 } from "@/db/schema";
 import { applyStockMovement, createReceipt } from "@/server/inventory";
 import {
+  approvePurchaseOrder,
   cancelPurchaseOrder,
   createPurchaseOrder,
   createPurchaseOrdersFromRecommendations,
   listPurchaseRecommendations,
+  rejectPurchaseOrder,
   sendPurchaseOrder,
 } from "@/server/purchasing";
 import { d } from "@/lib/money";
@@ -155,6 +158,82 @@ describe("purchase order (G7/D-6)", () => {
       await sendPurchaseOrder(tx, { companyId: ORG_ID, userId: USER_ID, orderId: order.id });
       const sent = await getOrder(tx, order.id);
       expect(sent.status).toBe("sent");
+    });
+  });
+
+  it("GUD-04: PO di atas ambang wajib disetujui pengguna lain sebelum dikirim", async () => {
+    await rollbackTransaction(async (tx) => {
+      const [supplier] = await twoSuppliers(tx);
+      const product = await makeProduct(tx, { supplierId: supplier.id });
+      await tx
+        .update(companySettings)
+        .set({ poApprovalThreshold: "10000" })
+        .where(eq(companySettings.companyId, ORG_ID));
+
+      const order = await createPurchaseOrder(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        supplierId: supplier.id,
+        date: todayISO(),
+        lines: [{ productId: product.id, qty: "10", unitCost: "2500" }],
+      });
+      expect((await getOrder(tx, order.id)).status).toBe("draft");
+
+      // Pembuat tidak bisa mengirim atau menyetujui sendiri.
+      await expect(
+        sendPurchaseOrder(tx, { companyId: ORG_ID, userId: USER_ID, orderId: order.id }),
+      ).rejects.toMatchObject({ code: "INVALID_STATE" });
+      await expect(
+        approvePurchaseOrder(tx, { companyId: ORG_ID, userId: USER_ID, orderId: order.id }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      const approver = "01900000-0000-7000-8000-000000000011";
+      await approvePurchaseOrder(tx, {
+        companyId: ORG_ID,
+        userId: approver,
+        orderId: order.id,
+      });
+      const [approved] = await tx
+        .select()
+        .from(purchaseOrders)
+        .where(eq(purchaseOrders.id, order.id));
+      expect(approved.approvedBy).toBe(approver);
+      expect(approved.approvedAt).not.toBeNull();
+
+      await sendPurchaseOrder(tx, { companyId: ORG_ID, userId: USER_ID, orderId: order.id });
+      expect((await getOrder(tx, order.id)).status).toBe("sent");
+
+      // PO di bawah ambang tidak memerlukan approval.
+      const small = await createPurchaseOrder(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        supplierId: supplier.id,
+        date: todayISO(),
+        lines: [{ productId: product.id, qty: "1", unitCost: "1000" }],
+      });
+      await sendPurchaseOrder(tx, { companyId: ORG_ID, userId: USER_ID, orderId: small.id });
+      expect((await getOrder(tx, small.id)).status).toBe("sent");
+
+      // Penolakan mencatat alasan dan membatalkan PO.
+      const rejected = await createPurchaseOrder(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        supplierId: supplier.id,
+        date: todayISO(),
+        lines: [{ productId: product.id, qty: "10", unitCost: "2500" }],
+      });
+      await rejectPurchaseOrder(tx, {
+        companyId: ORG_ID,
+        userId: approver,
+        orderId: rejected.id,
+        reason: "Harga belum disepakati",
+      });
+      const [cancelled] = await tx
+        .select()
+        .from(purchaseOrders)
+        .where(eq(purchaseOrders.id, rejected.id));
+      expect(cancelled.status).toBe("cancelled");
+      expect(cancelled.approvalNote).toBe("Harga belum disepakati");
     });
   });
 
@@ -400,6 +479,8 @@ describe("purchase order (G7/D-6)", () => {
       });
 
       const recommendations = await listPurchaseRecommendations(tx, ORG_ID);
+      const masked = await listPurchaseRecommendations(tx, ORG_ID, { includeCost: false });
+      expect(masked.find((row) => row.productId === lowA.id)?.costPrice).toBeNull();
       const byId = new Map(recommendations.map((row) => [row.productId, row]));
 
       // Produk menipis muncul dengan saran yang benar; yang sehat tidak.

@@ -5,16 +5,35 @@ import {
   products,
   purchaseOrderLines,
   purchaseOrders,
-  stockOnHand,
   suppliers,
 } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { d, toDb } from "@/lib/money";
-import { costPerBaseUnit, suggestedPackagingLabel, toBaseQty } from "@/lib/packaging";
+import { costPerBaseUnit, toBaseQty } from "@/lib/packaging";
 import { writeAudit } from "@/server/audit";
 import { listPackagingsForProducts, resolveLinePackagings } from "@/server/catalog";
+import {
+  listPurchaseRecommendations as listRecommendations,
+  type PurchaseRecommendation,
+} from "./purchasing/recommendations";
+
+export {
+  listPurchaseRecommendations,
+  type PurchaseRecommendation,
+} from "./purchasing/recommendations";
 import { claimIdempotencyKey } from "@/server/idempotency";
 import { nextDocumentNumber } from "@/server/sequences";
+import {
+  isPurchaseOrderApprovalRequired,
+  purchaseOrderApprovalThreshold,
+} from "./purchasing/approval";
+
+export {
+  approvePurchaseOrder,
+  isPurchaseOrderApprovalRequired,
+  purchaseOrderApprovalThreshold,
+  rejectPurchaseOrder,
+} from "./purchasing/approval";
 
 /**
  * Purchase orders (G7/D-6). A PO is a commitment document: creating or
@@ -239,6 +258,13 @@ export async function sendPurchaseOrder(
     throw new AppError(
       "INVALID_STATE",
       `Pesanan pembelian ${order.number} berstatus ${PURCHASE_ORDER_STATUS_LABELS[order.status] ?? order.status} dan tidak dapat dikirim. Hanya PO draft yang dapat dikirim.`,
+    );
+  }
+  const threshold = await purchaseOrderApprovalThreshold(tx, input.companyId);
+  if (isPurchaseOrderApprovalRequired(order.total, threshold) && !order.approvedBy) {
+    throw new AppError(
+      "INVALID_STATE",
+      `Pesanan pembelian ${order.number} bernilai di atas ambang approval dan belum disetujui. Minta pengguna lain menyetujuinya di Persetujuan gudang sebelum dikirim.`,
     );
   }
   await tx
@@ -497,121 +523,6 @@ export async function releaseReceiptFromPurchaseOrder(
     );
 }
 
-export type PurchaseRecommendation = {
-  productId: string;
-  sku: string;
-  name: string;
-  totalStock: string;
-  onOrderQty: string;
-  minStock: string;
-  suggestedQty: string;
-  /** S6: petunjuk "≈ X Dus" dari kemasan bawaan beli (display-only). */
-  suggestedPackaging: string | null;
-  costPrice: string;
-  supplierId: string | null;
-  supplierName: string | null;
-};
-
-/**
- * Purchase recommendations (D-6): the canonical low-stock definition (D-4)
- * applied to effective stock (on-hand + remaining qty on open POs in
- * draft/sent/partial status) — prevents double-ordering goods already on order.
- */
-export async function listPurchaseRecommendations(
-  tx: Tx,
-  companyId: string,
-): Promise<PurchaseRecommendation[]> {
-  const [rows, openPoRows] = await Promise.all([
-    tx
-      .select({
-        productId: products.id,
-        sku: products.sku,
-        name: products.name,
-        minStock: products.minStock,
-        costPrice: products.costPrice,
-        supplierId: products.supplierId,
-        supplierName: suppliers.name,
-        totalStock: sql<string>`coalesce(sum(${stockOnHand.qty}), 0)`,
-      })
-      .from(products)
-      .leftJoin(stockOnHand, eq(stockOnHand.productId, products.id))
-      .leftJoin(suppliers, eq(products.supplierId, suppliers.id))
-      .where(
-        and(
-          eq(products.companyId, companyId),
-          eq(products.isActive, true),
-          eq(products.trackStock, true),
-        ),
-      )
-      .groupBy(
-        products.id,
-        products.sku,
-        products.name,
-        products.minStock,
-        products.costPrice,
-        products.supplierId,
-        suppliers.name,
-      )
-      .orderBy(asc(products.name)),
-    tx
-      .select({
-        productId: purchaseOrderLines.productId,
-        pendingQty: sql<string>`coalesce(sum(greatest(0, ${purchaseOrderLines.qty} - ${purchaseOrderLines.receivedQty})), 0)`,
-      })
-      .from(purchaseOrderLines)
-      .innerJoin(purchaseOrders, eq(purchaseOrderLines.orderId, purchaseOrders.id))
-      .where(
-        and(
-          eq(purchaseOrders.companyId, companyId),
-          inArray(purchaseOrders.status, ["draft", "sent", "partial"]),
-        ),
-      )
-      .groupBy(purchaseOrderLines.productId),
-  ]);
-
-  const onOrderByProduct = new Map(openPoRows.map((row) => [row.productId, d(row.pendingQty)]));
-  const recommendations: PurchaseRecommendation[] = [];
-  for (const row of rows) {
-    const totalStock = d(row.totalStock);
-    const onOrderQty = onOrderByProduct.get(row.productId) ?? d(0);
-    const effectiveStock = totalStock.plus(onOrderQty);
-    const minStock = d(row.minStock);
-    if (!effectiveStock.lte(minStock)) continue;
-    const suggested = d(2).mul(minStock).minus(effectiveStock);
-    if (!suggested.gt(0)) continue;
-    recommendations.push({
-      productId: row.productId,
-      sku: row.sku,
-      name: row.name,
-      totalStock: toDb(totalStock),
-      onOrderQty: toDb(onOrderQty),
-      minStock: toDb(minStock),
-      suggestedQty: toDb(suggested),
-      suggestedPackaging: null,
-      costPrice: row.costPrice,
-      supplierId: row.supplierId,
-      supplierName: row.supplierName,
-    });
-  }
-  // S6: petunjuk kemasan bawaan beli per produk rekomendasi — hanya
-  // kemasan AKTIF yang ditandai bawaan beli yang dipakai (kemasan
-  // terbesar atau yang lain tidak ditebak).
-  if (recommendations.length > 0) {
-    const packagings = await listPackagingsForProducts(
-      tx,
-      companyId,
-      recommendations.map((row) => row.productId),
-    );
-    for (const row of recommendations) {
-      const def = (packagings.get(row.productId) ?? []).find(
-        (pack) => pack.isActive && pack.isDefaultPurchase,
-      );
-      row.suggestedPackaging = suggestedPackagingLabel(row.suggestedQty, def ?? null);
-    }
-  }
-  return recommendations;
-}
-
 /**
  * Turn selected recommendations into draft POs, one per primary supplier
  * (D-6). Products without a primary supplier cannot be ordered yet and
@@ -635,9 +546,9 @@ export async function createPurchaseOrdersFromRecommendations(
     throw new AppError("VALIDATION", "Pilih minimal satu produk untuk dibuatkan PO.");
   }
   const wanted = new Set(input.productIds);
-  const recommendations = (await listPurchaseRecommendations(tx, input.companyId)).filter((row) =>
-    wanted.has(row.productId),
-  );
+  const recommendations = (
+    await listRecommendations(tx, input.companyId, { includeCost: true })
+  ).filter((row) => wanted.has(row.productId));
   // R-11: a selected product that dropped out of the recommendation
   // list because its stock recovered is reported in its own category
   // instead of failing the whole request (or vanishing silently).
@@ -681,7 +592,7 @@ export async function createPurchaseOrdersFromRecommendations(
       lines: group.map((row) => ({
         productId: row.productId,
         qty: row.suggestedQty,
-        unitCost: row.costPrice,
+        unitCost: row.costPrice ?? "0",
       })),
     });
     orders.push({

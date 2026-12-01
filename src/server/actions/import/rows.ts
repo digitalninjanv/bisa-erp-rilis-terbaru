@@ -273,10 +273,91 @@ export async function updateImportRowAction(input: z.input<typeof editRowSchema>
   });
 }
 
-export async function cancelImportAction(jobId: string) {
+/**
+ * IMP-04: lanjutkan job impor yang tertinggal di tengah jalan. Job
+ * "preview" yang sebagian barisnya sudah imported tetap dapat dibuka
+ * kembali; yang dikembalikan adalah metadata + progres sehingga wizard
+ * dapat memuat ulang baris pending dan melanjutkan commit tanpa
+ * mengunggah berkas (dan tanpa menambah stok ganda).
+ */
+export async function resumeImportAction(jobId: string) {
   return guard(async () => {
     const ctx = await requirePermissionInModule("import.manage", "gudang");
     const data = parseInput(z.string().uuid(), jobId);
+    return withCompany(ctx.company.id, async (tx) => {
+      const [job] = await tx
+        .select()
+        .from(importJobs)
+        .where(and(eq(importJobs.companyId, ctx.company.id), eq(importJobs.id, data)))
+        .limit(1);
+      if (!job) throw new AppError("NOT_FOUND", "Job impor tidak ditemukan.");
+      if (job.status === "completed") {
+        throw new AppError("INVALID_STATE", "Job impor ini sudah selesai dan tidak dapat dilanjutkan.");
+      }
+      if (job.status === "cancelled") {
+        throw new AppError("INVALID_STATE", "Job impor ini sudah dibatalkan dan tidak dapat dilanjutkan.");
+      }
+
+      const statusRows = await tx
+        .select({ status: importRows.status, value: count() })
+        .from(importRows)
+        .where(and(eq(importRows.companyId, ctx.company.id), eq(importRows.jobId, job.id)))
+        .groupBy(importRows.status);
+      const countByStatus = new Map(statusRows.map((row) => [row.status, row.value]));
+      const pending = countByStatus.get("pending") ?? 0;
+      if (pending === 0) {
+        throw new AppError(
+          "INVALID_STATE",
+          "Tidak ada baris pending pada job ini. Job tanpa sisa baris tidak perlu dilanjutkan.",
+        );
+      }
+
+      const mapping = ((job.mapping ?? {}) as Record<string, string | undefined>) ?? {};
+      // jsonb tidak menjamin urutan kunci; susun header dari kunci baris
+      // (sampel) dengan kolom yang sudah dipetakan lebih dulu agar
+      // pemilih pemetaan tetap masuk akal saat job dibuka kembali.
+      const sampleRows = await tx
+        .select({ data: importRows.data })
+        .from(importRows)
+        .where(and(eq(importRows.companyId, ctx.company.id), eq(importRows.jobId, job.id)))
+        .orderBy(asc(importRows.rowNumber))
+        .limit(20);
+      const headers = [
+        ...new Set([
+          ...Object.values(mapping).filter((value): value is string => Boolean(value)),
+          ...sampleRows.flatMap((row) => Object.keys((row.data ?? {}) as Record<string, unknown>)),
+        ]),
+      ];
+      const summary = (job.summary ?? {}) as Record<string, unknown>;
+
+      return {
+        jobId: job.id,
+        fileName: job.fileName,
+        sheet: typeof summary.sheet === "string" ? summary.sheet : "data",
+        totalRows: job.totalRows,
+        headers,
+        mapping: Object.fromEntries(
+          Object.entries(mapping).filter(([, value]) => Boolean(value)),
+        ) as Record<string, string>,
+        progress: {
+          pending,
+          imported: countByStatus.get("imported") ?? 0,
+          skipped: countByStatus.get("skipped") ?? 0,
+          failed: countByStatus.get("error") ?? 0,
+        },
+      };
+    });
+  });
+}
+
+export async function cancelImportAction(
+  jobId: string,
+  options?: { allowPartial?: boolean },
+) {
+  return guard(async () => {
+    const ctx = await requirePermissionInModule("import.manage", "gudang");
+    const data = parseInput(z.string().uuid(), jobId);
+    const allowPartial = options?.allowPartial === true;
     const result = await withCompany(ctx.company.id, async (tx) => {
       const [job] = await tx
         .select()
@@ -287,11 +368,18 @@ export async function cancelImportAction(jobId: string) {
       if (job.status === "cancelled") {
         throw new AppError("INVALID_STATE", "Job impor ini sudah dibatalkan.");
       }
+      if (job.status === "completed") {
+        throw new AppError(
+          "CONFLICT",
+          "Impor ini sudah selesai; job selesai tidak dapat dibatalkan.",
+        );
+      }
 
-      // GD-P2-8: membatalkan tidak boleh menghapus jejak. Bila sebagian
-      // baris sudah ter-commit, produk/stoknya sudah masuk dan menghapus
-      // riwayatnya akan menghilangkan bukti impor — tolak dengan
-      // ringkasan dampak dan arahkan ke koreksi yang sah.
+      // IMP-04: menghentikan impor parsial sah dan tidak menghapus jejak:
+      // baris yang sudah imported (beserta produk/stok/jurnalnya) tetap
+      // tersimpan, hanya sisa baris pending yang dihentikan. Tanpa
+      // konfirmasi eksplisit, tetap tolak agar klik tidak sengaja tidak
+      // menyembunyikan data yang sudah masuk.
       const [importedRow] = await tx
         .select({ value: count() })
         .from(importRows)
@@ -303,7 +391,7 @@ export async function cancelImportAction(jobId: string) {
           ),
         );
       const importedCount = importedRow?.value ?? 0;
-      if (job.status === "completed" || importedCount > 0) {
+      if (importedCount > 0 && !allowPartial) {
         const summary = (job.summary ?? {}) as Record<string, unknown>;
         const stockValue = Number(summary.importedStockValue ?? 0);
         const stockNote =
@@ -312,18 +400,17 @@ export async function cancelImportAction(jobId: string) {
             : "";
         throw new AppError(
           "CONFLICT",
-          `Impor ini tidak bisa dibatalkan: ${importedCount} baris sudah ter-commit menjadi produk${stockNote}. ` +
-            "Membatalkan sekarang akan menghilangkan jejak audit impor sementara produk dan stoknya tetap ada. " +
-            "Koreksi yang sah: nonaktifkan produk hasil impor dari daftar produk, atau buat dokumen penyesuaian stok untuk mengeluarkan stoknya.",
+          `Impor ini tidak bisa dibatalkan diam-diam: ${importedCount} baris sudah ter-commit${stockNote}. ` +
+            "Konfirmasikan penghentian impor parsial untuk menghentikan sisa baris pending; produk/stok yang sudah masuk tetap tersimpan sebagai jejak dan tidak dihapus.",
         );
       }
 
-      // Belum ada yang ter-commit: tandai batal, jangan hapus. Baris
-      // pending ikut berstatus "cancelled"; baris yang sudah berstatus
-      // akhir (skipped/error) mempertahankan riwayatnya sendiri.
+      // Tandai batal, jangan hapus. Baris pending ikut "cancelled";
+      // baris yang sudah berstatus akhir (imported/skipped/error)
+      // mempertahankan riwayatnya sendiri.
       const cancelledRows = await tx
         .update(importRows)
-        .set({ status: "cancelled", error: "Impor dibatalkan" })
+        .set({ status: "cancelled", error: allowPartial && importedCount > 0 ? "Impor parsial dihentikan" : "Impor dibatalkan" })
         .where(
           and(
             eq(importRows.companyId, ctx.company.id),
@@ -341,13 +428,21 @@ export async function cancelImportAction(jobId: string) {
       await writeAudit(tx, {
         companyId: ctx.company.id,
         userId: ctx.user.id,
-        action: "import.cancel",
+        action: allowPartial && importedCount > 0 ? "import.cancel.partial" : "import.cancel",
         entityType: "import_job",
         entityId: data,
-        after: { fileName: job.fileName, cancelledRows: cancelledRows.length },
+        after: {
+          fileName: job.fileName,
+          cancelledRows: cancelledRows.length,
+          retainedImportedRows: importedCount,
+        },
       });
 
-      return { status: "cancelled" as const, cancelledRows: cancelledRows.length };
+      return {
+        status: "cancelled" as const,
+        cancelledRows: cancelledRows.length,
+        retainedImportedRows: importedCount,
+      };
     });
     revalidatePath("/app/gudang/impor");
     return result;

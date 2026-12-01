@@ -4,7 +4,11 @@ import { Download, Printer, Users } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { listCashBankIds } from "@/server/accounting";
 import { listLinkedJournals } from "@/server/catalog";
-import { getPayrollRunDetail } from "@/server/hr";
+import {
+  getPayrollRecap,
+  getPayrollRunDetail,
+  summarizePayrollRecap,
+} from "@/server/hr";
 import { listAccountBalances } from "@/server/reports";
 import { requirePermissionPage } from "@/lib/session";
 import { can } from "@/lib/permissions";
@@ -39,7 +43,10 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
   const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
     const detail = await getPayrollRunDetail(tx, ctx.company.id, id);
     if (!detail) return null;
-    const [cashIds, balances, journals] = await Promise.all([
+    const [recap, cashIds, balances, journals] = await Promise.all([
+      // HR-12: rekap setoran memakai pembaca yang sama dengan ekspor —
+      // halaman & CSV tidak boleh berbeda angka.
+      getPayrollRecap(tx, ctx.company.id, id),
       // A-27 B2: himpunan akun pembayaran gaji dari kelas kas/bank.
       listCashBankIds(tx, ctx.company.id),
       listAccountBalances(tx, ctx.company.id),
@@ -49,14 +56,21 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
     ]);
     return {
       ...detail,
+      recap,
+      deposit: summarizePayrollRecap(recap),
       journals,
       cashAccounts: balances.filter((row) => cashIds.has(row.id)),
     };
   });
 
   if (!data) notFound();
-  const { run, items, lines, cashAccounts } = data;
-  const hasStatutory = lines.length > 0;
+  const { run, items, lines, cashAccounts, deposit } = data;
+  const hasStatutory = lines.some(
+    (line) =>
+      line.category === "statutory_employee" ||
+      line.category === "statutory_employer" ||
+      line.category === "tax",
+  );
   const statutoryByItem = new Map<string, { pph21: string; employeeTotal: string; details: string }>();
   for (const item of items) {
     const itemLines = lines.filter((line) => line.itemId === item.id);
@@ -91,7 +105,7 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
               <Printer className="size-3.5" /> Cetak slip gaji
             </Link>
           ) : null}
-          {hasStatutory && canSalaryDoc ? (
+          {hasStatutory && canSalaryDoc && run.status !== "void" ? (
             <a
               href={`/api/export/payroll?runId=${run.id}&format=xlsx`}
               className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-3 text-[12px] transition-colors hover:bg-muted"
@@ -122,11 +136,22 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
                   { label: "Total bruto", value: formatIDR(run.totalGross) },
                   { label: "Potongan", value: formatIDR(run.totalDeductions) },
                   { label: "Potongan kasbon", value: formatIDR(run.totalAdvanceDeductions) },
+                  { label: "Cicilan pinjaman", value: formatIDR(run.totalLoanDeductions) },
                   ...(hasStatutory
                     ? [
+                        { label: "Penghasilan bruto pajak", value: formatIDR(deposit.taxGross) },
                         { label: "PPh 21 dipotong", value: formatIDR(run.totalPph21) },
                         { label: "Iuran BPJS pekerja", value: formatIDR(run.totalStatutoryEmployee) },
-                        { label: "Beban BPJS perusahaan", value: formatIDR(run.totalEmployerContributions) },
+                        { label: "Iuran perusahaan (beban kas)", value: formatIDR(deposit.employerCost) },
+                        { label: "Iuran JKP (bukan beban kas)", value: formatIDR(deposit.jkpEmployer) },
+                        {
+                          label: "Total setoran PPh/BPJS",
+                          value: formatIDR(
+                            d(deposit.statutoryEmployee)
+                              .plus(deposit.employerCost)
+                              .plus(deposit.pph21),
+                          ),
+                        },
                       ]
                     : []),
                   { label: "Total bersih", value: formatIDR(run.totalNet) },
@@ -153,6 +178,15 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
         )
       }
     >
+      {run.status === "void" ? (
+        <div className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-[12px]">
+          <p className="font-semibold text-destructive">DIBATALKAN</p>
+          <p className="mt-0.5 text-muted-foreground">
+            Run {run.number} sudah dibatalkan. Slip dan rekap setoran run ini bukan dokumen sah;
+            ekspor rekap ditolak dan slip dicetak dengan tanda DIBATALKAN.
+          </p>
+        </div>
+      ) : null}
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex items-center gap-1.5 border-b border-border px-4 py-3">
           <Users className="size-3.5 text-muted-foreground" />
@@ -171,6 +205,7 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
                     {hasStatutory ? <th className="text-right">BPJS pekerja</th> : null}
                     {hasStatutory ? <th className="text-right">PPh 21</th> : null}
                     <th className="text-right">Potongan kasbon</th>
+                    <th className="text-right">Pinjaman</th>
                     <th className="text-right">Bersih</th>
                   </>
                 ) : null}
@@ -205,6 +240,7 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
                           </td>
                         ) : null}
                         <td className="num text-right text-[12px] text-destructive">{formatIDR(row.advanceDeduction)}</td>
+                        <td className="num text-right text-[12px] text-destructive">{formatIDR(row.loanDeduction)}</td>
                         <td className="num text-right font-medium">{formatIDR(row.net)}</td>
                       </>
                     ) : null}

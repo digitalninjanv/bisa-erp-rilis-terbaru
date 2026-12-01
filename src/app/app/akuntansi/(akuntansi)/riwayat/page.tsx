@@ -167,6 +167,12 @@ export default async function AccountingHistoryPage({
       // CORE-06: feed akuntansi tidak boleh membocorkan event HR/payroll
       // (termasuk nominal pinjaman) ke pembaca tanpa izin HR.
       excludeEntityTypes: canSeeHr ? undefined : [...HR_AUDIT_ENTITY_TYPES],
+      // SEC-05: HPP dan angka gaji adalah field sensitif — redaksi di
+      // server sebelum baris dikirim ke komponen tampilan.
+      redact: {
+        cost: !can(ctx, "inventory.cost"),
+        salary: !can(ctx, "payroll.salary"),
+      },
       page,
       pageSize: LIST_PAGE_SIZE,
     }),

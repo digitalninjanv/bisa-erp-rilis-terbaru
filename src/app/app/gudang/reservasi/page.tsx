@@ -1,5 +1,5 @@
 import { withCompanyReadOnly } from "@/db/tenant";
-import { listProductOptions, listWarehouseOptions } from "@/server/catalog";
+import { listWarehouseOptions } from "@/server/catalog";
 import { requirePermissionPage } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { formatDate } from "@/lib/format";
@@ -48,9 +48,8 @@ export default async function ReservasiPage({
       countReservationsSummary(tx, ctx.company.id),
     ]);
     const inTransit = await getInTransitSummary(tx, ctx.company.id);
-    const productRows = await listProductOptions(tx, ctx.company.id);
     const warehouseRows = await listWarehouseOptions(tx, ctx.company.id);
-    return { reservationsPage, summary, inTransit, productRows, warehouseRows };
+    return { reservationsPage, summary, inTransit, warehouseRows };
   });
 
   const canManage = can(ctx, "inventory.manage");
@@ -65,7 +64,7 @@ export default async function ReservasiPage({
         description="Reservasi menahan stok untuk penjualan yang akan datang: stok tersedia di POS berkurang, stok fisik dan ledger tidak berubah. Kedaluwarsa berlaku otomatis saat dibaca."
         actions={
           canManage ? (
-            <ReservationForm products={data.productRows} warehouses={data.warehouseRows} />
+            <ReservationForm warehouses={data.warehouseRows} />
           ) : null
         }
       />

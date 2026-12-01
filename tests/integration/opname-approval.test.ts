@@ -230,6 +230,143 @@ describe("approval opname (F-02)", () => {
     });
   });
 
+  it("GUD-02: stok bergerak setelah hitung — termasuk baris selisih nol — memblokir approval", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000" });
+      const warehouse = await defaultWarehouse(tx);
+      // Produk A dihitung cocok (tidak punya baris dokumen); produk B
+      // selisih. Tanpa snapshot lengkap, drift pada A tak terlihat.
+      const productA = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "10000",
+        qty: "10",
+        label: "ZERO-DIFF",
+      });
+      const productB = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "10000",
+        qty: "10",
+        label: "DIFF",
+      });
+
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        lines: [
+          { productId: productA.id, countedQty: 10 },
+          { productId: productB.id, countedQty: 0, reason: "Barang hilang" },
+        ],
+      });
+      expect(created.status).toBe("pending");
+
+      const [doc] = await tx
+        .select()
+        .from(stockDocuments)
+        .where(eq(stockDocuments.id, created.id));
+      expect(doc.countSnapshot).toHaveLength(2);
+      expect(doc.countSnapshot?.find((row) => row.productId === productA.id)).toMatchObject({
+        countedQty: "10.0000",
+        systemQty: "10.0000",
+      });
+
+      // Stok A bergerak setelah dokumen pending dibuat. A tidak punya
+      // baris stock_document_lines, jadi hanya snapshot lengkap yang
+      // dapat mendeteksinya.
+      await applyStockMovement(tx, {
+        companyId: ORG_ID,
+        warehouseId: warehouse.id,
+        productId: productA.id,
+        delta: "1",
+        unitCost: "10000",
+        movementType: "adjustment",
+        userId: MAKER,
+      });
+
+      await expect(
+        approveOpname(tx, { companyId: ORG_ID, userId: CHECKER, documentId: doc.id }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+
+      expect((await stockQty(tx, warehouse.id, productA.id)).toFixed(2)).toBe("11.00");
+      expect((await stockQty(tx, warehouse.id, productB.id)).toFixed(2)).toBe("10.00");
+      expect(await opnameMovementCount(tx, doc.id)).toBe(0);
+    });
+  });
+
+  it("INV-02: AVCO dihitung ulang setelah movement opname (bukan HPP beku)", async () => {
+    await rollbackTransaction(async (tx) => {
+      await setThresholds(tx, { opname: "1000" });
+      const warehouse = await defaultWarehouse(tx);
+      const [otherWarehouse] = await tx
+        .insert(warehouses)
+        .values({
+          companyId: ORG_ID,
+          code: `GD-OPN-AVCO-${crypto.randomUUID().slice(0, 6)}`,
+          name: "Gudang Lain Uji AVCO Opname",
+        })
+        .returning();
+      const product = await makeStockedProduct(tx, {
+        warehouseId: warehouse.id,
+        cost: "10000",
+        qty: "10",
+        label: "AVCO",
+      });
+
+      const created = await createOpname(tx, {
+        companyId: ORG_ID,
+        userId: MAKER,
+        warehouseId: warehouse.id,
+        date: today,
+        lines: [{ productId: product.id, countedQty: 5, reason: "Lima unit rusak" }],
+      });
+      expect(created.status).toBe("pending");
+
+      // Pembelian di gudang lain mengubah AVCO global tanpa mengubah
+      // stok gudang yang dihitung — drift checker opname tidak terpicu.
+      await applyStockMovement(tx, {
+        companyId: ORG_ID,
+        warehouseId: otherWarehouse.id,
+        productId: product.id,
+        delta: "10",
+        unitCost: "20000",
+        movementType: "purchase",
+        userId: MAKER,
+      });
+      const [beforeApproval] = await tx
+        .select({ costPrice: products.costPrice })
+        .from(products)
+        .where(eq(products.id, product.id));
+      expect(d(beforeApproval.costPrice).toFixed(2)).toBe("15000.00");
+
+      await approveOpname(tx, {
+        companyId: ORG_ID,
+        userId: CHECKER,
+        documentId: created.id,
+      });
+
+      const movements = await tx
+        .select({ qty: stockMovements.qty, unitCost: stockMovements.unitCost })
+        .from(stockMovements)
+        .where(eq(stockMovements.productId, product.id));
+      const ledgerQty = movements.reduce((acc, row) => acc.plus(d(row.qty)), d(0));
+      const ledgerValue = movements.reduce(
+        (acc, row) => acc.plus(d(row.qty).mul(d(row.unitCost))),
+        d(0),
+      );
+      const [afterApproval] = await tx
+        .select({ costPrice: products.costPrice })
+        .from(products)
+        .where(eq(products.id, product.id));
+
+      expect(ledgerQty.toFixed(4)).toBe("15.0000");
+      expect(ledgerValue.toFixed(4)).toBe("250000.0000");
+      // 250.000 / 15 = 16.666,6667 — tanpa recompute AVCO tertinggal
+      // di 15.000 dan nilai persediaan (225.000) menyimpang dari GL.
+      expect(d(afterApproval.costPrice).toFixed(4)).toBe("16666.6667");
+    });
+  });
+
   it("tolak pending → rejected beralasan tanpa stok/jurnal", async () => {
     await rollbackTransaction(async (tx) => {
       await setThresholds(tx, { opname: "1000" });
@@ -440,6 +577,10 @@ describe("snapshot/cutoff opname (F-01)", () => {
       expect(doc.countStartedAt).not.toBeNull();
       expect(doc.countExceptions).toHaveLength(1);
       expect(doc.countExceptions?.[0]?.productId).toBe(product.id);
+      // INV-01: semantik yang disepakati adalah stok TERKINI saat
+      // submit; snapshot sesi hanya dipakai sebagai pengecualian yang
+      // wajib diperiksa, bukan basis delta.
+      expect(doc.countSnapshot?.[0]?.systemSource).toBe("current");
 
       const [usedSession] = await tx
         .select()

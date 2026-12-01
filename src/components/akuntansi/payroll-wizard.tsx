@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
@@ -9,7 +9,8 @@ import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { MoneyInput } from "@/components/money-input";
 import { d, formatIDR } from "@/lib/money";
 import { formatMonth } from "@/lib/format";
-import { runPayrollAction } from "@/server/actions/hr/payroll";
+import { showPostingWarnings } from "@/lib/notify-warnings";
+import { previewPayrollAction, runPayrollAction } from "@/server/actions/hr/payroll";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import type { AdvanceProposalRow } from "@/components/akuntansi/payroll-panel";
 
@@ -33,6 +34,12 @@ export type PayrollWizardStaff = {
   npwp?: string | null;
   ptkpStatus?: string | null;
 };
+
+type PayrollPreviewData = Extract<
+  Awaited<ReturnType<typeof previewPayrollAction>>,
+  { ok: true }
+>["data"];
+type PayrollPreviewItem = PayrollPreviewData["items"][number];
 
 export function PayrollPostedPanel({
   posted,
@@ -72,6 +79,17 @@ export function PayrollPostedPanel({
   );
 }
 
+function sumLines(lines: Array<{ amount: string }>): ReturnType<typeof d> {
+  return lines.reduce((acc, line) => acc.plus(d(line.amount)), d(0));
+}
+
+function previewItemFor(
+  items: PayrollPreviewItem[] | undefined,
+  employeeId: string,
+): PayrollPreviewItem | undefined {
+  return items?.find((item) => item.employeeId === employeeId);
+}
+
 export function PayrollWizard({
   defaultPeriod,
   staff,
@@ -91,6 +109,12 @@ export function PayrollWizard({
   const [advanceDraft, setAdvanceDraft] = useState<Record<string, string>>(() =>
     Object.fromEntries((advanceProposals ?? []).map((row) => [row.employeeId, row.proposed])),
   );
+  // HR-13: angka pratinjau SELALU dari server (engine yang sama dengan
+  // posting). Komponen klien tidak menghitung bruto/potongan sendiri.
+  const [preview, setPreview] = useState<PayrollPreviewData | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewRequest = useRef(0);
   const [busy, setBusy] = useState(false);
   const [confirmPosting, setConfirmPosting] = useState(false);
   const [posted, setPosted] = useState<{ id: string; number: string; totalNet: number; employees: number } | null>(null);
@@ -98,21 +122,44 @@ export function PayrollWizard({
   const proposalByEmployee = new Map(advanceProposals?.map((row) => [row.employeeId, row]) ?? []);
   const advanceFor = (employeeId: string) =>
     d(advanceDraft[employeeId] ?? proposalByEmployee.get(employeeId)?.proposed ?? 0);
-  const totals = active.reduce(
-    (sum, person) => {
-      const gross = d(person.baseSalary).plus(d(person.allowances));
-      const deductions = d(person.deductions);
-      const advance = advanceFor(person.id);
-      return {
-        gross: sum.gross.plus(gross),
-        deductions: sum.deductions.plus(deductions),
-        advance: sum.advance.plus(advance),
-        net: sum.net.plus(gross).minus(deductions).minus(advance),
-      };
-    },
-    { gross: d(0), deductions: d(0), advance: d(0), net: d(0) },
-  );
   const processedRun = processedRuns.find((run) => run.period === period) ?? null;
+
+  useEffect(() => {
+    const request = ++previewRequest.current;
+    const timer = setTimeout(async () => {
+      setPreviewBusy(true);
+      try {
+        const result = await previewPayrollAction({
+          period,
+          finalPeriod,
+          advanceDeductions: staff
+            .filter((person) => person.isActive)
+            .map((person) => ({
+              employeeId: person.id,
+              amount: advanceFor(person.id).toFixed(2),
+            })),
+        });
+        if (previewRequest.current !== request) return;
+        setPreviewBusy(false);
+        if (result.ok) {
+          setPreview(result.data);
+          setPreviewError(null);
+        } else {
+          setPreviewError(result.message);
+        }
+      } catch (error) {
+        if (previewRequest.current !== request) return;
+        setPreviewBusy(false);
+        setPreviewError(
+          error instanceof Error ? error.message : "Pratinjau payroll gagal dihitung.",
+        );
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+    // advanceFor bergantung pada advanceDraft & advanceProposals; keduanya
+    // ada di daftar agar pratinjau ikut berubah saat kasbon diedit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, finalPeriod, advanceDraft, staff, advanceProposals]);
 
   async function submit() {
     setBusy(true);
@@ -131,11 +178,21 @@ export function PayrollWizard({
       return;
     }
     toast.success(`Payroll ${result.data.number} diposting untuk ${result.data.employees} karyawan.`);
+    showPostingWarnings(result.data.warnings);
     setPosted(result.data);
     router.refresh();
   }
 
   if (posted) return <PayrollPostedPanel posted={posted} onReset={() => setPosted(null)} />;
+
+  const totalDeductions = preview ? d(preview.totalDeductions) : d(0);
+  const totalNet = preview ? d(preview.totalNet) : d(0);
+  const namedDeductionTotal = preview
+    ? preview.items.reduce(
+        (acc, item) => acc.plus(item.namedDeductions.reduce((sum, line) => sum.plus(d(line.amount)), d(0))),
+        d(0),
+      )
+    : d(0);
 
   return (
     <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
@@ -143,7 +200,7 @@ export function PayrollWizard({
         <div>
           <h2 className="text-[13px] font-semibold">Proses gaji bulanan</h2>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Gaji bersih dihitung dari gaji pokok + tunjangan − potongan tetap.
+            Pratinjau dihitung server: bruto − seluruh potongan (BPJS, PPh 21, kasbon, pinjaman, potongan lain) = bersih.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -182,12 +239,53 @@ export function PayrollWizard({
         </div>
       ) : (
         <>
+          {previewError ? (
+            <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
+              Pratinjau gagal: {previewError}
+            </p>
+          ) : null}
+          {preview && preview.warnings.length > 0 ? (
+            <ul className="mt-3 list-disc space-y-0.5 rounded-lg border border-amber-300/60 bg-amber-50 px-6 py-2 text-[11px] dark:bg-amber-950/30">
+              {preview.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          ) : null}
+          {preview && preview.minWageViolations.length > 0 ? (
+            <ul className="mt-3 list-disc space-y-0.5 rounded-lg border border-destructive/40 bg-destructive/10 px-6 py-2 text-[11px] text-destructive">
+              {preview.minWageViolations.map((violation) => (
+                <li key={violation}>{violation}</li>
+              ))}
+            </ul>
+          ) : null}
           <dl className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <Summary label="Karyawan aktif" value={String(active.length)} />
-            <Summary label="Total gaji kotor" value={formatIDR(totals.gross.toFixed(0))} />
-            <Summary label="Cicilan kasbon" value={formatIDR(totals.advance.toFixed(0))} />
-            <Summary label="Total gaji bersih" value={formatIDR(totals.net.toFixed(0))} />
+            <Summary
+              label="Total gaji kotor"
+              value={preview ? formatIDR(preview.totalGross) : previewBusy ? "Menghitung…" : "—"}
+            />
+            <Summary
+              label="Total potongan"
+              value={preview ? formatIDR(totalDeductions) : previewBusy ? "Menghitung…" : "—"}
+            />
+            <Summary
+              label="Total gaji bersih"
+              value={preview ? formatIDR(totalNet) : previewBusy ? "Menghitung…" : "—"}
+            />
           </dl>
+          {preview ? (
+            <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-muted-foreground sm:grid-cols-3 lg:grid-cols-6">
+              <span className="num">BPJS pekerja {formatIDR(preview.totalStatutoryEmployee)}</span>
+              <span className="num">PPh 21 {formatIDR(preview.totalPph21)}</span>
+              <span className="num">Kasbon {formatIDR(preview.totalAdvanceDeductions)}</span>
+              <span className="num">Pinjaman {formatIDR(preview.totalLoanDeductions)}</span>
+              <span className="num">Potongan lain {formatIDR(namedDeductionTotal)}</span>
+              <span className="num">
+                Potongan tetap{" "}
+                {formatIDR(sumLines(preview.items.map((item) => ({ amount: item.regularDeductions }))))}
+              </span>
+            </div>
+          ) : null}
           <div
             className="mt-4 overflow-x-auto rounded-lg border border-border"
             tabIndex={0}
@@ -198,42 +296,54 @@ export function PayrollWizard({
               <thead>
                 <tr>
                   <th>Karyawan</th>
-                  <th className="text-right">Gaji pokok</th>
-                  <th className="text-right">Tunjangan</th>
-                  <th className="text-right">Potongan</th>
-                  <th className="text-right">Cicilan kasbon</th>
+                  <th className="text-right">Bruto</th>
+                  <th className="text-right">Potongan tetap</th>
+                  <th className="text-right">BPJS</th>
+                  <th className="text-right">PPh 21</th>
+                  <th className="text-right">Potongan lain</th>
+                  <th className="text-right">Kasbon</th>
+                  <th className="text-right">Pinjaman</th>
                   <th className="text-right">Gaji bersih</th>
                 </tr>
               </thead>
               <tbody>
                 {active.map((person) => {
-                  const gross = d(person.baseSalary).plus(d(person.allowances));
-                  const advance = advanceFor(person.id);
-                  const net = gross.minus(d(person.deductions)).minus(advance);
+                  const row = previewItemFor(preview?.items, person.id);
+                  const namedDeductions = row ? sumLines(row.namedDeductions) : d(0);
                   return (
                     <tr key={person.id}>
                       <td className="text-[12px] font-medium">
                         {person.name}<span className="num ml-1.5 text-[11px] font-normal text-muted-foreground">{person.code}</span>
                       </td>
-                      <td className="num text-right text-[12px]">{formatIDR(person.baseSalary)}</td>
-                      <td className="num text-right text-[12px]">{formatIDR(person.allowances)}</td>
-                      <td className="num text-right text-[12px]">{formatIDR(person.deductions)}</td>
+                      <td className="num text-right text-[12px]">{row ? formatIDR(row.gross) : "—"}</td>
+                      <td className="num text-right text-[12px]">{row ? formatIDR(row.regularDeductions) : "—"}</td>
+                      <td className="num text-right text-[12px]">
+                        {row ? formatIDR(sumLines(row.statutoryEmployee)) : "—"}
+                      </td>
+                      <td className="num text-right text-[12px]">{row ? formatIDR(row.pph21) : "—"}</td>
+                      <td className="num text-right text-[12px]">{row ? formatIDR(namedDeductions) : "—"}</td>
                       <td className="text-right">
                         <MoneyInput
-                          value={advanceDraft[person.id] ?? advance.toFixed(2)}
+                          value={advanceDraft[person.id] ?? advanceFor(person.id).toFixed(2)}
                           onChange={(value) =>
                             setAdvanceDraft((current) => ({ ...current, [person.id]: value }))
                           }
                           aria-label={`Cicilan kasbon ${person.name}`}
                           className="h-8 w-28 px-2 text-right text-[11px]"
                         />
+                        {row ? (
+                          <span className="block text-[10px] text-muted-foreground">
+                            Dipotong {formatIDR(row.advanceDeduction)}
+                          </span>
+                        ) : null}
                       </td>
-                      <td className="num text-right text-[12px] font-medium">{formatIDR(net.toFixed(0))}</td>
+                      <td className="num text-right text-[12px]">{row ? formatIDR(row.loanDeduction) : "—"}</td>
+                      <td className="num text-right text-[12px] font-medium">{row ? formatIDR(row.net) : "—"}</td>
                     </tr>
                   );
                 })}
                 {active.length === 0 ? (
-                  <tr><td colSpan={6} className="py-6 text-center text-[12px] text-muted-foreground">Belum ada karyawan aktif.</td></tr>
+                  <tr><td colSpan={9} className="py-6 text-center text-[12px] text-muted-foreground">Belum ada karyawan aktif.</td></tr>
                 ) : null}
               </tbody>
             </table>
@@ -241,6 +351,7 @@ export function PayrollWizard({
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-[11px] text-muted-foreground">
               Cicilan kasbon mengikuti rencana pada menu Kasbon dan dibatasi agar gaji bersih tidak negatif.
+              {previewBusy ? " Menghitung ulang pratinjau…" : ""}
             </p>
             <button
               type="button"
@@ -260,8 +371,8 @@ export function PayrollWizard({
         description={
           <p>
             Sistem akan membuat payroll untuk {active.length} karyawan aktif dengan estimasi bersih{" "}
-            <strong>{formatIDR(totals.net.toFixed(0))}</strong>, termasuk cicilan kasbon{" "}
-            <strong>{formatIDR(totals.advance.toFixed(0))}</strong>, beserta jurnal otomatis.
+            <strong>{formatIDR(totalNet)}</strong>, setelah seluruh potongan{" "}
+            <strong>{formatIDR(totalDeductions)}</strong> (termasuk kasbon & pinjaman), beserta jurnal otomatis.
           </p>
         }
         confirmLabel="Ya, proses gaji"

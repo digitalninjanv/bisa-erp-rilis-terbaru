@@ -7,6 +7,7 @@ import {
   and,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lte,
   sql,
@@ -19,6 +20,7 @@ import {
 import {
   accountMappings,
   customers,
+  expenses,
   journalEntries,
   journalLines,
   partyOpeningBalances,
@@ -65,7 +67,9 @@ export type ControlReconciliationLeg = {
  *              dokumen saldo awal piutang − pembayarannya.
  *   utang    = penerimaan kredit posted (paymentAccountId null) −
  *              pembayaran − alokasi retur pemasok, ditambah dokumen
- *              saldo awal utang − pembayaran − alokasinya.
+ *              saldo awal utang − pembayaran − alokasinya, ditambah
+ *              beban terutang (expenses berpemasok) − pembayaran
+ *              ber-expenseId.
  *   persediaan = Σ qty mutasi stok s.d. tanggal × costPrice berjalan
  *              (label metode ditampilkan apa adanya: AVCO berjalan
  *              dihargai dengan harga pokok saat ini, dan mutasi stok
@@ -195,6 +199,27 @@ export async function getControlReconciliation(
       )
       .groupBy(partyPayments.openingId),
   );
+  // ACC-04: beban terutang adalah dokumen utang ketiga (A-21 R3-11).
+  // Pembayarannya menunjuk expenses lewat party_payments.expense_id —
+  // tanpa leg ini subledger utang selalu lebih kecil dari GL sebesar
+  // beban terutang yang belum dibayar.
+  const expensePaymentsByDoc = sumBy(
+    await tx
+      .select({
+        key: partyPayments.expenseId,
+        total: sql<string>`coalesce(sum(${partyPayments.amount}), 0)`,
+      })
+      .from(partyPayments)
+      .where(
+        and(
+          eq(partyPayments.companyId, companyId),
+          eq(partyPayments.type, "payable"),
+          sql`${partyPayments.status} <> 'void'`,
+          lte(partyPayments.date, asOf),
+        ),
+      )
+      .groupBy(partyPayments.expenseId),
+  );
   // Alokasi retur pemasok tidak punya tanggal bisnis sendiri; tanggal
   // pencatatannya (createdAt, WIB) adalah saat resolusi diposting.
   const allocationDate = sql`(${supplierReturnAllocations.createdAt} AT TIME ZONE 'Asia/Jakarta')::date`;
@@ -278,6 +303,24 @@ export async function getControlReconciliation(
         lte(partyOpeningBalances.date, asOf),
       ),
     );
+  const expenseRows = await tx
+    .select({
+      id: expenses.id,
+      number: expenses.number,
+      date: expenses.date,
+      total: expenses.amount,
+      supplierName: suppliers.name,
+    })
+    .from(expenses)
+    .leftJoin(suppliers, eq(expenses.supplierId, suppliers.id))
+    .where(
+      and(
+        eq(expenses.companyId, companyId),
+        eq(expenses.status, "posted"),
+        isNotNull(expenses.supplierId),
+        lte(expenses.date, asOf),
+      ),
+    );
   const customerNames = new Map(
     (await tx.select({ id: customers.id, name: customers.name }).from(customers).where(eq(customers.companyId, companyId))).map((r) => [r.id, r.name]),
   );
@@ -312,6 +355,17 @@ export async function getControlReconciliation(
     payableDocs.push({
       title: receipt.number,
       detail: `${receipt.supplierName ?? "Pemasok"} · ${receipt.date}`,
+      amount: outstanding.toNumber(),
+      outstandingDec: outstanding,
+    });
+  }
+  for (const expense of expenseRows) {
+    const outstanding = d(expense.total).minus(expensePaymentsByDoc.get(expense.id) ?? d(0));
+    if (outstanding.isZero()) continue;
+    payableSub = payableSub.plus(outstanding);
+    payableDocs.push({
+      title: expense.number,
+      detail: `${expense.supplierName ?? "Pemasok"} · beban terutang · ${expense.date}`,
       amount: outstanding.toNumber(),
       outstandingDec: outstanding,
     });

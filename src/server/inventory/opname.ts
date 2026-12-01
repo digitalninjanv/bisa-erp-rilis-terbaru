@@ -2,7 +2,7 @@
 // domain yang sudah ada di dalamnya. Perilaku tidak berubah;
 // jalur impor publik tetap lewat src/server/inventory.ts.
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
   opnameCountSessions,
@@ -10,6 +10,7 @@ import {
   stockDocumentLines,
   stockDocuments,
   units,
+  type OpnameCountSnapshotRow,
 } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { d, toDb } from "@/lib/money";
@@ -28,9 +29,14 @@ import { writeAudit } from "@/server/audit";
 import { nextDocumentNumber } from "@/server/sequences";
 import { claimIdempotencyKey } from "@/server/idempotency";
 import { getCompanySettingsRow } from "@/server/settings";
-import { applyDocumentMovement, assertWarehouseOwned, lockStockQtyBatch } from "./movements";
+import {
+  applyDocumentMovement,
+  assertWarehouseOwned,
+  lockStockQtyBatch,
+  recomputeCostFromLedger,
+} from "./movements";
 import { autoCompleteOpnameTaskForPosting } from "./opname-tasks";
-import { listOpnameCountMovements } from "./opname-count";
+import { checkOpnameSnapshotDrift, listOpnameCountMovements } from "./opname-count";
 
 type CreateOpnameLine = {
   productId: string;
@@ -217,7 +223,12 @@ export async function createOpname(
 
   // Satu opname pending per gudang: dua dokumen pending dengan snapshot
   // berbeda tidak boleh diposting berurutan (delta tersimpan akan
-  // diterapkan dua kali). Selesaikan/tolak yang lama lebih dulu.
+  // diterapkan dua kali). Kunci advisory per perusahaan+gudang membuat
+  // pemeriksaan ini atomik walau dua pengguna membuat opname bersamaan;
+  // belum ada unique parsial karena data lama dapat berisi duplikat.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`${input.companyId}:${input.warehouseId}`}))`,
+  );
   const [pendingOpname] = await tx
     .select({ number: stockDocuments.number })
     .from(stockDocuments)
@@ -440,7 +451,7 @@ export async function createOpname(
   // GD-P2-1: document total = absolute value of the counted differences.
   await tx
     .update(stockDocuments)
-    .set({ total: toDb(totalValue) })
+    .set({ total: toDb(totalValue), countSnapshot: countWorksheet })
     .where(and(eq(stockDocuments.companyId, input.companyId), eq(stockDocuments.id, doc.id)));
 
   const settings = await getCompanySettingsRow(tx, input.companyId);
@@ -557,9 +568,11 @@ export async function postOpname(
     .orderBy(asc(stockDocumentLines.id));
 
   let netValue = d(0);
+  const opnameProductIds = new Set<string>();
   for (const line of lines) {
     const delta = d(line.qty);
     netValue = netValue.plus(delta.mul(d(line.unitCost)));
+    opnameProductIds.add(line.productId);
     // G8/D-7: opname differences follow the shared batch rules — shortfalls
     // leave FEFO, surpluses land in the batch-null remainder. Delta berasal
     // dari baris tersimpan (snapshot hitung), jadi movement setelah hitung
@@ -578,6 +591,15 @@ export async function postOpname(
       reason: line.reason ?? doc.reason ?? "Stok opname",
       date: doc.date,
     });
+  }
+
+  // INV-02: movement opname tidak ikut blend inkremental AVCO. Setelah
+  // selisih diterapkan, hitung ulang biaya rata-rata dari ledger agar
+  // products.costPrice (dan laporan nilai persediaan) tidak tertinggal
+  // dari nilai GL — terutama saat AVCO berubah antara hitung dan
+  // persetujuan dokumen pending.
+  for (const productId of opnameProductIds) {
+    await recomputeCostFromLedger(tx, input.companyId, productId);
   }
 
   if (!netValue.eq(0)) {
@@ -650,16 +672,40 @@ async function loadPendingOpnameForDecision(
  */
 export async function approveOpname(
   tx: Tx,
-  input: { companyId: string; userId: string; documentId: string },
+  input: {
+    companyId: string;
+    userId: string;
+    userRole?: string | null;
+    documentId: string;
+    reconcileDrift?: boolean;
+  },
 ) {
   const doc = await loadPendingOpnameForDecision(tx, input.companyId, input.documentId);
-  if (doc.createdBy === input.userId) {
+  const canSelfApprove = input.userRole === "owner" || input.userRole === "admin";
+  if (doc.createdBy === input.userId && !canSelfApprove) {
     throw new AppError(
       "FORBIDDEN",
       "Pembuat dokumen tidak dapat menyetujui opname-nya sendiri. Minta pengguna lain yang memiliki izin mengelola gudang untuk memeriksa dan menyetujuinya.",
     );
   }
   await assertPeriodOpen(tx, input.companyId, doc.date);
+
+  // GUD-02: delta opname dibekukan saat dokumen dibuat. Sebelum checker
+  // memposting, pastikan stok belum bergerak — termasuk produk yang saat
+  // hitung selisihnya nol dan karena itu tidak punya baris dokumen.
+  // Pada minimarket yang tetap melayani kasir selama review opname,
+  // `reconcileDrift: true` mengizinkan delta selisih tetap diterapkan di atas
+  // stok terkini tanpa menghapus transaksi POS yang masuk setelah hitung.
+  const driftedCount = doc.warehouseId
+    ? await checkOpnameSnapshotDrift(tx, {
+        companyId: input.companyId,
+        documentId: doc.id,
+        documentNumber: doc.number,
+        warehouseId: doc.warehouseId,
+        countSnapshot: doc.countSnapshot,
+        reconcileDrift: input.reconcileDrift,
+      })
+    : 0;
   await postOpname(tx, {
     companyId: input.companyId,
     userId: input.userId,
@@ -675,7 +721,11 @@ export async function approveOpname(
     action: "inventory.opname.approve",
     entityType: "stock_document",
     entityId: doc.id,
-    after: { number: doc.number, value: doc.total },
+    after: {
+      number: doc.number,
+      value: doc.total,
+      ...(driftedCount > 0 ? { reconciledAfterDrift: true, driftedCount } : {}),
+    },
   });
   return { id: doc.id, number: doc.number, status: "posted" as const };
 }

@@ -1,6 +1,6 @@
-import { desc, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, or } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { products, sales, stockDocuments } from "@/db/schema";
+import { customers, products, sales, stockDocuments, suppliers } from "@/db/schema";
 import { formatIDR } from "@/lib/money";
 import { formatDate, journalSourceLabel } from "@/lib/format";
 
@@ -24,6 +24,8 @@ export type PaletteEntityResults = {
   products: PaletteEntity[];
   sales: PaletteEntity[];
   documents: PaletteEntity[];
+  customers: PaletteEntity[];
+  suppliers: PaletteEntity[];
 };
 
 const GROUP_LIMIT = 5;
@@ -32,12 +34,24 @@ export async function searchPaletteEntities(
   tx: Tx,
   companyId: string,
   query: string,
-  scope: { products: boolean; sales: boolean; documents: boolean },
+  scope: {
+    products: boolean;
+    sales: boolean;
+    documents: boolean;
+    customers: boolean;
+    suppliers: boolean;
+  },
 ): Promise<PaletteEntityResults> {
   const like = `%${query}%`;
-  const empty: PaletteEntityResults = { products: [], sales: [], documents: [] };
+  const empty: PaletteEntityResults = {
+    products: [],
+    sales: [],
+    documents: [],
+    customers: [],
+    suppliers: [],
+  };
 
-  const [productRows, saleRows, documentRows] = await Promise.all([
+  const [productRows, saleRows, documentRows, customerRows, supplierRows] = await Promise.all([
     scope.products
       ? tx
           .select({ id: products.id, name: products.name, sku: products.sku })
@@ -62,7 +76,56 @@ export async function searchPaletteEntities(
           .orderBy(desc(stockDocuments.date), desc(stockDocuments.number))
           .limit(GROUP_LIMIT)
       : Promise.resolve([] as { id: string; number: string; type: string; date: string }[]),
+    scope.customers
+      ? tx
+          .select({
+            id: customers.id,
+            code: customers.code,
+            name: customers.name,
+            phone: customers.phone,
+            isActive: customers.isActive,
+          })
+          .from(customers)
+          .where(
+            and(
+              eq(customers.companyId, companyId),
+              or(
+                ilike(customers.name, like),
+                ilike(customers.code, like),
+                ilike(customers.phone, like),
+              ),
+            ),
+          )
+          .orderBy(customers.name)
+          .limit(GROUP_LIMIT)
+      : Promise.resolve([] as { id: string; code: string; name: string; phone: string | null; isActive: boolean }[]),
+    scope.suppliers
+      ? tx
+          .select({
+            id: suppliers.id,
+            code: suppliers.code,
+            name: suppliers.name,
+            phone: suppliers.phone,
+            isActive: suppliers.isActive,
+          })
+          .from(suppliers)
+          .where(
+            and(
+              eq(suppliers.companyId, companyId),
+              or(
+                ilike(suppliers.name, like),
+                ilike(suppliers.code, like),
+                ilike(suppliers.phone, like),
+              ),
+            ),
+          )
+          .orderBy(suppliers.name)
+          .limit(GROUP_LIMIT)
+      : Promise.resolve([] as { id: string; code: string; name: string; phone: string | null; isActive: boolean }[]),
   ]);
+
+  const partySub = (row: { code: string; phone: string | null; isActive: boolean }) =>
+    `${row.code}${row.phone ? ` · ${row.phone}` : ""}${row.isActive ? "" : " · nonaktif"}`;
 
   return {
     ...empty,
@@ -83,6 +146,18 @@ export async function searchPaletteEntities(
       label: row.number,
       sub: `${journalSourceLabel(row.type)} · ${formatDate(row.date)}`,
       href: `/app/gudang/dokumen/${row.id}`,
+    })),
+    customers: customerRows.map((row) => ({
+      id: row.id,
+      label: row.name,
+      sub: partySub(row),
+      href: `/app/gudang/pelanggan/${row.id}`,
+    })),
+    suppliers: supplierRows.map((row) => ({
+      id: row.id,
+      label: row.name,
+      sub: partySub(row),
+      href: `/app/gudang/pemasok/${row.id}`,
     })),
   };
 }

@@ -990,6 +990,64 @@ describe("GDG1-07 — transfer dua tahap: terima sebagian, terima lagi, selisih 
       expect(d((await transferLine(tx, doc.id)).receivedQty).toNumber()).toBe(7);
     });
   });
+
+  it("GUD-18: submit ulang penerimaan dengan kunci idempotensi yang sama tidak menggandakan stok", async () => {
+    await rollbackTransaction(async (tx) => {
+      const product = await makeProduct(tx, {});
+      const doc = await shippedTransfer(tx, product.id, "10");
+      const idempotencyKey = crypto.randomUUID();
+      const input = {
+        companyId: ORG,
+        userId: USER,
+        documentId: doc.id,
+        date: TODAY,
+        lines: [{ productId: product.id, receivedQty: "4" }],
+        idempotencyKey,
+      };
+      await receiveTransfer(tx, input);
+      expect(await stockOf(tx, WH2, product.id)).toBe(4);
+
+      // Replay dengan kunci sama: tidak ada movement/stok kedua.
+      const replay = await receiveTransfer(tx, input);
+      expect(replay.id).toBe(doc.id);
+      expect(await stockOf(tx, WH2, product.id)).toBe(4);
+      expect(d((await transferLine(tx, doc.id)).receivedQty).toNumber()).toBe(4);
+    });
+  });
+
+  it("GUD-03: transfer yang sudah menutup selisih tidak dapat di-void; stok tidak menjadi hantu", async () => {
+    await rollbackTransaction(async (tx) => {
+      const product = await makeProduct(tx, {});
+      const doc = await shippedTransfer(tx, product.id, "10");
+      await receiveTransfer(tx, {
+        companyId: ORG,
+        userId: USER,
+        documentId: doc.id,
+        date: TODAY,
+        lines: [{ productId: product.id, receivedQty: "7" }],
+        closeRemainder: true,
+        differenceReason: "3 unit hilang dalam perjalanan",
+      });
+      expect(await stockOf(tx, WH2, product.id)).toBe(7);
+
+      let error: unknown;
+      try {
+        await voidStockDocument(tx, {
+          companyId: ORG,
+          userId: USER,
+          documentId: doc.id,
+          reason: "Salah input",
+          date: TODAY,
+        });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toMatchObject({ code: "INVALID_STATE" });
+      expect(await stockOf(tx, WH1, product.id)).toBe(0);
+      expect(await stockOf(tx, WH2, product.id)).toBe(7);
+      expect(await movementValue(tx, product.id)).toBe(70000);
+    });
+  });
 });
 
 /* ------------------------------------------------------------------ */

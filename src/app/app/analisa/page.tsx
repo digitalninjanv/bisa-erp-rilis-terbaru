@@ -8,7 +8,7 @@ import { getSalesByDay } from "@/server/reports";
 import { formatIDR, formatNumber, formatQty } from "@/lib/money";
 import { formatMargin } from "@/lib/margin";
 import { addDaysISO } from "@/lib/due-date";
-import { formatDate, monthStartISO, todayISO } from "@/lib/format";
+import { formatDate, monthStartISO, todayISO, validISODateParam } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/blocks/page-header";
 import { DateRangeField } from "@/components/date-field";
@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/blocks/empty-state";
 import { AutoFilterForm } from "@/components/blocks/auto-filter-form";
 import { Pagination } from "@/components/blocks/pagination";
 import { SalesTrendChart } from "@/components/akuntansi/charts";
+import { AnalisaAiPanel } from "@/components/analisa/analisa-ai-panel";
 
 export const metadata = { title: "Analisa bisnis" };
 export const dynamic = "force-dynamic";
@@ -74,10 +75,8 @@ export default async function AnalisaPage({
   const params = await searchParams;
   const ctx = await requirePermissionPage("analytics.view");
   const today = todayISO();
-  const isoDate = (value: string | undefined) =>
-    value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
-  let from = isoDate(params.from) ?? addDaysISO(today, -29);
-  let to = isoDate(params.to) ?? today;
+  let from = validISODateParam(params.from) ?? addDaysISO(today, -29);
+  let to = validISODateParam(params.to) ?? today;
   if (from > to) [from, to] = [to, from];
   const spanDays = Math.round(
     (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) /
@@ -180,6 +179,7 @@ export default async function AnalisaPage({
         title="Analisa bisnis"
         description="Kesehatan bisnis, produk yang paling laku, produk yang berhenti bergerak, dan risiko stok dalam satu tampilan."
       />
+      <AnalisaAiPanel from={from} to={to} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">

@@ -224,4 +224,50 @@ describe("S7B-1 Batch 3 — lembur & THR ke payroll", () => {
     expect(restored.status).toBe("draft");
     expect(restored.consumedRunId).toBeNull();
   });
+
+  it("PAY-04: draf THR karyawan yang tidak ikut run tetap draft (tidak dikonsumsi massal)", async () => {
+    const computed = await computeThrAction({ period: "2027-02" });
+    expect(computed.ok).toBe(true);
+    if (!computed.ok) throw new Error(computed.message);
+
+    const draftsBefore = await adminDb
+      .select()
+      .from(payrollComponentDrafts)
+      .where(
+        and(
+          eq(payrollComponentDrafts.companyId, ORG),
+          eq(payrollComponentDrafts.period, "2027-02"),
+          eq(payrollComponentDrafts.status, "draft"),
+        ),
+      );
+    expect(draftsBefore).toHaveLength(2);
+    const skippedDraft = draftsBefore.find((row) => row.employeeId === F.empWage)!;
+
+    // Karyawan dinonaktifkan sebelum run: drafnya TIDAK masuk run dan
+    // harus tetap draft agar tidak hilang tanpa jejak.
+    await adminDb.update(employees).set({ isActive: false }).where(eq(employees.id, F.empWage));
+
+    const run = await runPayrollAction({ period: "2027-02" });
+    expect(run.ok).toBe(true);
+    if (!run.ok) throw new Error(run.message);
+
+    const [leftover] = await adminDb
+      .select()
+      .from(payrollComponentDrafts)
+      .where(eq(payrollComponentDrafts.id, skippedDraft.id));
+    expect(leftover.status).toBe("draft");
+    expect(leftover.consumedRunId).toBeNull();
+
+    const consumed = await adminDb
+      .select()
+      .from(payrollComponentDrafts)
+      .where(
+        and(
+          eq(payrollComponentDrafts.companyId, ORG),
+          eq(payrollComponentDrafts.period, "2027-02"),
+          eq(payrollComponentDrafts.status, "consumed"),
+        ),
+      );
+    expect(consumed.map((row) => row.employeeId)).toEqual([F.empThr]);
+  });
 });

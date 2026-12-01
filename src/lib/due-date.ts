@@ -11,6 +11,27 @@ export function addDaysISO(date: string, days: number): string {
   return parsed.toISOString().slice(0, 10);
 }
 
+/**
+ * Jatuh tempo utang pembelian: tanggal faktur + termin, dengan tanggal
+ * dokumen sebagai fallback bila faktur belum bertanggal. `dueDate`
+ * eksplisit selalu menang (override operator). Pembelian tunai tidak
+ * punya utang, jadi tidak punya jatuh tempo.
+ *
+ * Dipakai saat posting penerimaan DAN saat koreksi data faktur, agar
+ * mengubah tanggal faktur tidak meninggalkan tempo lama (T2).
+ */
+export function purchaseDueDate(input: {
+  dueDate?: string | null;
+  invoiceDate?: string | null;
+  documentDate: string;
+  termDays: number;
+  hasPayable: boolean;
+}): string | null {
+  if (input.dueDate) return input.dueDate;
+  if (!input.hasPayable) return null;
+  return addDaysISO(input.invoiceDate ?? input.documentDate, input.termDays);
+}
+
 export type DueDateStatus =
   | { kind: "overdue"; days: number }
   | { kind: "today"; days: 0 }

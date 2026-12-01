@@ -17,6 +17,12 @@ import { DateField } from "@/components/date-field";
 import { requireFilled, useActionRunner } from "@/components/use-action-runner";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import type { SimpleEmployee } from "./shared";
+import {
+  buildAttendanceDrafts,
+  fillMissingAttendance,
+  type AttendanceDraft,
+  type ExistingAttendance,
+} from "./attendance-drafts";
 
 const ATTENDANCE_STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "present", label: "Hadir" },
@@ -26,47 +32,28 @@ const ATTENDANCE_STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "absent", label: "Alpa" },
 ];
 
-type AttendanceDraft = {
-  status: "" | "present" | "permit" | "sick" | "leave" | "absent";
-  checkIn: string;
-  checkOut: string;
-  note: string;
-};
-
-type ExistingAttendance = {
-  employeeId: string;
-  status: AttendanceDraft["status"];
-  checkIn: string | null;
-  checkOut: string | null;
-  note: string | null;
-};
-
 /** Roster harian: status beberapa karyawan dapat disimpan sekaligus dalam satu transaksi. */
 export function AttendanceBatchForm({
   employees,
   date,
   records,
+  recordsComplete = false,
 }: {
   employees: SimpleEmployee[];
   date: string;
   records: ExistingAttendance[];
+  /**
+   * True hanya bila seluruh record tanggal ini sudah dimuat. Bulk-fill
+   * dinonaktifkan saat ragu supaya cuti/alpa yang belum termuat tidak
+   * tertimpa "hadir".
+   */
+  recordsComplete?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
-  const existingByEmployee = new Map(records.map((row) => [row.employeeId, row]));
   const [drafts, setDrafts] = useState<Record<string, AttendanceDraft>>(() =>
-    Object.fromEntries(
-      employees.map((employee) => {
-        const existing = existingByEmployee.get(employee.id);
-        return [employee.id, {
-          status: existing?.status ?? "",
-          checkIn: existing?.checkIn?.slice(0, 5) ?? "",
-          checkOut: existing?.checkOut?.slice(0, 5) ?? "",
-          note: existing?.note ?? "",
-        }];
-      }),
-    ),
+    buildAttendanceDrafts(employees, records),
   );
   const filteredEmployees = employees.filter((employee) =>
     `${employee.code} ${employee.name}`.toLowerCase().includes(query.trim().toLowerCase()),
@@ -114,13 +101,14 @@ export function AttendanceBatchForm({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setDrafts((current) => Object.fromEntries(
-              Object.entries(current).map(([employeeId, entry]) => [
-                employeeId,
-                entry.status ? entry : { ...entry, status: "present" },
-              ]),
-            ))}
-            className="h-8 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted"
+            disabled={!recordsComplete}
+            title={
+              recordsComplete
+                ? undefined
+                : "Rekap tanggal ini belum lengkap. Muat ulang halaman sebelum mengisi massal agar cuti/alpa tidak tertimpa."
+            }
+            onClick={() => setDrafts((current) => fillMissingAttendance(current))}
+            className="h-8 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
           >
             Isi yang belum dicatat sebagai hadir
           </button>

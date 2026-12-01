@@ -32,8 +32,13 @@ const APP_ERROR_STATUS: Partial<Record<AppErrorCode, number>> = {
   CONFLICT: 409,
 };
 
+const NO_STORE_HEADERS = {
+  ...POS_API_CORS_HEADERS,
+  "Cache-Control": "no-store",
+} as const;
+
 export async function OPTIONS() {
-  return new Response(null, { status: 204, headers: POS_API_CORS_HEADERS });
+  return new Response(null, { status: 204, headers: NO_STORE_HEADERS });
 }
 
 export async function GET(request: Request) {
@@ -41,7 +46,7 @@ export async function GET(request: Request) {
   if (!device) {
     return Response.json(
       { ok: false, code: "UNAUTHORIZED", message: "Token perangkat tidak dikenal." },
-      { status: 401, headers: POS_API_CORS_HEADERS },
+      { status: 401, headers: NO_STORE_HEADERS },
     );
   }
   try {
@@ -49,19 +54,19 @@ export async function GET(request: Request) {
     const snapshot = await readPosDeviceSnapshot(device, cursor);
     return Response.json(
       { ok: true, data: snapshot },
-      { headers: POS_API_CORS_HEADERS },
+      { headers: NO_STORE_HEADERS },
     );
   } catch (error) {
     if (error instanceof AppError) {
       return Response.json(
         { ok: false, code: error.code, message: error.message },
-        { status: APP_ERROR_STATUS[error.code] ?? 400, headers: POS_API_CORS_HEADERS },
+        { status: APP_ERROR_STATUS[error.code] ?? 400, headers: NO_STORE_HEADERS },
       );
     }
     log.error("pos_device.snapshot_failed", undefined, error);
     return Response.json(
       { ok: false, code: "INTERNAL", message: "Terjadi kesalahan pada server." },
-      { status: 500, headers: POS_API_CORS_HEADERS },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }

@@ -5,11 +5,13 @@ import { csvResponse, toCsv } from "@/lib/csv";
 import { xlsxResponse } from "@/lib/xlsx";
 import { listCashSessionHistory } from "@/server/reports";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("pos.session", "pos");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.cash-sessions", request });
   const url = new URL(request.url);
   const format = url.searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
   const status = url.searchParams.get("status") === "open" || url.searchParams.get("status") === "closed"

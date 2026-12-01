@@ -6,6 +6,7 @@ import { todayISO } from "@/lib/format";
 import { csvPageStreamResponse } from "@/lib/csv";
 import { d } from "@/lib/money";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ const EXPORT_PAGE_SIZE = 200;
 
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("inventory.view", "gudang");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.stock-integrity", request });
   const url = new URL(request.url);
   const input = {
     warehouseId: url.searchParams.get("warehouse") ?? undefined,

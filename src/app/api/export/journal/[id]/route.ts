@@ -7,6 +7,7 @@ import { AppError } from "@/lib/errors";
 import { csvResponse, moneyCsv, toCsv } from "@/lib/csv";
 import { xlsxResponse } from "@/lib/xlsx";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ async function GETHandler(request: Request, context: { params: Promise<{ id: str
   }
   const format = new URL(request.url).searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
   const ctx = await requirePermissionInModule("accounting.view", "akuntansi");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.journal.id", request });
   const data = await withCompanyReadOnly(ctx.company.id, (tx) =>
     getJournalDetail(tx, ctx.company.id, id),
   );

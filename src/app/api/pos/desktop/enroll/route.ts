@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { AppError } from "@/lib/errors";
+import { log } from "@/lib/log";
+import { readJsonWithLimit, RequestBodyTooLargeError } from "@/lib/request-body";
 import { auth } from "@/lib/auth";
 import { resolvePosDevice } from "@/server/pos-device";
 import { enrollPosDesktopTerminal } from "@/server/pos";
@@ -6,10 +9,21 @@ import { enrollPosDesktopTerminal } from "@/server/pos";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** SEC-06: enrollment hanya berisi dua identifier pendek. */
+const POS_ENROLL_MAX_BODY_BYTES = 4 * 1024;
+
 const inputSchema = z.object({
   companyId: z.string().min(1).max(128),
   installationId: z.string().uuid(),
 });
+
+const STATUS_BY_CODE: Record<string, number> = {
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  VALIDATION: 400,
+  INVALID_STATE: 409,
+};
 
 function jsonError(message: string, status: number) {
   return Response.json({ ok: false, message }, { status, headers: { "Cache-Control": "no-store" } });
@@ -22,8 +36,11 @@ export async function POST(request: Request) {
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
+    body = await readJsonWithLimit(request, POS_ENROLL_MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return jsonError("Permintaan pendaftaran terminal terlalu besar.", 413);
+    }
     return jsonError("Permintaan pendaftaran terminal tidak valid.", 400);
   }
   const parsed = inputSchema.safeParse(body);
@@ -46,8 +63,11 @@ export async function POST(request: Request) {
     });
     return Response.json({ ok: true, data: enrolled }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Terminal POS tidak dapat didaftarkan.";
-    const status = message.includes("tidak memiliki akses") ? 403 : message.includes("sudah") ? 409 : 400;
-    return jsonError(message, status);
+    if (error instanceof AppError) {
+      return jsonError(error.message, STATUS_BY_CODE[error.code] ?? 400);
+    }
+    // Jangan kembalikan pesan mentah (SQL/stack) ke klien native.
+    log.error("pos_device.enroll_failed", { companyId: parsed.data.companyId }, error);
+    return jsonError("Terminal POS tidak dapat didaftarkan.", 500);
   }
 }

@@ -7,7 +7,9 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, FileUp } from "lucide-react";
+import { Download, FileUp, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { AiIntakeDialog } from "@/components/ai/ai-intake-dialog";
 import { MoneyInput } from "@/components/money-input";
 import { DateField } from "@/components/date-field";
 import { todayISO } from "@/lib/format";
@@ -50,6 +52,7 @@ export function ImportStatementForm({
   const [endingBalanceValid, setEndingBalanceValid] = useState(true);
   const [endingDate, setEndingDate] = useState(todayISO());
   const [busy, setBusy] = useState(false);
+  const [aiScanOpen, setAiScanOpen] = useState(false);
   const [report, setReport] = useState<ImportReport | null>(null);
   // A-22 K3 (UX-05): kegagalan impor menetap di panel ini sampai
   // tindakan berikutnya — bukan toast yang hilang dalam hitungan detik.
@@ -109,6 +112,24 @@ export function ImportStatementForm({
 
   return (
     <div className={bare ? undefined : "rounded-lg border border-border bg-card"}>
+      <AiIntakeDialog
+        open={aiScanOpen}
+        onOpenChange={setAiScanOpen}
+        docType="akuntansi_bank"
+        onApplyResult={(res) => {
+          if (res.docType !== "akuntansi_bank") return;
+          setCsvText(res.result.csvText);
+          setFileName("mutasi-ai.csv");
+          if (res.result.extracted.endingBalance != null) {
+            setEndingBalance(String(res.result.extracted.endingBalance));
+          }
+          if (res.result.extracted.endingDate) {
+            setEndingDate(res.result.extracted.endingDate);
+          }
+          setFailure(null);
+          toast.success(`${res.result.extracted.lines.length} baris mutasi diterapkan dari AI.`);
+        }}
+      />
       {bare ? null : (
         <div className="border-b border-border px-4 py-3">
           <h2 className="flex items-center gap-2 text-[13px] font-semibold">
@@ -137,6 +158,13 @@ export function ImportStatementForm({
           </label>
           <span className="text-[11px] text-muted-foreground">{fileName}</span>
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+          <button
+            type="button"
+            onClick={() => setAiScanOpen(true)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+          >
+            <Sparkles className="size-3.5 text-primary" /> Scan Mutasi PDF/Foto (AI)
+          </button>
           <button
             type="button"
             onClick={() => {

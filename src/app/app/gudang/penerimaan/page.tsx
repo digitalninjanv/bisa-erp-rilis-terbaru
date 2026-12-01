@@ -41,7 +41,7 @@ export default async function ReceiptsPage({
       : null;
     return {
       warehouseRows,
-      supplierRows,
+      supplierCount: supplierRows.length,
       paymentAccounts,
       defaultWarehouseId: pickDefaultWarehouseId(warehouseRows, settings?.defaultWarehouseId),
       taxRate: settings?.taxEnabled ? (settings?.taxRate ?? "0") : "0",
@@ -74,7 +74,7 @@ export default async function ReceiptsPage({
       {gate === "form" ? (
         <ReceiptForm
           warehouses={data.warehouseRows}
-          suppliers={data.supplierRows}
+          supplierCount={data.supplierCount}
           paymentAccounts={data.paymentAccounts}
           defaultWarehouseId={data.defaultWarehouseId}
           today={todayISO()}
@@ -82,6 +82,7 @@ export default async function ReceiptsPage({
           taxInputMapped={data.taxInputMapped}
           initialPurchaseOrder={data.initialPurchaseOrder}
           canPrice={can(ctx, "inventory.price")}
+          preferenceScope={`${ctx.company.id}:${ctx.user.id}`}
         />
       ) : gate === "missing" ? (
         <GateNotice>

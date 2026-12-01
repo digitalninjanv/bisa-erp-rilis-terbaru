@@ -2,11 +2,11 @@
 
 "use server";
 
-import { and, eq, isNull, lte, ne, or } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withCompany } from "@/db/tenant";
-import { employees, payrollItemLines, payrollItems, payrollRuns } from "@/db/schema";
+import { payrollItemLines, payrollItems, payrollRuns } from "@/db/schema";
 import {
   AppError,
   guard,
@@ -18,12 +18,7 @@ import {
   parseInput,
 } from "@/lib/action-validation";
 import { requirePermissionInModule } from "@/lib/session";
-import {
-  d,
-  toDb,
-  Decimal,
-} from "@/lib/money";
-import { periodEndDate } from "@/lib/format";
+import { d, toDb } from "@/lib/money";
 import { writeAudit } from "@/server/audit";
 import { nextDocumentNumber } from "@/server/sequences";
 import {
@@ -31,39 +26,18 @@ import {
   getAccountMap,
   postJournal,
 } from "@/server/accounting";
-import {
-  applyPayrollAdvanceDeductions,
-  getOpenAdvanceTotal,
-  proposeAdvanceDeductions,
-} from "@/server/employee-advances";
+import { applyPayrollAdvanceDeductions } from "@/server/employee-advances";
 import {
   applyPayrollLoanDeductions,
   getLoanReceivableAccountId,
-  proposeLoanDeductions,
 } from "@/server/employee-loans";
+import { ensurePayrollIndonesiaAccounts } from "@/server/payroll-indonesia";
 import {
-  computeEmployeeStatutory,
-  ensurePayrollIndonesiaAccounts,
-  getEmployeeEnrollments,
-  getMinimumWage,
-  getYearToDateFigures,
-  loadStatutoryConfig,
-  type EmployeeStatutoryResult,
-  type StatutoryLineDraft,
-} from "@/server/payroll-indonesia";
-import {
-  isBelowMinimumWage,
-  type StatutoryConfig,
-} from "@/lib/payroll-indonesia";
-import {
-  computeApprovedOvertimePay,
-  getApprovedUnpaidLeaveDays,
-  getHrParameters,
-  hrParamBool,
-  hrParamNumber,
-  loadHrPayrollConfig,
-  markComponentDraftsConsumed,
-  peekComponentDrafts,
+  buildEmployeeIdentitySnapshot,
+  buildPayrollPreview,
+  computePayrollDraft,
+  consumePayrollComponentDrafts,
+  EMPLOYEE_IDENTITY_LINE_CODE,
   payPayrollRun,
   voidPayrollPayment,
   voidPayrollRun,
@@ -113,7 +87,7 @@ export async function runPayrollAction(input: {
             eq(payrollRuns.period, data.period),
             // SIM-2 S7B-1: pembayaran akhir (kind='final') satu karyawan
             // TIDAK menghalangi run reguler periode yang sama — karyawan
-            // berhenti memang dibayar terpisah dari run staf lainnya.
+            // berhenti memang dibayar terpisah dari staf lainnya.
             eq(payrollRuns.kind, "regular"),
             // AK-P2-04: run yang sudah di-void tidak menghalangi pemrosesan
             // ulang periode yang sama — itulah alur koreksi payroll yang sah.
@@ -123,291 +97,39 @@ export async function runPayrollAction(input: {
         .limit(1);
       if (existing) throw new AppError("CONFLICT", `Payroll periode ${data.period} sudah pernah diproses.`);
 
-      const periodEnd = periodEndDate(data.period);
-      const staff = await tx
-        .select()
-        .from(employees)
-        .where(
-          and(
-            eq(employees.companyId, ctx.company.id),
-            eq(employees.isActive, true),
-            ne(employees.employmentStatus, "terminated"),
-            or(isNull(employees.joinedAt), lte(employees.joinedAt, periodEnd)),
-          ),
-        );
-      if (staff.length === 0) throw new AppError("VALIDATION", "Belum ada karyawan aktif.");
-
-      // SIM-2 S2: engine Payroll Indonesia hanya berjalan bila
-      // perusahaan mengaktifkannya (Pengaturan → Payroll Indonesia);
-      // tanpa konfigurasi aktif, seluruh blok ini dilewati dan payroll
-      // berjalan generik persis seperti sebelum S2.
-      const periodYear = Number(data.period.slice(0, 4));
-      const isFinalPeriod = data.finalPeriod === true || data.period.slice(5, 7) === "12";
-      const statutoryConfig = await loadStatutoryConfig(tx, ctx.company.id, `${data.period}-01`);
-      const enrollmentsByEmployee = statutoryConfig
-        ? await getEmployeeEnrollments(
-            tx,
-            ctx.company.id,
-            staff.map((person) => person.id),
-          )
-        : new Map<string, Partial<Record<string, boolean>>>();
-      if (statutoryConfig) await ensurePayrollIndonesiaAccounts(tx, ctx.company.id);
-      const minWageViolations: string[] = [];
-
-      // SIM-2 S7B-1 (§6D): komponen HR yang masuk run — lembur yang
-      // disahkan (hanya bila saklar perusahaan aktif) dan draf THR
-      // periode ini. Keduanya menjadi pendapatan bernama per karyawan;
-      // tanpa saklar/draf, blok ini tidak mengubah apa pun (perilaku
-      // lama persis).
-      // Saklar HR dinilai per AKHIR periode (saklar operasional yang
-      // dinyalakan di tengah bulan berlaku untuk run bulan itu);
-      // aturan bertarif (statutory & lembur) tetap per awal periode.
-      const hrParams = await getHrParameters(tx, ctx.company.id, periodEndDate(data.period));
-      const overtimeEnabled = hrParamBool(hrParams, "overtime_payroll_enabled");
-      const thrDrafts = await peekComponentDrafts(tx, {
+      // HR-13: satu engine hitung untuk pratinjau dan posting — angka
+      // yang dilihat pemroses di wizard adalah angka yang dijurnal.
+      const draft = await computePayrollDraft(tx, {
         companyId: ctx.company.id,
         period: data.period,
-        kind: "thr",
+        finalPeriod: data.finalPeriod,
+        advanceOverrides: overrides,
       });
-      let hrConfig: StatutoryConfig | null = null;
-
-      // A-11 (D-22): potongan kasbon per karyawan — usulan mengikuti
-      // rencana tiap kasbon (penuh/cicilan/persen) dan dibatasi gaji
-      // bersih sebelum kasbon; override manual dari formulir dihormati
-      // selama tidak melebihi sisa kasbon maupun gaji bersih itu.
-      const items = [];
-      for (const person of staff) {
-        const gross = d(person.baseSalary).plus(d(person.allowances));
-        const regularDeductions = d(person.deductions);
-
-        // SIM-2 S7B-1: pendapatan tambahan periode ini (lembur disahkan
-        // + THR draf). Masuk snapshot tunjangan item agar bruto & jurnal
-        // tetap satu jalur; rincian namanya hidup di payroll_item_lines.
-        const extraLines: StatutoryLineDraft[] = [];
-        let overtimeAmount = d(0);
-        if (overtimeEnabled) {
-          hrConfig ??= await loadHrPayrollConfig(tx, ctx.company.id, `${data.period}-01`);
-          const overtime = await computeApprovedOvertimePay(tx, {
-            companyId: ctx.company.id,
-            employeeId: person.id,
-            period: data.period,
-            monthlyWage: gross,
-            config: hrConfig,
-          });
-          if (overtime.amount.gt(0)) {
-            overtimeAmount = overtime.amount;
-            extraLines.push({
-              code: "overtime",
-              label: "Upah lembur",
-              category: "earning",
-              amount: overtime.amount,
-              basisAmount: overtime.approved.totalHours,
-              deductibleAnnual: false,
-              basisSnapshot: {
-                entries: overtime.approved.entries,
-                requestIds: overtime.approved.requestIds,
-                totalHours: overtime.approved.totalHours.toString(),
-                hourlyWage: toDb(overtime.hourlyWage),
-                monthlyWage: toDb(gross),
-              },
-            });
-          }
-        }
-        const thrAmount = thrDrafts.get(person.id)?.amount ?? d(0);
-        if (thrAmount.gt(0)) {
-          extraLines.push({
-            code: "thr",
-            label: "THR",
-            category: "earning",
-            amount: thrAmount,
-            basisAmount: null,
-            deductibleAnnual: false,
-            basisSnapshot: { draftIds: thrDrafts.get(person.id)?.draftIds ?? [] },
-          });
-        }
-        const extraEarnings = overtimeAmount.plus(thrAmount);
-
-        // SIM-2 S7B-1 Batch 4 (§6C): cuti tidak berbayar yang disahkan
-        // menjadi potongan bernama — tarif harian = upah bulanan ÷
-        // hari kerja per bulan KONFIGURASI perusahaan. Hanya bila
-        // saklar perusahaan aktif; tanpa saklar, absensi/cuti tidak
-        // menyentuh payroll sama sekali.
-        let unpaidLeaveAmount = d(0);
-        if (hrParamBool(hrParams, "unpaid_leave_payroll_enabled")) {
-          const unpaidDays = await getApprovedUnpaidLeaveDays(tx, ctx.company.id, person.id, data.period);
-          if (unpaidDays.gt(0)) {
-            const workingDays = hrParamNumber(hrParams, "working_days_per_month", 22);
-            const dailyRate = workingDays > 0 ? gross.div(workingDays) : d(0);
-            unpaidLeaveAmount = dailyRate.mul(unpaidDays).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
-            extraLines.push({
-              code: "unpaid_leave",
-              label: "Potongan cuti tidak berbayar",
-              category: "deduction",
-              amount: unpaidLeaveAmount,
-              basisAmount: unpaidDays,
-              deductibleAnnual: false,
-              basisSnapshot: {
-                days: unpaidDays.toString(),
-                workingDaysPerMonth: workingDays,
-                monthlyWage: toDb(gross),
-                dailyRate: toDb(dailyRate),
-              },
-            });
-          }
-        }
-        const allDeductions = regularDeductions.plus(unpaidLeaveAmount);
-
-        // SIM-2 S2: komponen statutory dihitung SEBELUM kasbon agar
-        // batas gaji bersih untuk potongan kasbon sudah memperhitungkan
-        // iuran pekerja & PPh 21 (kasbon tidak pernah mengurangi bruto
-        // pajak — TC-11).
-        let statutory: EmployeeStatutoryResult | null = null;
-        if (statutoryConfig) {
-          const ytd = isFinalPeriod
-            ? await getYearToDateFigures(tx, ctx.company.id, person.id, periodYear)
-            : undefined;
-          statutory = computeEmployeeStatutory({
-            config: statutoryConfig,
-            employee: person,
-            enrollments: enrollmentsByEmployee.get(person.id),
-            isFinalPeriod,
-            ytd,
-            // Lembur & THR adalah penghasilan kena pajak; dasar iuran
-            // BPJS tetap upah pokok+tunjangan (konvensi engine S2).
-            taxableExtra: extraEarnings,
-          });
-          if (person.workRegionCode) {
-            const minimum = await getMinimumWage(tx, ctx.company.id, person.workRegionCode, periodYear);
-            if (minimum && isBelowMinimumWage(gross, minimum.amount)) {
-              minWageViolations.push(
-                `${person.name} (${minimum.regionName}: upah ${gross.toFixed(0)} < minimum ${d(minimum.amount).toFixed(0)})`,
-              );
-            }
-          }
-        }
-        const statutoryDeductions = statutory
-          ? statutory.employeeTotal.plus(statutory.pphAmount)
-          : d(0);
-        const netBeforeAdvance = gross
-          .plus(extraEarnings)
-          .minus(allDeductions)
-          .minus(statutoryDeductions);
-        const proposal = await proposeAdvanceDeductions(tx, ctx.company.id, person);
-        let advanceDeduction = proposal.total;
-        const override = overrides.get(person.id);
-        if (override !== undefined) {
-          if (override.lt(0)) {
-            throw new AppError("VALIDATION", `Potongan kasbon ${person.name} tidak boleh negatif.`);
-          }
-          const openTotal = await getOpenAdvanceTotal(tx, ctx.company.id, person.id);
-          if (override.gt(openTotal)) {
-            throw new AppError(
-              "VALIDATION",
-              `Potongan kasbon ${person.name} (${override.toFixed(2)}) melebihi sisa kasbon berjalannya (${openTotal.toFixed(2)}).`,
-            );
-          }
-          if (override.gt(netBeforeAdvance)) {
-            throw new AppError(
-              "VALIDATION",
-              `Potongan kasbon ${person.name} melebihi gaji bersihnya sebelum potongan kasbon, sehingga gaji bersihnya negatif.`,
-            );
-          }
-          advanceDeduction = override;
-        }
-        // SIM-2 S7B-2 (§6F): cicilan PINJAMAN dipotong sesudah kasbon
-        // dari sisa bersih yang sama, sebagai komponen bernama yang
-        // terpisah (loan_installment) — pinjaman dan kasbon tidak
-        // pernah digabung menjadi satu angka potongan.
-        const netBeforeLoan = netBeforeAdvance.minus(advanceDeduction);
-        const loanProposal = await proposeLoanDeductions(tx, ctx.company.id, person.id, netBeforeLoan);
-        const loanDeduction = loanProposal.total;
-        if (loanDeduction.gt(0)) {
-          extraLines.push({
-            code: "loan_installment",
-            label: "Cicilan pinjaman karyawan",
-            category: "deduction",
-            amount: loanDeduction,
-            basisAmount: null,
-            deductibleAnnual: false,
-            basisSnapshot: {
-              allocations: loanProposal.allocations.map((row) => ({
-                loanId: row.loanId,
-                amount: toDb(row.amount),
-              })),
-            },
-          });
-        }
-        items.push({
-          employee: person,
-          baseSalary: d(person.baseSalary),
-          // Snapshot tunjangan memuat pendapatan HR periode ini
-          // (lembur/THR) — bruto item & jurnal mencakupnya, rincian
-          // per komponen ada di extraLines → payroll_item_lines.
-          allowances: d(person.allowances).plus(extraEarnings),
-          deductions: allDeductions,
-          // FIX-P1 (AK4-05): komponen cuti tidak berbayar dibawa
-          // terpisah agar komposisi JURNAL dapat memperlakukannya
-          // sebagai pengurang bruto — aritmetika item (potongan &
-          // bersih) tidak berubah sama sekali.
-          unpaidLeave: unpaidLeaveAmount,
-          advanceDeduction,
-          loanDeduction,
-          statutory,
-          extraLines,
-          net: netBeforeLoan.minus(loanDeduction),
-        });
-      }
       // SIM-2 S2 (TC-12): upah di bawah minimum wilayah menghalangi
       // posting kecuali diakui eksplisit oleh pemroses.
-      if (minWageViolations.length > 0 && data.acknowledgeMinWage !== true) {
+      if (draft.minWageViolations.length > 0 && data.acknowledgeMinWage !== true) {
         throw new AppError(
           "VALIDATION",
-          `Payroll ditahan: upah karyawan berikut di bawah upah minimum wilayah kerjanya — ${minWageViolations.join("; ")}. Perbaiki upah atau jalankan ulang dengan pengakuan eksplisit.`,
+          `Payroll ditahan: upah karyawan berikut di bawah upah minimum wilayah kerjanya — ${draft.minWageViolations.join("; ")}. Perbaiki upah atau jalankan ulang dengan pengakuan eksplisit.`,
         );
       }
-      const totalNet = items.reduce((acc, item) => acc.plus(item.net), d(0));
-      if (totalNet.lte(0)) throw new AppError("VALIDATION", "Total gaji bersih harus lebih dari nol.");
-      const totalGross = items.reduce((acc, i) => acc.plus(i.baseSalary).plus(i.allowances), d(0));
-      const totalDeductions = items.reduce((acc, i) => acc.plus(i.deductions), d(0));
-      const totalUnpaidLeave = items.reduce((acc, i) => acc.plus(i.unpaidLeave), d(0));
-      const totalAdvanceDeductions = items.reduce((acc, i) => acc.plus(i.advanceDeduction), d(0));
-      const totalLoanDeductions = items.reduce((acc, i) => acc.plus(i.loanDeduction), d(0));
-      const totalPph21 = items.reduce((acc, i) => acc.plus(i.statutory?.pphAmount ?? d(0)), d(0));
-      const totalStatutoryEmployee = items.reduce(
-        (acc, i) => acc.plus(i.statutory?.employeeTotal ?? d(0)),
-        d(0),
-      );
-      const totalEmployerContributions = items.reduce(
-        (acc, i) => acc.plus(i.statutory?.employerCostTotal ?? d(0)),
-        d(0),
-      );
-      const negativeItem = items.find((item) => item.net.lt(0));
-      if (negativeItem) {
-        throw new AppError(
-          "VALIDATION",
-          `Potongan ${negativeItem.employee.name} melebihi gaji brutonya sehingga gaji bersihnya negatif. Periksa data karyawan tersebut.`,
-        );
-      }
+      if (draft.statutoryEnabled) await ensurePayrollIndonesiaAccounts(tx, ctx.company.id);
 
-      // REM-04 (H-1): dokumen & jurnal payroll bertanggal akhir bulan
-      // periode yang sebenarnya, bukan tanggal 28 kaku. Run historis
-      // tidak berubah (tanggalnya sudah tercatat apa adanya).
-      const runDate = periodEndDate(data.period);
-      const number = await nextDocumentNumber(tx, ctx.company.id, "PAYROLL", runDate);
+      const number = await nextDocumentNumber(tx, ctx.company.id, "PAYROLL", draft.runDate);
       const [run] = await tx
         .insert(payrollRuns)
         .values({
           companyId: ctx.company.id,
           number,
           period: data.period,
-          totalGross: toDb(totalGross),
-          totalDeductions: toDb(totalDeductions),
-          totalAdvanceDeductions: toDb(totalAdvanceDeductions),
-          totalLoanDeductions: toDb(totalLoanDeductions),
-          totalPph21: toDb(totalPph21),
-          totalStatutoryEmployee: toDb(totalStatutoryEmployee),
-          totalEmployerContributions: toDb(totalEmployerContributions),
-          totalNet: toDb(totalNet),
+          totalGross: toDb(draft.totalGross),
+          totalDeductions: toDb(draft.totalDeductions),
+          totalAdvanceDeductions: toDb(draft.totalAdvanceDeductions),
+          totalLoanDeductions: toDb(draft.totalLoanDeductions),
+          totalPph21: toDb(draft.totalPph21),
+          totalStatutoryEmployee: toDb(draft.totalStatutoryEmployee),
+          totalEmployerContributions: toDb(draft.totalEmployerContributions),
+          totalNet: toDb(draft.totalNet),
           createdBy: ctx.user.id,
           postedAt: new Date(),
         })
@@ -416,7 +138,7 @@ export async function runPayrollAction(input: {
       const insertedItems = await tx
         .insert(payrollItems)
         .values(
-          items.map((item) => ({
+          draft.items.map((item) => ({
             companyId: ctx.company.id,
             runId: run.id,
             employeeId: item.employee.id,
@@ -430,25 +152,36 @@ export async function runPayrollAction(input: {
         )
         .returning({ id: payrollItems.id, employeeId: payrollItems.employeeId });
 
-      // SIM-2 S2: snapshot komponen terstruktur per karyawan — inilah
-      // yang dibaca slip gaji, rekap setoran, dan hitungan year-to-date
-      // masa pajak terakhir. Konfigurasi yang berubah sesudah run ini
-      // tidak pernah mengubah snapshot.
-      // SIM-2 S7B-1: draf THR periode ini resmi terpakai oleh run ini.
-      if (thrDrafts.size > 0) {
-        await markComponentDraftsConsumed(tx, {
-          companyId: ctx.company.id,
-          runId: run.id,
-          period: data.period,
-          kind: "thr",
-        });
-      }
+      // SIM-2 S7B-1 + PAY-04: hanya draf THR yang benar-benar masuk run
+      // yang ditandai consumed. Draf karyawan yang tidak ikut run (mis.
+      // dinonaktifkan sebelum proses) tetap draft dan dicatat selisihnya.
+      await consumePayrollComponentDrafts(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        runId: run.id,
+        period: data.period,
+        kind: "thr",
+        usedDraftIds: draft.items.flatMap((item) => item.thrDraftIds),
+        allDraftIds: [...draft.thrDrafts.values()].flatMap((entry) => entry.draftIds),
+      });
 
       const itemIdByEmployee = new Map(insertedItems.map((row) => [row.employeeId, row.id]));
-      const lineRows = items.flatMap((item) => {
+      const lineRows = draft.items.flatMap((item) => {
         const itemId = itemIdByEmployee.get(item.employee.id);
         if (!itemId) return [];
-        const drafts = [...(item.statutory?.lines ?? []), ...item.extraLines];
+        // HR-11: snapshot identitas/PTKP saat run. Disimpan di kolom
+        // JSON baris item yang sudah ada agar cetak ulang tidak
+        // bergantung pada data karyawan live.
+        const identityLine = {
+          code: EMPLOYEE_IDENTITY_LINE_CODE,
+          label: "Identitas karyawan (snapshot run)",
+          category: "info" as const,
+          amount: d(0),
+          basisAmount: null,
+          deductibleAnnual: false,
+          basisSnapshot: buildEmployeeIdentitySnapshot(item.employee, draft.runDate),
+        };
+        const drafts = [identityLine, ...(item.statutory?.lines ?? []), ...item.extraLines];
         return drafts.map((line) => ({
           companyId: ctx.company.id,
           runId: run.id,
@@ -476,48 +209,44 @@ export async function runPayrollAction(input: {
       // employee_receivable) — piutang ke karyawan berkurang sebesar yang
       // dipotong dari gaji, dan gaji bersih yang menjadi utang gaji ikut
       // berkurang. Tanpa potongan kasbon, baris ini tidak dibuat.
-      const advanceAccountId = totalAdvanceDeductions.gt(0)
+      const advanceAccountId = draft.totalAdvanceDeductions.gt(0)
         ? await getAccountId(tx, ctx.company.id, "employee_receivable")
         : null;
       // SIM-2 S7B-2 (§6F): cicilan pinjaman adalah baris kredit piutang
       // yang TERPISAH dari kasbon — akunnya boleh sama (1220) tetapi
       // baris jurnal & snapshotnya tidak pernah digabung.
-      const loanAccountId = totalLoanDeductions.gt(0)
+      const loanAccountId = draft.totalLoanDeductions.gt(0)
         ? await getLoanReceivableAccountId(tx, ctx.company.id)
         : null;
       // FIX-P1 (AK4-05): cuti tidak berbayar adalah upah yang TIDAK
       // PERNAH earned — pengurang bruto, bukan kewajiban kepada siapa
       // pun. Jurnal membebankan Beban Gaji sebesar bruto EFEKTIF
       // (bruto − cuti tidak berbayar) dan mengkredit utang potongan
-      // hanya sebesar potongan yang sungguh terutang. Kedua sisi
-      // menyusut sebesar komponen yang sama, jurnal tetap seimbang,
-      // dan gaji bersih karyawan tidak berubah — sebelum perbaikan,
-      // Beban Gaji dan Utang sama-sama overstated permanen sebesar
-      // total cuti tidak berbayar setiap periode.
+      // hanya sebesar potongan yang sungguh terutang.
       const journalLines: Array<{
         accountId: string;
-        debit?: typeof totalGross;
-        credit?: typeof totalGross;
+        debit?: typeof draft.totalGross;
+        credit?: typeof draft.totalGross;
         description: string;
       }> = [
         {
           accountId: map.salary_expense,
-          debit: totalGross.minus(totalUnpaidLeave),
-          description: totalUnpaidLeave.gt(0)
-            ? `Beban gaji bruto efektif (sesudah pengurang cuti tidak berbayar ${totalUnpaidLeave.toFixed(0)})`
+          debit: draft.totalGross.minus(draft.totalUnpaidLeave),
+          description: draft.totalUnpaidLeave.gt(0)
+            ? `Beban gaji bruto efektif (sesudah pengurang cuti tidak berbayar ${draft.totalUnpaidLeave.toFixed(0)})`
             : "Beban gaji bruto",
         },
-        { accountId: map.salary_payable, credit: totalNet, description: "Utang gaji bersih" },
+        { accountId: map.salary_payable, credit: draft.totalNet, description: "Utang gaji bersih" },
         {
           accountId: deductionsAccountId,
-          credit: totalDeductions.minus(totalUnpaidLeave),
+          credit: draft.totalDeductions.minus(draft.totalUnpaidLeave),
           description: "Utang potongan gaji",
         },
         ...(advanceAccountId
-          ? [{ accountId: advanceAccountId, credit: totalAdvanceDeductions, description: "Potongan kasbon karyawan" }]
+          ? [{ accountId: advanceAccountId, credit: draft.totalAdvanceDeductions, description: "Potongan kasbon karyawan" }]
           : []),
         ...(loanAccountId
-          ? [{ accountId: loanAccountId, credit: totalLoanDeductions, description: "Potongan pinjaman karyawan" }]
+          ? [{ accountId: loanAccountId, credit: draft.totalLoanDeductions, description: "Potongan pinjaman karyawan" }]
           : []),
       ];
       // SIM-2 S2: baris statutory hanya muncul bila engine aktif dan
@@ -525,28 +254,28 @@ export async function runPayrollAction(input: {
       // menjadi beban kas sama-sama terutang ke BPJS (satu baris kredit
       // gabungan); beban perusahaan didebit ke akun bebannya sendiri.
       // JKP tidak masuk jurnal (bukan beban kas perusahaan).
-      if (totalStatutoryEmployee.gt(0) || totalEmployerContributions.gt(0)) {
+      if (draft.totalStatutoryEmployee.gt(0) || draft.totalEmployerContributions.gt(0)) {
         const bpjsPayableId = await getAccountId(tx, ctx.company.id, "bpjs_payable");
-        if (totalEmployerContributions.gt(0)) {
+        if (draft.totalEmployerContributions.gt(0)) {
           const employerExpenseId = await getAccountId(tx, ctx.company.id, "payroll_employer_expense");
           journalLines.push({
             accountId: employerExpenseId,
-            debit: totalEmployerContributions,
+            debit: draft.totalEmployerContributions,
             description: "Beban iuran BPJS perusahaan",
           });
         }
         journalLines.push({
           accountId: bpjsPayableId,
-          credit: totalStatutoryEmployee.plus(totalEmployerContributions),
+          credit: draft.totalStatutoryEmployee.plus(draft.totalEmployerContributions),
           description: "Utang iuran BPJS",
         });
       }
-      if (!totalPph21.isZero()) {
+      if (!draft.totalPph21.isZero()) {
         const pphPayableId = await getAccountId(tx, ctx.company.id, "pph21_payable");
-        if (totalPph21.gt(0)) {
+        if (draft.totalPph21.gt(0)) {
           journalLines.push({
             accountId: pphPayableId,
-            credit: totalPph21,
+            credit: draft.totalPph21,
             description: "Utang PPh 21",
           });
         } else {
@@ -555,14 +284,14 @@ export async function runPayrollAction(input: {
           // gaji bersih yang lebih besar) dan utang PPh 21 berkurang.
           journalLines.push({
             accountId: pphPayableId,
-            debit: totalPph21.abs(),
+            debit: draft.totalPph21.abs(),
             description: "Kelebihan potongan PPh 21 dikembalikan",
           });
         }
       }
       const payrollEntry = await postJournal(tx, {
         companyId: ctx.company.id,
-        date: runDate,
+        date: draft.runDate,
         description: `Beban gaji ${data.period} (${number})`,
         sourceType: "payroll",
         sourceId: run.id,
@@ -578,9 +307,9 @@ export async function runPayrollAction(input: {
         userId: ctx.user.id,
         runId: run.id,
         journalId: payrollEntry.id,
-        date: runDate,
+        date: draft.runDate,
         deductions: new Map(
-          items
+          draft.items
             .filter((item) => item.advanceDeduction.gt(0))
             .map((item) => [item.employee.id, item.advanceDeduction]),
         ),
@@ -592,9 +321,9 @@ export async function runPayrollAction(input: {
         userId: ctx.user.id,
         runId: run.id,
         journalId: payrollEntry.id,
-        date: runDate,
+        date: draft.runDate,
         deductions: new Map(
-          items
+          draft.items
             .filter((item) => item.loanDeduction.gt(0))
             .map((item) => [item.employee.id, item.loanDeduction]),
         ),
@@ -609,15 +338,22 @@ export async function runPayrollAction(input: {
         after: {
           number,
           period: data.period,
-          totalNet: toDb(totalNet),
-          totalAdvanceDeductions: toDb(totalAdvanceDeductions),
-          totalLoanDeductions: toDb(totalLoanDeductions),
-          totalPph21: toDb(totalPph21),
-          totalStatutoryEmployee: toDb(totalStatutoryEmployee),
-          totalEmployerContributions: toDb(totalEmployerContributions),
+          totalNet: toDb(draft.totalNet),
+          totalAdvanceDeductions: toDb(draft.totalAdvanceDeductions),
+          totalLoanDeductions: toDb(draft.totalLoanDeductions),
+          totalPph21: toDb(draft.totalPph21),
+          totalStatutoryEmployee: toDb(draft.totalStatutoryEmployee),
+          totalEmployerContributions: toDb(draft.totalEmployerContributions),
+          warnings: draft.warnings,
         },
       });
-      return { id: run.id, number, totalNet: totalNet.toNumber(), employees: items.length };
+      return {
+        id: run.id,
+        number,
+        totalNet: draft.totalNet.toNumber(),
+        employees: draft.items.length,
+        warnings: draft.warnings,
+      };
     }).catch((error: unknown) => {
       // AK-P3-03 + AUD-001 (A4): balapan dua proses konkuren kadang
       // tertangkap indeks nomor (payroll_runs_company_number_uq),
@@ -638,6 +374,38 @@ export async function runPayrollAction(input: {
     revalidatePath("/app/akuntansi/payroll");
     revalidatePath("/app/akuntansi");
     return result;
+  });
+}
+
+export async function previewPayrollAction(input: {
+  period: string;
+  advanceDeductions?: Array<{ employeeId: string; amount: string | number }>;
+  finalPeriod?: boolean;
+}) {
+  return guard(async () => {
+    const ctx = await requirePermissionInModule("payroll.manage", "hr");
+    const data = parseInput(
+      z.object({
+        period: z.string().regex(/^\d{4}-\d{2}$/),
+        advanceDeductions: z
+          .array(z.object({ employeeId: z.string().uuid(), amount: moneyString("Potongan kasbon") }))
+          .optional(),
+        finalPeriod: z.boolean().optional(),
+      }),
+      input,
+    );
+    const overrides = new Map(
+      (data.advanceDeductions ?? []).map((row) => [row.employeeId, d(row.amount)]),
+    );
+    return withCompany(ctx.company.id, async (tx) => {
+      const draft = await computePayrollDraft(tx, {
+        companyId: ctx.company.id,
+        period: data.period,
+        finalPeriod: data.finalPeriod,
+        advanceOverrides: overrides,
+      });
+      return buildPayrollPreview(draft);
+    });
   });
 }
 

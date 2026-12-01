@@ -45,6 +45,9 @@ vi.mock("@/lib/session", () => {
   const requirePermission = async () => ({
     company: { id: "01900000-0000-7000-8000-000000000001" },
     user: { id: "01900000-0000-7000-8000-000000000010" },
+    // POS-05: kelompok harga walk-in memerlukan izin diskon; fixture
+    // action ini mewakili supervisor yang memegang izin tersebut.
+    permissions: ["pos.sell", "pos.discount", "pos.return", "pos.void", "pos.session"],
   });
   // T5R-2: fixture sesi ini mewakili perusahaan dengan semua modul
   // aktif, jadi gerbang modul di lapisan action lolos persis seperti
@@ -171,11 +174,13 @@ describe("POS hold dengan kelompok harga (domain, rollback)", () => {
         warehouseId: warehouse.id,
         lines,
       });
+      // POS-05: walk-in memakai kelompok harga lewat izin diskon.
       const groupQuote = await quoteCart(tx, {
         companyId: ORG_ID,
         warehouseId: warehouse.id,
         groupId,
         lines,
+        canDiscount: true,
       });
       expect(groupQuote.total).toBeLessThan(normalQuote.total);
 
@@ -187,6 +192,7 @@ describe("POS hold dengan kelompok harga (domain, rollback)", () => {
         date: todayISO(),
         label: "Uji hold grup",
         lines,
+        canDiscount: true,
       } as Parameters<typeof holdSale>[1]);
 
       const [stored] = await tx
@@ -421,6 +427,7 @@ describe("POS hold → resume → checkout (action, fixture ter-commit dibersihk
         warehouseId: fixture.warehouseId,
         groupId: groupId!,
         lines,
+        canDiscount: true,
       });
       return quote.total;
     });

@@ -10,12 +10,15 @@ import {
 } from "@/db/schema";
 import {
   approveJournalDraftAction,
+  postJournalDraftAction,
   postManualJournalAction,
   rejectJournalDraftAction,
   saveJournalDraftAction,
 } from "@/server/actions/accounting/jurnal";
 import { todayISO } from "@/lib/format";
+import { listJournalEntries } from "@/server/reports";
 import { wipeCompanyFixture } from "../helpers/wipe-company";
+import { rollbackTransaction } from "../helpers/rollback-transaction";
 
 const ORG = "01900000-0000-7000-8000-00000000d501";
 const MAKER = "01900000-0000-7000-8000-00000000d511";
@@ -118,6 +121,124 @@ describe("approval jurnal manual", () => {
     });
     expect(edited.ok).toBe(false);
     if (!edited.ok) expect(edited.code).toBe("INVALID_STATE");
+  });
+
+  it("draf di atas ambang juga wajib approval: posting langsung ditolak, penyetuju lain memposting", async () => {
+    session.userId = MAKER;
+    session.role = "accountant";
+    session.permissions = ["accounting.post"];
+
+    const saved = await saveJournalDraftAction({
+      date: DATE,
+      description: `Draf jalur approval ${suffix}`,
+      idempotencyKey: `draft-approval-${crypto.randomUUID()}`,
+      lines: lines(),
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    const [draft] = await adminDb
+      .select()
+      .from(journalEntries)
+      .where(eq(journalEntries.id, saved.data.id));
+    expect(draft.status).toBe("draft");
+    expect(draft.approvalStatus).toBe("pending");
+    expect(draft.approvalRequestedAt).not.toBeNull();
+
+    const denied = await postJournalDraftAction({ entryId: saved.data.id });
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) expect(denied.code).toBe("INVALID_STATE");
+
+    const [stillDraft] = await adminDb
+      .select({ status: journalEntries.status })
+      .from(journalEntries)
+      .where(eq(journalEntries.id, saved.data.id));
+    expect(stillDraft.status).toBe("draft");
+
+    session.userId = CHECKER;
+    session.role = "owner";
+    session.permissions = ["accounting.manage"];
+    const approved = await approveJournalDraftAction({
+      entryId: saved.data.id,
+      note: "Draf di atas ambang disetujui",
+    });
+    expect(approved.ok).toBe(true);
+    if (!approved.ok) return;
+    const [posted] = await adminDb
+      .select({
+        status: journalEntries.status,
+        approvalStatus: journalEntries.approvalStatus,
+        createdBy: journalEntries.createdBy,
+        postedBy: journalEntries.postedBy,
+        approvedBy: journalEntries.approvedBy,
+      })
+      .from(journalEntries)
+      .where(eq(journalEntries.id, approved.data.id));
+    expect(posted.status).toBe("posted");
+    expect(posted.approvalStatus).toBe("approved");
+    // ACC-09: maker tetap tercatat sebagai pembuat; approver terpisah.
+    expect(posted.createdBy).toBe(MAKER);
+    expect(posted.postedBy).toBe(CHECKER);
+    expect(posted.approvedBy).toBe(CHECKER);
+
+    // Histori "User" memakai maker: jurnal hasil approval tetap muncul
+    // saat disaring dengan id pembuat, bukan id penyetuju.
+    const history = await rollbackTransaction(ORG, (tx) =>
+      listJournalEntries(tx, { companyId: ORG, createdBy: MAKER, pageSize: 100 }),
+    );
+    expect(history.rows.some((row) => row.id === approved.data.id)).toBe(true);
+    const historyAsChecker = await rollbackTransaction(ORG, (tx) =>
+      listJournalEntries(tx, { companyId: ORG, createdBy: CHECKER, pageSize: 100 }),
+    );
+    expect(historyAsChecker.rows.some((row) => row.id === approved.data.id)).toBe(false);
+  });
+
+  it("draf lama non-pending di atas ambang tetap ditolak saat posting (aturan domain)", async () => {
+    const [draft] = await adminDb
+      .insert(journalEntries)
+      .values({
+        companyId: ORG,
+        number: `DRAFT-LEGACY-${suffix}-${crypto.randomUUID().slice(0, 6)}`,
+        date: DATE,
+        description: `Draf lama ${suffix}`,
+        sourceType: "manual",
+        status: "draft",
+        createdBy: MAKER,
+      })
+      .returning({ id: journalEntries.id });
+    await adminDb.insert(journalLines).values([
+      {
+        companyId: ORG,
+        entryId: draft.id,
+        accountId: CASH,
+        debit: "5000",
+        credit: "0",
+        description: "Kas draf lama",
+        lineNo: 1,
+      },
+      {
+        companyId: ORG,
+        entryId: draft.id,
+        accountId: EQUITY,
+        debit: "0",
+        credit: "5000",
+        description: "Modal draf lama",
+        lineNo: 2,
+      },
+    ]);
+
+    session.userId = MAKER;
+    session.role = "accountant";
+    session.permissions = ["accounting.post"];
+    const denied = await postJournalDraftAction({ entryId: draft.id });
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) expect(denied.code).toBe("INVALID_STATE");
+
+    const [stillDraft] = await adminDb
+      .select({ status: journalEntries.status })
+      .from(journalEntries)
+      .where(eq(journalEntries.id, draft.id));
+    expect(stillDraft.status).toBe("draft");
   });
 
   it("pembuat tidak dapat menyetujui jurnalnya sendiri", async () => {

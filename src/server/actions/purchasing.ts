@@ -4,14 +4,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withCompany } from "@/db/tenant";
 import {
+  approvePurchaseOrder,
   cancelPurchaseOrder,
   createPurchaseOrder,
   createPurchaseOrdersFromRecommendations,
   listOpenPurchaseOrdersForSupplier,
   listPurchaseRecommendations,
+  rejectPurchaseOrder,
   sendPurchaseOrder,
 } from "@/server/purchasing";
 import { requirePermissionInModule } from "@/lib/session";
+import { can } from "@/lib/permissions";
 import { todayISO } from "@/lib/format";
 import { guard } from "@/lib/errors";
 import { amountField, isoDateField, parseInput } from "@/lib/action-validation";
@@ -73,6 +76,49 @@ export async function sendPurchaseOrderAction(input: z.input<typeof orderIdSchem
   });
 }
 
+export async function approvePurchaseOrderAction(input: z.input<typeof orderIdSchema>) {
+  return guard(async () => {
+    const ctx = await requirePermissionInModule("inventory.manage", "gudang");
+    const data = parseInput(orderIdSchema, input);
+    const result = await withCompany(ctx.company.id, (tx) =>
+      approvePurchaseOrder(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        userRole: ctx.role,
+        orderId: data.id,
+      }),
+    );
+    revalidatePath("/app/gudang/pembelian");
+    revalidatePath(`/app/gudang/pembelian/${data.id}`);
+    revalidatePath("/app/gudang/persetujuan");
+    return result;
+  });
+}
+
+const rejectOrderSchema = z.object({
+  id: z.string().uuid(),
+  reason: z.string().trim().min(3, "Alasan penolakan minimal 3 karakter.").max(500),
+});
+
+export async function rejectPurchaseOrderAction(input: z.input<typeof rejectOrderSchema>) {
+  return guard(async () => {
+    const ctx = await requirePermissionInModule("inventory.manage", "gudang");
+    const data = parseInput(rejectOrderSchema, input);
+    const result = await withCompany(ctx.company.id, (tx) =>
+      rejectPurchaseOrder(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        orderId: data.id,
+        reason: data.reason,
+      }),
+    );
+    revalidatePath("/app/gudang/pembelian");
+    revalidatePath(`/app/gudang/pembelian/${data.id}`);
+    revalidatePath("/app/gudang/persetujuan");
+    return result;
+  });
+}
+
 export async function cancelPurchaseOrderAction(input: z.input<typeof orderIdSchema>) {
   return guard(async () => {
     const ctx = await requirePermissionInModule("inventory.manage", "gudang");
@@ -100,7 +146,11 @@ export async function listOpenPurchaseOrdersAction(input: { supplierId: string }
 export async function listPurchaseRecommendationsAction() {
   return guard(async () => {
     const ctx = await requirePermissionInModule("inventory.view", "gudang");
-    return withCompany(ctx.company.id, (tx) => listPurchaseRecommendations(tx, ctx.company.id));
+    return withCompany(ctx.company.id, (tx) =>
+      listPurchaseRecommendations(tx, ctx.company.id, {
+        includeCost: can(ctx, "inventory.cost"),
+      }),
+    );
   });
 }
 

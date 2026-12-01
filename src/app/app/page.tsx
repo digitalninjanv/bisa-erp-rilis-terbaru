@@ -20,7 +20,7 @@ import {
 } from "@/server/reports";
 import { listEmployees } from "@/server/hr";
 import { formatIDR, formatNumber, formatQty } from "@/lib/money";
-import { formatDate, formatDateLong, formatDateTime, monthStartISO, todayISO } from "@/lib/format";
+import { formatDate, formatDateLong, formatDateTime, monthStartISO, todayISO, validISODateParam } from "@/lib/format";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { DateRangeField } from "@/components/date-field";
@@ -54,10 +54,8 @@ export default async function AppHomePage({
   if (single && !hasNotice) redirect(MODULES[single].href);
 
   const today = todayISO();
-  const isoDate = (value: string | undefined) =>
-    value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
-  let from = isoDate(params.from) ?? addDaysISO(today, -6);
-  let to = isoDate(params.to) ?? today;
+  let from = validISODateParam(params.from) ?? addDaysISO(today, -6);
+  let to = validISODateParam(params.to) ?? today;
   if (from > to) [from, to] = [to, from];
   // Batasi rentang kustom agar grafik harian tetap ringan.
   const spanDays = Math.round(

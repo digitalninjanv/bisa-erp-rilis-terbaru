@@ -9,6 +9,7 @@ import {
   fiscalPeriods,
   journalEntries,
   journalLines,
+  partyCredits,
   partyPayments,
   products,
   purchaseAdvanceAllocations,
@@ -22,6 +23,7 @@ import {
 } from "@/db/schema";
 import { createReceipt, createTransfer } from "@/server/inventory";
 import { postJournal } from "@/server/accounting";
+import { payPayableDocument } from "@/server/payables";
 import { nextDocumentNumber } from "@/server/sequences";
 import { countOpenPayables, listPayables } from "@/server/reports";
 import {
@@ -470,6 +472,79 @@ describe("A-9/D-20 retur pembelian ke pemasok", () => {
     });
   });
 
+  it("GUD-05: kredit retur yang dipakai membayar utang langsung mengurangi klaim yang sama", async () => {
+    await rollbackTransaction(async (tx) => {
+      await ensureCompany(tx);
+      const f = await ids(tx);
+      const first = await buyCredit(tx, {
+        supplierId: f.supplierA,
+        warehouseId: f.warehouseId,
+        lines: [{ productId: f.product1, qty: "10", unitCost: "5000" }],
+      });
+      // Lunasi faktur pertama agar retur menghasilkan klaim penuh.
+      await payReceiptPart(tx, first.id, "50000");
+      const ret = await makeReturn(tx, {
+        supplierId: f.supplierA,
+        warehouseId: f.warehouseId,
+        productId: f.product1,
+        qty: "4",
+        resolutionType: "next_purchase_credit",
+      });
+      await postSupplierReturn(tx, { companyId: ORG, userId: USER_ID, returnId: ret.id });
+
+      const [credit] = await tx
+        .select()
+        .from(partyCredits)
+        .where(
+          and(
+            eq(partyCredits.companyId, ORG),
+            eq(partyCredits.partyType, "supplier"),
+            eq(partyCredits.originLabel, `Retur ${ret.number}`),
+          ),
+        )
+        .limit(1);
+      expect(credit).toBeDefined();
+      expect(d(credit.amount)).toEqual(d(20000));
+
+      const second = await buyCredit(tx, {
+        supplierId: f.supplierA,
+        warehouseId: f.warehouseId,
+        lines: [{ productId: f.product1, qty: "10", unitCost: "5000" }],
+      });
+      await payPayableDocument(tx, {
+        companyId: ORG,
+        userId: USER_ID,
+        receiptId: second.id,
+        date: DATE,
+        amount: "20000",
+        creditId: credit.id,
+      });
+
+      // Satu saldo klaim: pemakaian lewat AP tercermin di header retur.
+      const detail = await getSupplierReturnDetail(tx, ORG, ret.id);
+      expect(d(detail?.resolvedAmount)).toEqual(d(20000));
+      expect(detail?.status).toBe("resolved");
+      const [usedCredit] = await tx
+        .select()
+        .from(partyCredits)
+        .where(eq(partyCredits.id, credit.id));
+      expect(d(usedCredit.usedAmount)).toEqual(d(20000));
+      expect(d(await getSupplierOpenPayable(tx, ORG, f.supplierA))).toEqual(d(30000));
+
+      // Klaim sudah habis — refund tidak boleh menciptakan pemakaian kedua.
+      await expect(
+        refundSupplierReturn(tx, {
+          companyId: ORG,
+          userId: USER_ID,
+          returnId: ret.id,
+          accountId: f.accountByCode.get("1000")!,
+          amount: "20000",
+          date: DATE,
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_STATE" });
+    });
+  });
+
   it("(k) retur purchase_advance membuat uang muka dan dipakai pada penerimaan berikutnya", async () => {
     await rollbackTransaction(async (tx) => {
       await ensureCompany(tx);
@@ -882,6 +957,47 @@ describe("A-9/D-20 retur pembelian ke pemasok", () => {
     });
   });
 
+  it("GUD-06: stok awal tidak boleh menjadi provenance retur pemasok", async () => {
+    await rollbackTransaction(async (tx) => {
+      await ensureCompany(tx);
+      const f = await ids(tx);
+
+      // Sumber non-pembelian tidak boleh membawa pemasok sama sekali.
+      await expect(
+        createReceipt(tx, {
+          companyId: ORG,
+          userId: USER_ID,
+          warehouseId: f.warehouseId,
+          supplierId: f.supplierA,
+          source: "opening",
+          date: DATE,
+          lines: [{ productId: f.product1, qty: "5", unitCost: "5000" }],
+        }),
+      ).rejects.toMatchObject({ code: "VALIDATION" });
+
+      await createReceipt(tx, {
+        companyId: ORG,
+        userId: USER_ID,
+        warehouseId: f.warehouseId,
+        source: "opening",
+        date: DATE,
+        lines: [{ productId: f.product1, qty: "5", unitCost: "5000" }],
+      });
+      expect(await stockQty(tx, f.warehouseId, f.product1)).toEqual(d(5));
+
+      // Stok fisik ada, tetapi tidak pernah diterima dari pemasok A:
+      // plafon retur harus nol.
+      await expect(
+        makeReturn(tx, {
+          supplierId: f.supplierA,
+          warehouseId: f.warehouseId,
+          productId: f.product1,
+          qty: "1",
+        }),
+      ).rejects.toMatchObject({ code: "VALIDATION" });
+    });
+  });
+
   it("(g) regresi: utang pemasok tanpa retur tidak berubah oleh retur pemasok lain", async () => {
     await rollbackTransaction(async (tx) => {
       await ensureCompany(tx);
@@ -1275,6 +1391,130 @@ describe("Bacaan retur pemasok — filter, queue, halaman, dan cetak", () => {
       expect(batch.get(supplier.id)).toEqual([]);
       const none = await listSupplierOpenPayableDocsForSuppliers(tx, ORG, []);
       expect(none.size).toBe(0);
+    });
+  });
+});
+
+describe("INV-04 idempotensi penyelesaian klaim retur", () => {
+  it("replay refund/apply-credit/replacement dengan kunci sama tidak menggandakan uang, alokasi, atau stok", async () => {
+    await rollbackTransaction(async (tx) => {
+      await ensureCompany(tx);
+      const f = await ids(tx);
+      const first = await buyCredit(tx, {
+        supplierId: f.supplierA,
+        warehouseId: f.warehouseId,
+        lines: [{ productId: f.product1, qty: "10", unitCost: "5000" }],
+      });
+      await payReceiptPart(tx, first.id, "50000");
+      const ret = await makeReturn(tx, {
+        supplierId: f.supplierA,
+        warehouseId: f.warehouseId,
+        productId: f.product1,
+        qty: "4",
+      });
+      await postSupplierReturn(tx, { companyId: ORG, userId: USER_ID, returnId: ret.id });
+      expect(d((await getSupplierReturnDetail(tx, ORG, ret.id))?.creditAmount)).toEqual(d(20000));
+
+      // Refund: retry dengan kunci yang sama mengembalikan hasil pertama.
+      const refundKey = crypto.randomUUID();
+      const firstRefund = await refundSupplierReturn(tx, {
+        companyId: ORG,
+        userId: USER_ID,
+        returnId: ret.id,
+        accountId: f.accountByCode.get("1000")!,
+        amount: "5000",
+        date: DATE,
+        idempotencyKey: refundKey,
+      });
+      const replayRefund = await refundSupplierReturn(tx, {
+        companyId: ORG,
+        userId: USER_ID,
+        returnId: ret.id,
+        accountId: f.accountByCode.get("1000")!,
+        amount: "5000",
+        date: DATE,
+        idempotencyKey: refundKey,
+      });
+      expect(replayRefund.resolutionId).toBe(firstRefund.resolutionId);
+      expect(await journalBySource(tx, "supplier_return_refund", ret.id)).toHaveLength(1);
+      expect(
+        (await getSupplierReturnDetail(tx, ORG, ret.id))?.resolutions.filter(
+          (row) => row.kind === "refund",
+        ),
+      ).toHaveLength(1);
+
+      // Kunci yang sama untuk nominal berbeda = konflik, bukan refund kedua.
+      await expect(
+        refundSupplierReturn(tx, {
+          companyId: ORG,
+          userId: USER_ID,
+          returnId: ret.id,
+          accountId: f.accountByCode.get("1000")!,
+          amount: "6000",
+          date: DATE,
+          idempotencyKey: refundKey,
+        }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+
+      // Apply-credit: butuh utang terbuka baru; replay tidak mengalokasi dua kali.
+      await buyCredit(tx, {
+        supplierId: f.supplierA,
+        warehouseId: f.warehouseId,
+        lines: [{ productId: f.product1, qty: "10", unitCost: "5000" }],
+      });
+      const applyKey = crypto.randomUUID();
+      const firstApply = await applySupplierCredit(tx, {
+        companyId: ORG,
+        userId: USER_ID,
+        returnId: ret.id,
+        amount: "5000",
+        date: DATE,
+        idempotencyKey: applyKey,
+      });
+      const replayApply = await applySupplierCredit(tx, {
+        companyId: ORG,
+        userId: USER_ID,
+        returnId: ret.id,
+        amount: "5000",
+        date: DATE,
+        idempotencyKey: applyKey,
+      });
+      expect(replayApply.resolutionId).toBe(firstApply.resolutionId);
+      expect(await journalBySource(tx, "supplier_return_credit_apply", ret.id)).toHaveLength(1);
+      expect(
+        (await getSupplierReturnDetail(tx, ORG, ret.id))?.resolutions.filter(
+          (row) => row.kind === "apply_credit",
+        ),
+      ).toHaveLength(1);
+
+      // Replacement: retry tidak menambah stok dua kali.
+      const detail = await getSupplierReturnDetail(tx, ORG, ret.id);
+      const line = detail!.lines[0];
+      const replacementKey = crypto.randomUUID();
+      const firstReplacement = await receiveReplacement(tx, {
+        companyId: ORG,
+        userId: USER_ID,
+        returnId: ret.id,
+        date: DATE,
+        idempotencyKey: replacementKey,
+        lines: [{ returnLineId: line.id, qty: "1" }],
+      });
+      const replayReplacement = await receiveReplacement(tx, {
+        companyId: ORG,
+        userId: USER_ID,
+        returnId: ret.id,
+        date: DATE,
+        idempotencyKey: replacementKey,
+        lines: [{ returnLineId: line.id, qty: "1" }],
+      });
+      expect(d(replayReplacement.consumedAmount)).toEqual(d(firstReplacement.consumedAmount));
+      expect(await journalBySource(tx, "supplier_return_replacement", ret.id)).toHaveLength(1);
+      // 10 diterima − 4 retur + 10 pembelian kedua + 1 pengganti = 17,
+      // bukan 18: replay pengganti tidak menambah stok kedua kali.
+      expect(await stockQty(tx, f.warehouseId, f.product1)).toEqual(d(17));
+      const finalDetail = await getSupplierReturnDetail(tx, ORG, ret.id);
+      expect(d(finalDetail?.resolvedAmount)).toEqual(d(15000));
+      expect(finalDetail?.resolutions.filter((row) => row.kind === "replacement")).toHaveLength(1);
     });
   });
 });

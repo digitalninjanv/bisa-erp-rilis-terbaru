@@ -19,6 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { accounts } from "./accounting";
+import { user } from "./auth";
 import { branches } from "./platform";
 
 export const employees = pgTable(
@@ -58,10 +59,20 @@ export const employees = pgTable(
     terminationDate: date("termination_date"),
     terminationReason: text("termination_reason"), // kode dari konfigurasi hr_parameters.termination_reasons
     terminationNote: text("termination_note"),
+    // PAY-09: tautan eksplisit ke akun login (Better Auth `user`).
+    // Pencabutan akses saat terminasi memakai relasi ini, BUKAN nama
+    // tampilan. Null = karyawan tidak memiliki akses aplikasi.
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("employees_company_code_uq").on(t.companyId, t.code)],
+  (t) => [
+    uniqueIndex("employees_company_code_uq").on(t.companyId, t.code),
+    // Satu akun hanya boleh tertaut ke satu karyawan per perusahaan.
+    uniqueIndex("employees_company_user_uq")
+      .on(t.companyId, t.userId)
+      .where(sql`${t.userId} is not null`),
+  ],
 );
 /* ------------------------------------------------------------------ */
 /* SIM-2 S7B-1 — HR lanjutan (§6A–6G): struktur organisasi, riwayat    */

@@ -147,11 +147,26 @@ async function setProductPrice(page: Page, productName: string, price: string) {
 async function receiveStock(page: Page, productName: string, qty: number, cost: string) {
   await page.goto("/app/gudang/penerimaan");
   await page.getByLabel("Sumber penerimaan").selectOption({ label: "Pembelian tunai" });
+  // GUD-08: pemasok wajib dipilih eksplisit (tidak ada default diam-diam).
+  // UX-01: pemilih pemasok kini combobox pencarian server, bukan select.
+  const supplierPicker = page.getByRole("combobox", { name: /^Pemasok/ });
+  await supplierPicker.click();
+  const firstSupplier = page
+    .getByRole("listbox", { name: "Daftar pemasok" })
+    .getByRole("option")
+    .first();
+  await expect(firstSupplier).toBeVisible();
+  await firstSupplier.click();
   const picker = page.getByPlaceholder("Tambah produk ke dokumen…");
   await picker.fill(productName);
-  const pickButton = page.getByRole("button", { name: new RegExp(productName) });
-  await expect(pickButton).toBeVisible();
-  await pickButton.click();
+  // UX-09: hasil ProductPicker kini listbox/option, bukan tombol liar.
+  const pickOption = page
+    .getByRole("listbox", { name: "Hasil pencarian produk" })
+    .getByRole("option")
+    .filter({ hasText: productName })
+    .first();
+  await expect(pickOption).toBeVisible();
+  await pickOption.click();
   const lineTable = page.locator("table").first();
   await expect(lineTable.getByText(productName)).toBeVisible();
   const lineInputs = lineTable.locator("tbody input");

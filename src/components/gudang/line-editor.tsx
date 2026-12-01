@@ -10,6 +10,7 @@ import { ProductPicker, type PickedPackaging } from "@/components/gudang/product
 import { DateField } from "@/components/date-field";
 import { MoneyInput } from "@/components/money-input";
 import { QtyInput } from "@/components/qty-input";
+import { TableScroll } from "@/components/blocks/table-scroll";
 
 export type DocLine = {
   productId: string;
@@ -252,7 +253,7 @@ export function LineEditor({
           Belum ada baris. Cari dan pilih produk di atas.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <TableScroll label="Tabel baris dokumen" className="rounded-md border border-border">
           <table
             className={`data-table data-table-dense ${
               mode === "receipt"
@@ -561,7 +562,7 @@ export function LineEditor({
               </tfoot>
             ) : null}
           </table>
-        </div>
+        </TableScroll>
       )}
 
       {mode === "opname" ? (

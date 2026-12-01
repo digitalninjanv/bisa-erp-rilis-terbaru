@@ -11,7 +11,7 @@ import { makeRollbackTransaction } from "../helpers/rollback-transaction";
  * Kontrak bagan akun referensi (cutover 2026-11-09):
  *
  * 1. Perusahaan fixture BARU: seedChartOfAccounts menanam 141 akun
- *    (126 akun file referensi + 15 akun operasional) + 37 pemetaan;
+ *    (126 akun file referensi + 15 akun operasional) + 38 pemetaan;
  *    penanaman kedua ditolak CONFLICT.
  * 2. Paritas neraca saldo: jurnal yang sama dengan seed demo
  *    (kas/persediaan/ekuitas + saldo awal pihak) menghasilkan angka
@@ -39,10 +39,10 @@ const EXPECTED_CASH_BANK_CODES = [
 ];
 
 describe("Kontrak bagan akun referensi — penanaman di perusahaan baru", () => {
-  it("141 akun + 37 pemetaan tertanam; hierarki & kontra terhubung; penanaman ulang ditolak", async () => {
+  it("141 akun + 38 pemetaan tertanam; hierarki & kontra terhubung; penanaman ulang ditolak", async () => {
     await rollbackB6(async (tx) => {
       const mapping = await seedChartOfAccounts(tx, COMPANY_B6);
-      expect(Object.keys(mapping)).toHaveLength(37);
+      expect(Object.keys(mapping)).toHaveLength(38);
       expect(new Set(Object.keys(mapping))).toEqual(new Set(ACCOUNT_MAPPING_KEYS));
 
       const rows = await tx

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { PackageCheck, ScanBarcode } from "lucide-react";
 import { toast } from "sonner";
 import { d, formatQty } from "@/lib/money";
+import { newUuid } from "@/lib/uuid";
 import { receiveTransferAction } from "@/server/actions/reservations";
 import { searchInventoryProductsAction } from "@/server/actions/inventory/produk";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
@@ -74,6 +75,9 @@ export function TransferReceiveForm({
   const [closeRemainder, setCloseRemainder] = useState(false);
   const [differenceReason, setDifferenceReason] = useState("");
   const [busy, setBusy] = useState(false);
+  // GUD-18: kunci stabil selama satu percobaan; retry jaringan memakai
+  // kunci yang sama sehingga server tidak menerima qty dua kali.
+  const operationKey = useRef(newUuid());
   // A-24 T3 (G2): gerbang ringkasan selisih sebelum simpan.
   const [confirmOpen, setConfirmOpen] = useState(false);
   // A-24 T3 (G1): pindai produk/seri di dalam dokumen.
@@ -222,12 +226,14 @@ export function TransferReceiveForm({
       lines: payloadLines,
       closeRemainder,
       differenceReason: differenceReason.trim() || undefined,
+      idempotencyKey: operationKey.current,
     });
     setBusy(false);
     if (!result.ok) {
       toast.error(result.message);
       return;
     }
+    operationKey.current = newUuid();
     toast.success(
       closeRemainder && leftoverAfter.gt(0)
         ? `Transfer ${number} diterima; sisa kirim ditutup sebagai selisih perjalanan.`

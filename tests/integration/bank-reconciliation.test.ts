@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { accounts, bankStatementLines, journalEntries, journalLines } from "@/db/schema";
+import { accounts, auditLog, bankStatementImports, bankStatementLines, journalEntries, journalLines } from "@/db/schema";
 import { postJournal } from "@/server/accounting";
 import {
   autoMatch,
@@ -17,6 +17,7 @@ import {
   listStatementLines,
   markStatementImportReconciled,
   matchLine,
+  reopenStatementImport,
   unmatchLine,
 } from "@/server/bank-reconciliation";
 import { d } from "@/lib/money";
@@ -114,6 +115,43 @@ describe("rekonsiliasi bank (D-11)", () => {
     expect(result.importId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("ACC-07: dua transaksi sah identik tetap masuk, impor ulang berkas yang sama tetap duplikat", async () => {
+    await rollbackTransaction(async (tx) => {
+      const bank = await accountByCode(tx, "11010201");
+      const description = "Biaya admin identik ACC-07";
+      const csv = [
+        "Tanggal;Keterangan;Debit;Kredit",
+        `${idDate(today)};${description};;12.345`,
+        `${idDate(today)};${description};;12.345`,
+      ].join("\n");
+
+      const first = await importStatement(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        accountId: bank.id,
+        fileName: "mutasi-identik-acc07.csv",
+        csvText: csv,
+      });
+      expect(first.insertedRows).toBe(2);
+      expect(first.skippedRows).toBe(0);
+
+      const lines = await listStatementLines(tx, ORG_ID, bank.id, { pageSize: 100 });
+      const identical = lines.rows.filter((row) => row.description === description);
+      expect(identical).toHaveLength(2);
+      expect(identical.every((row) => d(row.credit).eq("12345"))).toBe(true);
+
+      const second = await importStatement(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        accountId: bank.id,
+        fileName: "mutasi-identik-acc07.csv",
+        csvText: csv,
+      });
+      expect(second.insertedRows).toBe(0);
+      expect(second.skippedRows).toBe(2);
+    });
+  });
+
   it("impor menyimpan saldo akhir rekening koran dan status rekonsiliasi", async () => {
     await rollbackTransaction(async (tx) => {
       const bank = await accountByCode(tx, "11010201");
@@ -189,6 +227,13 @@ describe("rekonsiliasi bank (D-11)", () => {
         statementLineId: statement!.id,
         journalLineId: bookLine!.id,
       });
+      // ACC-06: sign-off memverifikasi saldo buku per tanggal cut-off.
+      // Samakan saldo akhir koran dengan saldo buku setelah tautan dibuat.
+      const bookBalance = await getBookBalanceAsOf(tx, ORG_ID, bank.id, today);
+      await tx
+        .update(bankStatementImports)
+        .set({ statementEndingBalance: bookBalance })
+        .where(eq(bankStatementImports.id, imported.importId));
       await markStatementImportReconciled(tx, {
         companyId: ORG_ID,
         userId: USER_ID,
@@ -199,6 +244,179 @@ describe("rekonsiliasi bank (D-11)", () => {
       const row = imports.find((item) => item.id === imported.importId);
       expect(row!.reconciledAt).not.toBeNull();
       expect(row!.reconciledBy).toBe(USER_ID);
+    });
+  });
+
+  it("ACC-06: sign-off menolak selisih saldo dan mengunci perubahan sampai owner reopen", async () => {
+    await rollbackTransaction(async (tx) => {
+      const bank = await accountByCode(tx, "11010201");
+      const revenue = await accountByCode(tx, "400001");
+      const amount = "66.660,13";
+      const description = "Uji kunci rekonsiliasi ACC-06";
+      const imported = await importStatement(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        accountId: bank.id,
+        fileName: "mutasi-kunci-acc06.csv",
+        csvText: `Tanggal;Keterangan;Debit;Kredit\n${idDate(today)};${description};${amount};`,
+        statementEndingBalance: "0.01",
+        statementEndDate: today,
+      });
+
+      const statement = (
+        await listStatementLines(tx, ORG_ID, bank.id, { status: "unmatched", pageSize: 100 })
+      ).rows.find((row) => row.description === description);
+      expect(statement).toBeDefined();
+
+      const entry = await postJournal(tx, {
+        companyId: ORG_ID,
+        date: today,
+        description: "Lawan uji kunci rekonsiliasi",
+        sourceType: "manual",
+        createdBy: USER_ID,
+        lines: [
+          { accountId: bank.id, debit: "66660.13", description: "Bank" },
+          { accountId: revenue.id, credit: "66660.13", description: "Pendapatan" },
+        ],
+      });
+      const [bookLine] = await tx
+        .select({ id: journalLines.id })
+        .from(journalLines)
+        .where(and(eq(journalLines.entryId, entry.id), eq(journalLines.accountId, bank.id)))
+        .limit(1);
+      await matchLine(tx, {
+        companyId: ORG_ID,
+        statementLineId: statement!.id,
+        journalLineId: bookLine!.id,
+      });
+
+      // Saldo akhir koran sengaja tidak sama dengan saldo buku.
+      await expect(
+        markStatementImportReconciled(tx, {
+          companyId: ORG_ID,
+          userId: USER_ID,
+          importId: imported.importId,
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_STATE" });
+
+      // Setelah saldo benar, sign-off sah dan seluruh perubahan dikunci.
+      const bookBalance = await getBookBalanceAsOf(tx, ORG_ID, bank.id, today);
+      await tx
+        .update(bankStatementImports)
+        .set({ statementEndingBalance: bookBalance })
+        .where(eq(bankStatementImports.id, imported.importId));
+      await markStatementImportReconciled(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        importId: imported.importId,
+      });
+
+      await expect(
+        unmatchLine(tx, { companyId: ORG_ID, statementLineId: statement!.id }),
+      ).rejects.toMatchObject({ code: "INVALID_STATE" });
+
+      const [extraStatement] = await tx
+        .insert(bankStatementLines)
+        .values({
+          companyId: ORG_ID,
+          importId: imported.importId,
+          accountId: bank.id,
+          date: today,
+          description: "Baris tambahan setelah sign-off",
+          debit: "12340.56",
+          credit: "0",
+          fingerprint: crypto.randomUUID(),
+          createdBy: USER_ID,
+        })
+        .returning({ id: bankStatementLines.id });
+      const extraEntry = await postJournal(tx, {
+        companyId: ORG_ID,
+        date: today,
+        description: "Lawan baris tambahan setelah sign-off",
+        sourceType: "manual",
+        createdBy: USER_ID,
+        lines: [
+          { accountId: bank.id, debit: "12340.56", description: "Bank" },
+          { accountId: revenue.id, credit: "12340.56", description: "Pendapatan" },
+        ],
+      });
+      const [extraBookLine] = await tx
+        .select({ id: journalLines.id })
+        .from(journalLines)
+        .where(and(eq(journalLines.entryId, extraEntry.id), eq(journalLines.accountId, bank.id)))
+        .limit(1);
+
+      await expect(
+        matchLine(tx, {
+          companyId: ORG_ID,
+          statementLineId: extraStatement.id,
+          journalLineId: extraBookLine!.id,
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_STATE" });
+      await expect(
+        createJournalFromLine(tx, {
+          companyId: ORG_ID,
+          userId: USER_ID,
+          statementLineId: extraStatement.id,
+          contraAccountId: revenue.id,
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_STATE" });
+
+      await expect(
+        reopenStatementImport(tx, {
+          companyId: ORG_ID,
+          userId: USER_ID,
+          importId: imported.importId,
+          actorRole: "admin",
+          reason: "Mencoba membuka kunci",
+        }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      await reopenStatementImport(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        importId: imported.importId,
+        actorRole: "owner",
+        reason: "Koreksi tautan setelah sign-off",
+      });
+      const [reopenAudit] = await tx
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.companyId, ORG_ID),
+            eq(auditLog.action, "bank_reconciliation.reopen"),
+            eq(auditLog.entityId, imported.importId),
+          ),
+        )
+        .limit(1);
+      expect(reopenAudit).toBeDefined();
+      await matchLine(tx, {
+        companyId: ORG_ID,
+        statementLineId: extraStatement.id,
+        journalLineId: extraBookLine!.id,
+      });
+      await unmatchLine(tx, { companyId: ORG_ID, statementLineId: statement!.id });
+    });
+  });
+
+  it("ACC-06: sign-off menolak berkas tanpa saldo akhir koran/tanggal cut-off", async () => {
+    await rollbackTransaction(async (tx) => {
+      const bank = await accountByCode(tx, "11010201");
+      const imported = await importStatement(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        accountId: bank.id,
+        fileName: "mutasi-tanpa-saldo-acc06.csv",
+        csvText: "Tanggal;Keterangan;Debit;Kredit",
+      });
+      await expect(
+        markStatementImportReconciled(tx, {
+          companyId: ORG_ID,
+          userId: USER_ID,
+          importId: imported.importId,
+        }),
+      ).rejects.toMatchObject({ code: "VALIDATION" });
     });
   });
 
@@ -458,6 +676,130 @@ describe("rekonsiliasi bank (D-11)", () => {
       expect(d(summary.reconciledTotal).toFixed(2)).toBe(
         d(before.reconciledTotal).minus("25010").toFixed(2),
       );
+    });
+  });
+
+  it("unmatch jurnal buatan sistem membalik jurnalnya otomatis (tidak ada yatim)", async () => {
+    await rollbackTransaction(async (tx) => {
+      const bank = await accountByCode(tx, "11010201");
+      const fee = await accountByCode(tx, "720002");
+
+      const csv = [
+        "Tanggal;Keterangan;Debit;Kredit",
+        `${idDate(today)};Biaya admin unmatch uji;;44.440`,
+      ].join("\n");
+      await importStatement(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        accountId: bank.id,
+        fileName: "mutasi-unmatch-uji.csv",
+        csvText: csv,
+      });
+      const [statement] = await tx
+        .select()
+        .from(bankStatementLines)
+        .where(
+          and(
+            eq(bankStatementLines.companyId, ORG_ID),
+            eq(bankStatementLines.description, "Biaya admin unmatch uji"),
+          ),
+        );
+
+      const journal = await createJournalFromLine(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        statementLineId: statement.id,
+        contraAccountId: fee.id,
+      });
+
+      await unmatchLine(tx, { companyId: ORG_ID, statementLineId: statement.id });
+
+      const [unlinked] = await tx
+        .select()
+        .from(bankStatementLines)
+        .where(eq(bankStatementLines.id, statement.id));
+      expect(unlinked.matchedJournalLineId).toBeNull();
+
+      const [reversal] = await tx
+        .select({ id: journalEntries.id, number: journalEntries.number, date: journalEntries.date })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.companyId, ORG_ID),
+            eq(journalEntries.reversalOfId, journal.id),
+            eq(journalEntries.status, "posted"),
+          ),
+        );
+      expect(reversal).toBeDefined();
+      expect(reversal.number).toBeTruthy();
+
+      // Jurnal pengganti boleh dibuat karena jurnal lama sudah dibalik:
+      // koreksi akun lawan tetap punya jalan, tanpa menggandakan buku.
+      const replacement = await createJournalFromLine(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        statementLineId: statement.id,
+        contraAccountId: fee.id,
+      });
+      expect(replacement.id).not.toBe(journal.id);
+      const [relinked] = await tx
+        .select()
+        .from(bankStatementLines)
+        .where(eq(bankStatementLines.id, statement.id));
+      expect(relinked.matchedJournalLineId).not.toBeNull();
+    });
+  });
+
+  it("create journal menolak mutasi yang sudah punya jurnal bank_statement aktif", async () => {
+    await rollbackTransaction(async (tx) => {
+      const bank = await accountByCode(tx, "11010201");
+      const fee = await accountByCode(tx, "720002");
+
+      const csv = [
+        "Tanggal;Keterangan;Debit;Kredit",
+        `${idDate(today)};Biaya admin yatim uji;;55.550`,
+      ].join("\n");
+      await importStatement(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        accountId: bank.id,
+        fileName: "mutasi-yatim-uji.csv",
+        csvText: csv,
+      });
+      const [statement] = await tx
+        .select()
+        .from(bankStatementLines)
+        .where(
+          and(
+            eq(bankStatementLines.companyId, ORG_ID),
+            eq(bankStatementLines.description, "Biaya admin yatim uji"),
+          ),
+        );
+
+      // Simulasi jurnal bank_statement yang sudah ada tetapi tautannya
+      // hilang (data lama / jalur lain): pembuatan jurnal kedua harus
+      // ditolak, bukan menggandakan beban yang sama.
+      await postJournal(tx, {
+        companyId: ORG_ID,
+        date: today,
+        description: "Jurnal bank statement yatim uji",
+        sourceType: "bank_statement",
+        sourceId: statement.id,
+        createdBy: USER_ID,
+        lines: [
+          { accountId: fee.id, debit: "55550" },
+          { accountId: bank.id, credit: "55550" },
+        ],
+      });
+
+      await expect(
+        createJournalFromLine(tx, {
+          companyId: ORG_ID,
+          userId: USER_ID,
+          statementLineId: statement.id,
+          contraAccountId: fee.id,
+        }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
     });
   });
 

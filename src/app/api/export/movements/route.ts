@@ -7,11 +7,13 @@ import { formatDateTime, stockMovementTypeLabel, todayISO, validISODateParam } f
 import { csvPageStreamResponse, moneyCsv } from "@/lib/csv";
 import { d } from "@/lib/money";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("inventory.view", "gudang");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.movements", request });
   // HPP adalah data biaya level-field `inventory.cost`.
   const includeCost = can(ctx, "inventory.cost");
   const url = new URL(request.url);

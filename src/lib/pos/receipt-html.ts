@@ -130,6 +130,11 @@ export function renderReceiptHtml(data: ReceiptData): string {
         : `<div class="text-center" style="font-size: ${smallSizePx}px;">Terima kasih atas kunjungan Anda!</div>
            <div class="text-center" style="font-size: ${smallSizePx}px;">Barang yang sudah dibeli tidak dapat ditukar tanpa nota.</div>`
     }
+    ${
+      data.showQr !== false && data.qrDataUrl && data.qrDataUrl.startsWith("data:image/")
+        ? `<div class="qr"><img src="${escapeHtml(data.qrDataUrl)}" alt="QR ${escapeHtml(data.saleNumber)}" /><div style="font-size: ${smallSizePx}px; margin-top: 2px;">${escapeHtml(data.saleNumber)}</div></div>`
+        : ""
+    }
   </main>
 </body>
 </html>`;

@@ -118,7 +118,7 @@ const PRODUCTS: ProductSeed[] = [
 
 async function resetCompanyData() {
   const tables = [
-    "company_roles",
+    "company_roles", "ai_document_jobs", "ai_settings",
     "customer_group_discounts",
     "import_rows",
     "import_jobs",

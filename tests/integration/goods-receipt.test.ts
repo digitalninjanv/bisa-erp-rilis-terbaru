@@ -198,6 +198,127 @@ describe("Terima barang 3 skenario (G6 / D-5)", () => {
     });
   });
 
+  it("GUD-01: produk jasa/non-persediaan ditolak dan tidak membuat stok", async () => {
+    await rollbackTransaction(async (tx) => {
+      const warehouse = await defaultWarehouse(tx);
+      const supplier = await anySupplier(tx);
+      const suffix = crypto.randomUUID().slice(0, 8);
+      const [service] = await tx
+        .insert(products)
+        .values({
+          companyId: ORG_ID,
+          sku: `TST-GR-SVC-${suffix}`,
+          name: "Jasa Uji Penerimaan",
+          costPrice: "1000",
+          salePrice: "2000",
+          trackStock: false,
+        })
+        .returning({ id: products.id });
+
+      await expectReceiptRejected(() =>
+        createReceipt(tx, {
+          companyId: ORG_ID,
+          userId: USER_ID,
+          warehouseId: warehouse.id,
+          supplierId: supplier.id,
+          source: "purchase",
+          date: todayISO(),
+          lines: [{ productId: service.id, qty: 1, unitCost: 1000 }],
+        }),
+      );
+      expect((await stockQty(tx, warehouse.id, service.id)).toNumber()).toBe(0);
+    });
+  });
+
+  it("GUD-22: gudang nonaktif tidak dapat menerima dokumen baru", async () => {
+    await rollbackTransaction(async (tx) => {
+      const supplier = await anySupplier(tx);
+      const product = await newProduct(tx, {
+        name: "Gudang Nonaktif Uji",
+        costPrice: "1000",
+        salePrice: "2000",
+      });
+      const suffix = crypto.randomUUID().slice(0, 8);
+      const [inactive] = await tx
+        .insert(warehouses)
+        .values({
+          companyId: ORG_ID,
+          code: `GD-OFF-${suffix}`,
+          name: "Gudang Nonaktif Uji",
+          type: "warehouse",
+          isActive: false,
+        })
+        .returning({ id: warehouses.id });
+
+      await expectReceiptRejected(() =>
+        createReceipt(tx, {
+          companyId: ORG_ID,
+          userId: USER_ID,
+          warehouseId: inactive.id,
+          supplierId: supplier.id,
+          source: "purchase",
+          date: todayISO(),
+          lines: [{ productId: product.id, qty: 1, unitCost: 1000 }],
+        }),
+      );
+      expect((await stockQty(tx, inactive.id, product.id)).toNumber()).toBe(0);
+    });
+  });
+
+  it("GUD-07/GUD-12: faktur pajak tersimpan; jatuh tempo dibekukan dari tanggal faktur + termin", async () => {
+    await rollbackTransaction(async (tx) => {
+      const warehouse = await defaultWarehouse(tx);
+      const supplier = await anySupplier(tx);
+      await tx
+        .update(suppliers)
+        .set({ paymentTermDays: 45 })
+        .where(eq(suppliers.id, supplier.id));
+      const product = await newProduct(tx, {
+        name: "Faktur Pajak Uji",
+        costPrice: "5000",
+        salePrice: "7000",
+      });
+
+      const receipt = await createReceipt(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        warehouseId: warehouse.id,
+        supplierId: supplier.id,
+        source: "purchase",
+        supplierInvoiceNumber: "INV-PJK-001",
+        supplierInvoiceDate: "2026-11-01",
+        supplierTaxInvoiceNumber: "010.000-26.00000001",
+        supplierTaxInvoiceDate: "2026-11-02",
+        taxPeriod: "2026-11",
+        date: todayISO(),
+        lines: [{ productId: product.id, qty: 1, unitCost: 5000 }],
+      });
+
+      const [stored] = await tx
+        .select()
+        .from(stockReceipts)
+        .where(eq(stockReceipts.id, receipt.id));
+      expect(stored.supplierTaxInvoiceNumber).toBe("010.000-26.00000001");
+      expect(stored.supplierTaxInvoiceDate).toBe("2026-11-02");
+      expect(stored.taxPeriod).toBe("2026-11");
+      // Snapshot: 2026-11-01 + 45 hari, bukan tanggal penerimaan hari ini.
+      expect(stored.dueDate).toBe("2026-12-16");
+
+      const corrected = await recordReceiptInvoiceNumber(tx, {
+        companyId: ORG_ID,
+        userId: USER_ID,
+        receiptId: receipt.id,
+        supplierInvoiceNumber: "INV-PJK-002",
+        supplierTaxInvoiceNumber: "010.000-26.00000002",
+        taxPeriod: "2026-12",
+      });
+      expect(corrected.supplierTaxInvoiceNumber).toBe("010.000-26.00000002");
+      expect(corrected.taxPeriod).toBe("2026-12");
+      // Jatuh tempo tidak berubah bila tidak dikirim ulang.
+      expect(corrected.dueDate).toBe("2026-12-16");
+    });
+  });
+
   it("(b) pembelian tunai: jurnal Dr Persediaan / Cr akun kas pilihan, tanpa utang, dokumen lahir lunas", async () => {
     await rollbackTransaction(async (tx) => {
       const warehouse = await defaultWarehouse(tx);

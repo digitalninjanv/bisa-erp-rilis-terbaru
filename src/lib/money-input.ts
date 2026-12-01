@@ -75,7 +75,7 @@ export function formatMoneyText(canonical: string): string {
   return `${negative ? "-" : ""}${grouped}${frac ? `,${frac}` : ""}`;
 }
 
-function groupThousands(intDigits: string): string {
+export function groupThousands(intDigits: string): string {
   return intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 

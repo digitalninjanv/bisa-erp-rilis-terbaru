@@ -20,6 +20,7 @@ import {
   pickDefaultWarehouseId,
 } from "@/server/catalog";
 import { DEFAULT_POINTS_PER_RUPIAH } from "@/lib/pos/loyalty";
+import { promotionVersionOf } from "@/lib/pos/promotions";
 import {
   buildKitchenTickets,
   type KitchenTicket,
@@ -83,6 +84,8 @@ export type PosSnapshotPromotion = {
   value: number;
   minSubtotal: number;
   productId: string | null;
+  /** POS-06: versi definisi promo yang harus dikirim balik saat checkout. */
+  version?: string;
 };
 
 export type PosSnapshotReservation = {
@@ -272,6 +275,7 @@ export async function readSnapshotRefs(
     value: Number(row.value),
     minSubtotal: Number(row.minSubtotal),
     productId: row.productId,
+    version: promotionVersionOf(row),
   }));
 
   const loyaltyBalances: PosSnapshotLoyaltyBalance[] = loyaltyRows

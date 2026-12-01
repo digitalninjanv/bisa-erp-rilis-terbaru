@@ -177,6 +177,64 @@ describe("computeLocalOfflineQuote (T6-01)", () => {
     expect(quote!.total).toBe(145000);
   });
 
+  it("POS-06: promo dihitung dari aturan, bukan diskon manual baris", () => {
+    const quote = computeLocalOfflineQuote({
+      lines: [
+        {
+          productId: AQUA,
+          qty: 2,
+          promotionId: "01900000-0000-7000-8000-0000000000f1",
+          promotionVersion: "percent|20|0|",
+        },
+      ],
+      catalog: catalog(),
+      promotions: [
+        {
+          id: "01900000-0000-7000-8000-0000000000f1",
+          name: "Promo 20%",
+          type: "percent",
+          value: 20,
+          minSubtotal: 0,
+          productId: null,
+          version: "percent|20|0|",
+        },
+      ],
+      taxRate: 0,
+      companyRoundingMode: "none",
+    });
+    expect(quote).not.toBeNull();
+    expect(quote!.lines[0].promotionId).toBe("01900000-0000-7000-8000-0000000000f1");
+    expect(quote!.lines[0].promotionDiscountAmount).toBe(1600);
+    expect(quote!.lines[0].manualDiscountAmount).toBe(0);
+    expect(quote!.total).toBe(6400);
+  });
+
+  it("POS-06: promo di bawah minimum belanja ditolak quote lokal", () => {
+    const quote = computeLocalOfflineQuote({
+      lines: [
+        {
+          productId: AQUA,
+          qty: 1,
+          promotionId: "01900000-0000-7000-8000-0000000000f2",
+        },
+      ],
+      catalog: catalog(),
+      promotions: [
+        {
+          id: "01900000-0000-7000-8000-0000000000f2",
+          name: "Promo minimum",
+          type: "percent",
+          value: 10,
+          minSubtotal: 10000,
+          productId: null,
+        },
+      ],
+      taxRate: 0,
+      companyRoundingMode: "none",
+    });
+    expect(quote).toBeNull();
+  });
+
   it("S4: kemasan tak dikenal katalog lokal → null (terminal tidak mengarang faktor)", () => {
     const quote = computeLocalOfflineQuote({
       lines: [

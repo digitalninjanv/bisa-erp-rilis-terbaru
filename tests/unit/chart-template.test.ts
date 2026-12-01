@@ -8,7 +8,7 @@ import { LEGACY_CHART_CODE_MAP } from "@/lib/akuntansi/legacy-chart-mapping";
  * daftar di lib/akuntansi/chart-template.ts adalah SATU-SATUNYA
  * sumber bagan bawaan. Bentuknya dikunci sebagai data: 141 akun
  * (126 akun file referensi + 15 akun operasional), 20 header
- * non-postable + 121 detail, hierarki asiklik, 37 kunci pemetaan,
+ * non-postable + 121 detail, hierarki asiklik, 38 kunci pemetaan,
  * pasangan kontra, kelas kas/bank, dan tag PSAK 118 eksplisit.
  */
 
@@ -99,8 +99,8 @@ describe("Templat COA referensi — bentuk & hierarki", () => {
 });
 
 describe("Templat COA referensi — pemetaan, kelas, kontra, tag", () => {
-  it("37 kunci pemetaan tertanam persis = ACCOUNT_MAPPING_KEYS", () => {
-    expect(CHART_TEMPLATE_MAPPINGS).toHaveLength(37);
+  it("38 kunci pemetaan tertanam persis = ACCOUNT_MAPPING_KEYS", () => {
+    expect(CHART_TEMPLATE_MAPPINGS).toHaveLength(38);
     expect(new Set(CHART_TEMPLATE_MAPPINGS.map((m) => m.key))).toEqual(new Set(ACCOUNT_MAPPING_KEYS));
     const keyByCode = new Map(CHART_TEMPLATE.map((entry) => [entry.code, entry.mappingKey]));
     for (const { key, code } of CHART_TEMPLATE_MAPPINGS) {
@@ -116,6 +116,10 @@ describe("Templat COA referensi — pemetaan, kelas, kontra, tag", () => {
     expect(codeByKey.get("salary_deductions_payable")).toBe("210209");
     expect(codeByKey.get("employee_loan_receivable")).toBe("110305");
     expect(codeByKey.get("other_income")).toBe("710005");
+    // ACC-08: laba ditahan punya kunci sendiri, terpisah dari Equitas
+    // Saldo Awal (300001).
+    expect(codeByKey.get("retained_earnings")).toBe("300002");
+    expect(codeByKey.get("equity")).toBe("300001");
   });
 
   it("kelas kas/bank 11 akun, semuanya postable", () => {

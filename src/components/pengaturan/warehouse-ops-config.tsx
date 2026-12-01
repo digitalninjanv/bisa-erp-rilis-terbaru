@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { saveAdjustmentReasonsAction, saveOpnameApprovalThresholdAction, saveOpnameCycleAction } from "@/server/actions/settings/operasi-gudang";
+import {
+  saveAdjustmentReasonsAction,
+  saveOpnameApprovalThresholdAction,
+  saveOpnameCycleAction,
+  savePoApprovalThresholdAction,
+} from "@/server/actions/settings/operasi-gudang";
 import {
   DEFAULT_ADJUSTMENT_REASONS,
   MAX_ADJUSTMENT_REASONS,
@@ -257,6 +262,72 @@ function trimNumeric(value: string | null): string {
  * (opname langsung terposting); terisi = opname di atas ambang menunggu
  * persetujuan pengguna lain. Disimpan lewat saver seksi SettingsLayout.
  */
+export function PoApprovalThresholdEditor({
+  initialThreshold,
+}: {
+  /** Nilai tersimpan (string numeric) atau null = approval mati. */
+  initialThreshold: string | null;
+}) {
+  const router = useRouter();
+  const initial = trimNumeric(initialThreshold);
+  const [threshold, setThreshold] = useState(initial);
+  const baselineRef = useRef(initial);
+
+  async function saveAll() {
+    const trimmed = threshold.trim();
+    if (trimmed && !(Number(trimmed) >= 0)) {
+      toast.error("Ambang harus berupa angka 0 atau lebih, atau dikosongkan.");
+      throw new Error("Ambang PO tidak valid.");
+    }
+    const result = await savePoApprovalThresholdAction({
+      threshold: trimmed === "" ? null : trimmed,
+    });
+    if (!result.ok) {
+      toast.error(result.message);
+      throw new Error(result.message);
+    }
+    baselineRef.current = trimmed;
+    setThreshold(trimmed);
+    router.refresh();
+  }
+
+  const { setDirty } = useSettingsSection("po-approval", saveAll);
+
+  useEffect(() => {
+    setDirty(threshold !== baselineRef.current);
+  }, [threshold, setDirty]);
+
+  return (
+    <section className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3">
+        <h2 className="text-[13px] font-semibold">Persetujuan pesanan pembelian</h2>
+        <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+          PO dengan total di atas ambang tidak dapat dikirim sebelum disetujui pengguna
+          lain. Pembuat PO tidak dapat menyetujui sendiri. Kosongkan untuk mematikan
+          approval — PO langsung dapat dikirim seperti sebelumnya.
+        </p>
+      </div>
+      <div className="space-y-2 p-4">
+        <label className="block space-y-1">
+          <span className={labelClass}>Ambang nilai PO (Rp)</span>
+          <input
+            value={threshold}
+            onChange={(event) => setThreshold(event.target.value)}
+            inputMode="decimal"
+            placeholder="Kosong = approval mati"
+            className={fieldClass}
+            aria-describedby="po-approval-threshold-hint"
+          />
+        </label>
+        <p id="po-approval-threshold-hint" className="text-[11px] text-muted-foreground">
+          Berlaku saat PO dikirim. Persetujuan tercatat di audit trail dan antrean
+          Persetujuan gudang.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function OpnameApprovalThresholdEditor({
   initialThreshold,
 }: {

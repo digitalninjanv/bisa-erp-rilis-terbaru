@@ -9,14 +9,18 @@ import type { Tx } from "@/db";
 import { withCompany, withCompanyReadOnly } from "@/db/tenant";
 import { accounts, journalEntries, journalLines } from "@/db/schema";
 import { postJournal, reverseJournalEntry } from "@/server/accounting";
-import { getCompanySettingsRow } from "@/server/settings";
-import { assertManualJournalLines, postDraftEntry } from "@/server/journal-drafts";
+import {
+  assertManualJournalLines,
+  evaluateJournalApprovalThreshold,
+  postDraftEntry,
+} from "@/server/journal-drafts";
 
 import { writeAudit } from "@/server/audit";
 import {
   requirePermission,
   requirePermissionInModule,
 } from "@/lib/session";
+import { canActorSelfApproveJournal } from "@/lib/accounting-guards";
 import { can } from "@/lib/permissions";
 
 import {
@@ -245,10 +249,8 @@ export async function postManualJournalAction(input: {
 
     const result = await withCompany(ctx.company.id, async (tx) => {
       await assertManualJournalLines(tx, ctx.company.id, data.lines);
-      const settings = await getCompanySettingsRow(tx, ctx.company.id);
-      const threshold = d(settings?.journalApprovalThreshold ?? 0);
-      const totalDebit = data.lines.reduce((acc, line) => acc.plus(d(line.debit || "0")), d(0));
-      if (threshold.gt(0) && totalDebit.gte(threshold)) {
+      const approval = await evaluateJournalApprovalThreshold(tx, ctx.company.id, data.lines);
+      if (approval.required) {
         const pending = await insertPendingJournal(tx, {
           companyId: ctx.company.id,
           userId: ctx.user.id,
@@ -306,6 +308,9 @@ export async function saveJournalDraftAction(input: z.input<typeof journalDraftS
 
     const result = await withCompany(ctx.company.id, async (tx) => {
       await assertManualJournalLines(tx, ctx.company.id, data.lines);
+      // ACC-01: draf di atas ambang lahir sebagai pending, bukan draf
+      // biasa — posting draf memeriksa aturan yang sama di postDraftEntry.
+      const approval = await evaluateJournalApprovalThreshold(tx, ctx.company.id, data.lines);
       const idempotencyKey = data.idempotencyKey ? `draft:${data.idempotencyKey}` : null;
       if (!data.draftId && idempotencyKey) {
         const [existing] = await tx
@@ -364,6 +369,9 @@ export async function saveJournalDraftAction(input: z.input<typeof journalDraftS
           .set({
             date: data.date,
             description: data.description?.trim() || "Jurnal umum (draf)",
+            ...(approval.required
+              ? { approvalStatus: "pending", approvalRequestedAt: new Date() }
+              : {}),
           })
           .where(and(eq(journalEntries.companyId, ctx.company.id), eq(journalEntries.id, draft.id)));
         await tx
@@ -380,6 +388,9 @@ export async function saveJournalDraftAction(input: z.input<typeof journalDraftS
             description: data.description?.trim() || "Jurnal umum (draf)",
             sourceType: "manual",
             status: "draft",
+            ...(approval.required
+              ? { approvalStatus: "pending", approvalRequestedAt: new Date() }
+              : {}),
             idempotencyKey,
             createdBy: ctx.user.id,
           })
@@ -409,6 +420,20 @@ export async function saveJournalDraftAction(input: z.input<typeof journalDraftS
         entityId: entryId,
         after: { number, date: data.date, lines: data.lines.length },
       });
+      if (approval.required) {
+        await writeAudit(tx, {
+          companyId: ctx.company.id,
+          userId: ctx.user.id,
+          action: "journal.approval.request",
+          entityType: "journal_entry",
+          entityId: entryId,
+          after: {
+            number,
+            totalDebit: approval.totalDebit.toFixed(4),
+            threshold: approval.threshold.toFixed(4),
+          },
+        });
+      }
       return { id: entryId, number };
     });
 
@@ -493,7 +518,7 @@ export async function approveJournalDraftAction(input: { entryId: string; note?:
       if (draft.status !== "draft" || draft.approvalStatus !== "pending") {
         throw new AppError("INVALID_STATE", "Draf ini tidak sedang menunggu persetujuan.");
       }
-      if (draft.createdBy === ctx.user.id) {
+      if (!canActorSelfApproveJournal(ctx.role, ctx.user.id, draft.createdBy)) {
         throw new AppError(
           "FORBIDDEN",
           "Pembuat jurnal tidak dapat menyetujui jurnalnya sendiri. Minta pengguna lain yang berizin mengelola akuntansi.",
@@ -517,7 +542,11 @@ export async function approveJournalDraftAction(input: { entryId: string; note?:
         entityType: "journal_entry",
         entityId: posted.id,
         before: { draftNumber: draft.number, maker: draft.createdBy },
-        after: { number: posted.number, note: data.note ?? null },
+        after: {
+          number: posted.number,
+          note: data.note ?? null,
+          ...(draft.createdBy === ctx.user.id ? { selfApprovedByPrivilegedRole: true } : {}),
+        },
       });
       return posted;
     });
@@ -560,7 +589,7 @@ export async function rejectJournalDraftAction(input: { entryId: string; note: s
       if (draft.status !== "draft" || draft.approvalStatus !== "pending") {
         throw new AppError("INVALID_STATE", "Draf ini tidak sedang menunggu persetujuan.");
       }
-      if (draft.createdBy === ctx.user.id) {
+      if (!canActorSelfApproveJournal(ctx.role, ctx.user.id, draft.createdBy)) {
         throw new AppError("FORBIDDEN", "Pembuat jurnal tidak dapat menolak jurnalnya sendiri.");
       }
       await tx
@@ -584,7 +613,10 @@ export async function rejectJournalDraftAction(input: { entryId: string; note: s
         entityType: "journal_entry",
         entityId: draft.id,
         before: { draftNumber: draft.number, maker: draft.createdBy },
-        after: { note: data.note },
+        after: {
+          note: data.note,
+          ...(draft.createdBy === ctx.user.id ? { selfRejectedByPrivilegedRole: true } : {}),
+        },
       });
     });
     revalidatePath("/app/akuntansi/jurnal");

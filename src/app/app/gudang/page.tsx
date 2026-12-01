@@ -109,9 +109,9 @@ export default async function WarehouseDashboard({
       count: data.lowCount,
       headline: `${formatNumber(data.lowCount)} produk di bawah stok minimum`,
       detail: "Periksa dan buat pesanan pembelian sebelum kehabisan.",
-      href: data.warehouseId
-        ? `/app/gudang/produk?lowStock=1&active=1&hasStock=1&warehouse=${data.warehouseId}`
-        : "/app/gudang/produk?lowStock=1&active=1",
+      href: `/app/gudang/produk?lowStock=1&active=1&hasStock=1&warehouse=${
+        data.warehouseId ?? "all"
+      }`,
       actionLabel: "Lihat produk menipis",
       tone: "red",
       icon: <TriangleAlert className="size-4" />,

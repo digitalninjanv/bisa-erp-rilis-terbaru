@@ -28,6 +28,9 @@ export function PercentInput({
   placeholder = "0",
   disabled,
   "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
+  "aria-required": ariaRequired,
 }: {
   value: string;
   onChange: (canonical: string) => void;
@@ -37,12 +40,18 @@ export function PercentInput({
   placeholder?: string;
   disabled?: boolean;
   "aria-label"?: string;
+  /** UX-22: atribut dari `Field` diteruskan ke input internal. */
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  "aria-required"?: boolean;
 }) {
   const autoId = useId();
   const inputId = id ?? autoId;
   const errorId = `${inputId}-error`;
   const [text, setText] = useState(() => formatPercentText(value));
   const [error, setError] = useState<string | null>(null);
+  const describedBy =
+    [ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(" ") || undefined;
   const lastEmitted = useRef(value);
 
   useEffect(() => {
@@ -116,8 +125,9 @@ export function PercentInput({
           placeholder={placeholder}
           disabled={disabled}
           aria-label={ariaLabel}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-invalid={error || ariaInvalid ? true : undefined}
+          aria-describedby={describedBy}
+          aria-required={ariaRequired}
           className={cn(
             "num h-11 w-full rounded-md border border-input bg-background pl-2.5 pr-7 text-right text-[13px] outline-none focus:border-ring disabled:opacity-50 lg:h-9",
             error && "border-destructive",

@@ -347,6 +347,7 @@ export function SessionManager({
                 <Link
                   href={`/app/pos/sesi/riwayat/${session.id}/cetak?x=1&autoprint=1`}
                   target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex h-11 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted"
                 >
                   Cetak X
@@ -665,7 +666,11 @@ export function SessionManager({
         onCancel={() => setClosedSessionId(null)}
         onConfirm={() => {
           if (closedSessionId) {
-            window.open(`/app/pos/sesi/riwayat/${closedSessionId}/cetak?autoprint=1`, "_blank");
+            window.open(
+              `/app/pos/sesi/riwayat/${closedSessionId}/cetak?autoprint=1`,
+              "_blank",
+              "noopener,noreferrer",
+            );
           }
           setClosedSessionId(null);
         }}

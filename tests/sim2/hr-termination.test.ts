@@ -232,6 +232,9 @@ describe("S7B-1 Batch 5 — terminasi & final pay (generik)", () => {
     const accepted = await terminateEmployeeAction({
       employeeId: A.emp3, terminationDate: "2026-12-31", terminationReason: "kontrak_selesai",
       acknowledgeShortfall: true,
+      // PAY-08: alasan kontrak selesai wajib menegaskan komponen akhir
+      // manual (di sini tidak ada komponen karena kasbon menyerap bersih).
+      acknowledgeManualBenefits: true,
     });
     expect(accepted.ok, JSON.stringify(accepted)).toBe(true);
     if (!accepted.ok) throw new Error(accepted.message);
@@ -290,6 +293,8 @@ describe("S7B-1 Batch 5 — final pay mode masa terakhir (statutory)", () => {
     }
     const result = await terminateEmployeeAction({
       employeeId: B.emp, terminationDate: "2026-11-30", terminationReason: "pensiun",
+      // PAY-08: pensiun wajib menegaskan komponen akhir manual.
+      acknowledgeManualBenefits: true,
     });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     if (!result.ok) throw new Error(result.message);

@@ -10,7 +10,9 @@ import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { DataList } from "@/components/blocks/data-list";
-import { getPayrollPageData } from "@/server/hr";
+import { TableScroll } from "@/components/blocks/table-scroll";
+import { getPayrollPageData, listCompanyUserOptions } from "@/server/hr";
+import { getPayrollStatutoryPreflight } from "@/server/payroll-indonesia";
 import { EmployeeForm, PayrollVoidButton } from "@/components/akuntansi/payroll-panel";
 import { PayrollWizard } from "@/components/akuntansi/payroll-wizard";
 
@@ -34,6 +36,21 @@ export default async function PayrollPage() {
   const data = await withCompanyReadOnly(ctx.company.id, (tx) =>
     getPayrollPageData(tx, ctx.company.id),
   );
+  // PAY-09: tautan akun login hanya ditampilkan kepada pemegang
+  // users.manage — payroll.manage saja tidak boleh mengubah relasi akun.
+  const canManageUsers = can(ctx, "users.manage");
+  const userOptions = canManageUsers
+    ? await withCompanyReadOnly(ctx.company.id, (tx) =>
+        listCompanyUserOptions(tx, ctx.company.id),
+      )
+    : [];
+  // PAY-07: preflight statutory periode berjalan (mis. batas upah JP
+  // tahun berjalan belum diverifikasi). Peringatan tampil eksplisit;
+  // tabel TER/Pasal 17 yang rusak akan memblokir proses di server.
+  const preflight = await withCompanyReadOnly(ctx.company.id, (tx) =>
+    getPayrollStatutoryPreflight(tx, ctx.company.id, todayISO().slice(0, 7)),
+  );
+  const preflightWarnings = preflight.issues.map((issue) => issue.message);
 
   const active = data.staff.filter((row) => row.isActive);
   const monthlyGross = active.reduce(
@@ -58,7 +75,13 @@ export default async function PayrollPage() {
             >
               <HandCoins className="size-3.5" /> Kasbon karyawan
             </Link>
-            {manageable ? <EmployeeForm orgOptions={data.orgOptions} /> : null}
+            {manageable ? (
+              <EmployeeForm
+                orgOptions={data.orgOptions}
+                userOptions={userOptions}
+                canManageUsers={canManageUsers}
+              />
+            ) : null}
           </div>
         }
       />
@@ -90,6 +113,17 @@ export default async function PayrollPage() {
           },
         ]}
       />
+
+      {preflightWarnings.length > 0 ? (
+        <div className="mt-4 rounded-lg border border-amber-300/60 bg-amber-50 px-4 py-3 text-[12px] dark:bg-amber-950/30">
+          <p className="font-semibold">Preflight konfigurasi payroll</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
+            {preflightWarnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {manageable ? (
         <div className="mt-4 mb-4">
@@ -129,12 +163,53 @@ export default async function PayrollPage() {
           />
         }
       >
-        <div
-          className="overflow-x-auto"
-          tabIndex={0}
-          role="region"
-          aria-label="Tabel daftar karyawan payroll"
-        >
+        <div className="divide-y divide-border/70 lg:hidden">
+          {data.staff.map((row) => {
+            const net = d(row.baseSalary).plus(d(row.allowances)).minus(d(row.deductions));
+            return (
+              <div key={row.id} className="flex items-start justify-between gap-3 p-4">
+                <div className="min-w-0 space-y-1">
+                  <Link href={`/app/akuntansi/karyawan/${row.id}`} className="block truncate text-[13px] font-semibold hover:underline">
+                    {row.name}
+                  </Link>
+                  <p className="num text-[11px] text-muted-foreground">{row.code} · {row.position ?? "—"}</p>
+                  {canSeeSalary ? <p className="num text-[11px] text-muted-foreground">Bersih {formatIDR(net)}</p> : null}
+                  <StatusBadge status={row.isActive ? "active" : "inactive"} />
+                </div>
+                {manageable ? (
+                  <EmployeeForm
+                    employee={{
+                      id: row.id,
+                      code: row.code,
+                      name: row.name,
+                      position: row.position,
+                      baseSalary: row.baseSalary,
+                      allowances: row.allowances,
+                      deductions: row.deductions,
+                      joinedAt: row.joinedAt,
+                      isActive: row.isActive,
+                      nik: row.nik,
+                      npwp: row.npwp,
+                      ptkpStatus: row.ptkpStatus,
+                      contractType: row.contractType,
+                      jkkRiskClass: row.jkkRiskClass,
+                      workRegionCode: row.workRegionCode,
+                      departmentId: row.departmentId,
+                      positionId: row.positionId,
+                      managerEmployeeId: row.managerEmployeeId,
+                      branchId: row.branchId,
+                      contractStart: row.contractStart,
+                      contractEnd: row.contractEnd,
+                      statutoryEnrollments: data.enrollmentsByEmployee.get(row.id) ?? {},
+                    }}
+                    orgOptions={data.orgOptions}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+        <TableScroll label="Tabel daftar karyawan payroll" className="hidden lg:block">
           <table className="data-table">
             <thead>
               <tr>
@@ -212,9 +287,12 @@ export default async function PayrollPage() {
                             branchId: row.branchId,
                             contractStart: row.contractStart,
                             contractEnd: row.contractEnd,
+                            userId: row.userId,
                             statutoryEnrollments: data.enrollmentsByEmployee.get(row.id) ?? {},
                           }}
                           orgOptions={data.orgOptions}
+                          userOptions={userOptions}
+                          canManageUsers={canManageUsers}
                         />
                       </td>
                     ) : null}
@@ -223,7 +301,7 @@ export default async function PayrollPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </DataList>
 
       <h2 className="mb-2 mt-5 text-[13px] font-semibold">Riwayat payroll</h2>
@@ -237,12 +315,50 @@ export default async function PayrollPage() {
           />
         }
       >
-        <div
-          className="overflow-x-auto"
-          tabIndex={0}
-          role="region"
-          aria-label="Tabel riwayat payroll"
-        >
+        <div className="divide-y divide-border/70 lg:hidden">
+          {data.runs.map((run) => (
+            <div key={run.id} className="space-y-1.5 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Link href={`/app/akuntansi/payroll/${run.id}`} className="num text-[13px] font-semibold text-primary hover:underline">
+                    {run.number}
+                  </Link>
+                  <p className="text-[11px] text-muted-foreground">
+                    {formatMonth(run.period)}{run.kind === "final" ? " · pembayaran akhir" : ""}
+                  </p>
+                </div>
+                <StatusBadge status={run.status} label={run.status === "paid" ? "Dibayar" : run.status === "void" ? "Dibatalkan" : undefined} />
+              </div>
+              {canSeeSalary ? (
+                <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <span className="num">Bruto {formatIDR(run.totalGross)}</span>
+                  <span className="num font-semibold text-foreground">Bersih {formatIDR(run.totalNet)}</span>
+                </div>
+              ) : null}
+              {canSeeSalary ? (
+                <p className="num text-[10px] text-muted-foreground">
+                  Potongan tetap {formatIDR(run.totalDeductions)}
+                  {Number(run.totalStatutoryEmployee) > 0
+                    ? ` · BPJS ${formatIDR(run.totalStatutoryEmployee)}`
+                    : ""}
+                  {Number(run.totalPph21) !== 0 ? ` · PPh 21 ${formatIDR(run.totalPph21)}` : ""}
+                  {Number(run.totalAdvanceDeductions) > 0
+                    ? ` · Kasbon ${formatIDR(run.totalAdvanceDeductions)}`
+                    : ""}
+                  {Number(run.totalLoanDeductions) > 0
+                    ? ` · Pinjaman ${formatIDR(run.totalLoanDeductions)}`
+                    : ""}
+                </p>
+              ) : null}
+              {manageable && run.status === "posted" ? (
+                <div className="flex justify-end">
+                  <PayrollVoidButton asMenu id={run.id} number={run.number} />
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+        <TableScroll label="Tabel riwayat payroll" className="hidden lg:block">
           <table className="data-table">
             <thead>
               <tr>
@@ -290,6 +406,12 @@ export default async function PayrollPage() {
                         {Number(run.totalStatutoryEmployee) > 0 ? (
                           <span className="block text-[11px] font-normal text-muted-foreground">BPJS pekerja {formatIDR(run.totalStatutoryEmployee)}</span>
                         ) : null}
+                        {Number(run.totalAdvanceDeductions) > 0 ? (
+                          <span className="block text-[11px] font-normal text-muted-foreground">Kasbon {formatIDR(run.totalAdvanceDeductions)}</span>
+                        ) : null}
+                        {Number(run.totalLoanDeductions) > 0 ? (
+                          <span className="block text-[11px] font-normal text-muted-foreground">Pinjaman {formatIDR(run.totalLoanDeductions)}</span>
+                        ) : null}
                       </td>
                       <td className="num text-right text-[12px] font-semibold">{formatIDR(run.totalNet)}</td>
                     </>
@@ -309,7 +431,7 @@ export default async function PayrollPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </DataList>
     </div>
   );

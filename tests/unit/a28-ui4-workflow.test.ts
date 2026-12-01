@@ -36,13 +36,13 @@ import {
 // terkirim + audit + penerimaan) dibuktikan di
 // tests/integration/a28-ui4-po-send-receive.test.ts.
 
-describe("UX-C01 — aksi PO Draf: Kirim & terima di samping Kirim PO", () => {
-  it("status draft menampilkan Kirim & terima, Kirim PO, dan Batalkan PO", () => {
+describe("UX-C01 — aksi PO Draf: tandai terkirim & terima di samping tandai terkirim", () => {
+  it("status draft menampilkan Tandai terkirim & terima, Tandai terkirim, dan Batalkan PO", () => {
     const html = renderToStaticMarkup(
       createElement(PurchaseOrderActions, { id: "po-1", number: "PO-2026-00007", status: "draft" }),
     );
-    expect(html).toContain("Kirim &amp; terima");
-    expect(html).toContain("Kirim PO");
+    expect(html).toContain("Tandai terkirim &amp; terima");
+    expect(html).toContain("Tandai terkirim");
     expect(html).toContain("Batalkan PO");
   });
 
@@ -50,8 +50,8 @@ describe("UX-C01 — aksi PO Draf: Kirim & terima di samping Kirim PO", () => {
     const html = renderToStaticMarkup(
       createElement(PurchaseOrderActions, { id: "po-1", number: "PO-2026-00007", status: "sent" }),
     );
-    expect(html).not.toContain("Kirim &amp; terima");
-    expect(html).not.toContain("Kirim PO");
+    expect(html).not.toContain("Tandai terkirim &amp; terima");
+    expect(html).not.toContain("Tandai terkirim");
     expect(html).toContain("Batalkan PO");
   });
 
@@ -60,8 +60,8 @@ describe("UX-C01 — aksi PO Draf: Kirim & terima di samping Kirim PO", () => {
       const html = renderToStaticMarkup(
         createElement(PurchaseOrderActions, { id: "po-1", number: "PO-2026-00007", status }),
       );
-      expect(html).not.toContain("Kirim &amp; terima");
-      expect(html).not.toContain("Kirim PO");
+      expect(html).not.toContain("Tandai terkirim &amp; terima");
+      expect(html).not.toContain("Tandai terkirim");
       expect(html).not.toContain("Batalkan PO");
     }
   });

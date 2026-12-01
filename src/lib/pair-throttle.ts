@@ -13,6 +13,11 @@
  * Keadaan disimpan in-memory per instance proses (batasan yang sama
  * dengan rate limit Better Auth di aplikasi ini): pada deployment
  * multi-instance batas berlaku per instance, bukan global.
+ *
+ * SEC-01: ini BUKAN lockout 2FA. Lockout percobaan kode 2FA per akun
+ * disimpan di tabel `two_factor` dan ditegakkan Better Auth
+ * (`accountLockout` di lib/auth.ts) serta pre-check bridge login POS;
+ * throttle sumber di sini hanya lapisan tambahan untuk endpoint pair.
  */
 
 import { resolveClientIp, trustedProxiesFromEnv } from "./client-ip";

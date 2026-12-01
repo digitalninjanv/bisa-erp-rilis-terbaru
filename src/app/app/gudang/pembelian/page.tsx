@@ -15,10 +15,12 @@ import { formatDate, todayISO } from "@/lib/format";
 import { PageHeader } from "@/components/blocks/page-header";
 import { DataList, DataListToolbar, dataListFilterClass } from "@/components/blocks/data-list";
 import { StatusBadge } from "@/components/blocks/status-badge";
-import { EmptyState } from "@/components/blocks/empty-state";
+import { FilteredEmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
 import { GateNotice, viewModeText } from "@/components/blocks/gate-notice";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { PurchaseOrderForm } from "@/components/gudang/purchase-order-form";
+import { PartyCombobox } from "@/components/blocks/party-combobox";
 import { DateRangeField } from "@/components/date-field";
 
 export const metadata = { title: "Pesanan pembelian" };
@@ -80,6 +82,10 @@ export default async function PurchaseOrdersPage({
     if (value) exportParams.set(key, value);
   }
 
+  const hasFilters = Boolean(
+    params.q || params.status || params.supplierId || params.from || params.to,
+  );
+
   return (
     <div>
       <PageHeader
@@ -102,7 +108,7 @@ export default async function PurchaseOrdersPage({
           untuk pembuat); peran lihat-saja kini mendapat pemberitahuan
           mode-lihat, bukan kekosongan tanpa penjelasan. */}
       {can(ctx, "inventory.manage") && data.supplierRows.length > 0 ? (
-        <PurchaseOrderForm suppliers={data.supplierRows} today={todayISO()} />
+        <PurchaseOrderForm supplierCount={data.supplierRows.length} today={todayISO()} />
       ) : can(ctx, "inventory.manage") ? (
         <GateNotice>Tambahkan pemasok terlebih dahulu di menu Pemasok.</GateNotice>
       ) : (
@@ -126,12 +132,15 @@ export default async function PurchaseOrdersPage({
                 <option key={value} value={value}>{label}</option>
               ))}
             </select>
-            <select name="supplierId" defaultValue={params.supplierId ?? ""} aria-label="Filter pemasok" className={dataListFilterClass}>
-              <option value="">Semua pemasok</option>
-              {data.supplierRows.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
-              ))}
-            </select>
+            <PartyCombobox
+              kind="supplier"
+              name="supplierId"
+              value={params.supplierId ?? ""}
+              autoSubmit
+              placeholder="Semua pemasok"
+              aria-label="Filter pemasok"
+              className="w-full sm:w-56"
+            />
             <DateRangeField
               from={{ name: "from", defaultValue: validDateParam(params.from) }}
               to={{ name: "to", defaultValue: validDateParam(params.to) }}
@@ -140,7 +149,14 @@ export default async function PurchaseOrdersPage({
         }
         isEmpty={data.orders.length === 0}
         empty={
-          <EmptyState title="Belum ada pesanan pembelian" description="PO yang dibuat akan tampil di sini beserta progres penerimaannya." />
+          <FilteredEmptyState
+            hasFilters={hasFilters}
+            resetHref="/app/gudang/pembelian"
+            emptyTitle="Belum ada pesanan pembelian"
+            emptyDescription="PO yang dibuat akan tampil di sini beserta progres penerimaannya."
+            filteredTitle="Tidak ada PO yang cocok"
+            filteredDescription="Tidak ada pesanan pembelian untuk kata kunci atau filter ini. Atur ulang filter untuk melihat semua PO."
+          />
         }
         pagination={
           <Pagination
@@ -158,7 +174,40 @@ export default async function PurchaseOrdersPage({
           />
         }
       >
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-border/70 lg:hidden">
+          {data.orders.map((row) => {
+            const ordered = Number(row.orderedQty);
+            const received = Number(row.receivedQty);
+            const progress = ordered > 0 ? Math.min(100, Math.round((received / ordered) * 100)) : 0;
+            return (
+              <div key={row.id} className="space-y-2 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <Link href={`/app/gudang/pembelian/${row.id}`} className="num text-[13px] font-semibold text-primary hover:underline">
+                      {row.number}
+                    </Link>
+                    <p className="truncate text-[12px] text-muted-foreground">{row.supplierName ?? "—"}</p>
+                  </div>
+                  <StatusBadge status={row.status} label={PURCHASE_ORDER_STATUS_LABELS[row.status] ?? row.status} />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <span className="num">{formatDate(row.date)}</span>
+                  <span className="num">
+                    {formatQty(row.receivedQty)} / {formatQty(row.orderedQty)} diterima
+                  </span>
+                  {canSeeCost ? <span className="num font-semibold text-foreground">{formatIDR(row.total)}</span> : null}
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
+                  </div>
+                  <span className="num text-[11px] text-muted-foreground">{progress}%</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <TableScroll label="Tabel pesanan pembelian" className="hidden lg:block">
           <table className="data-table">
             <thead>
               <tr>
@@ -211,7 +260,7 @@ export default async function PurchaseOrdersPage({
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </DataList>
     </div>
   );

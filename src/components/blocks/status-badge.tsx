@@ -41,6 +41,19 @@ const styles: Record<string, string> = {
   released: "bg-muted text-muted-foreground",
   expired: "bg-tone-red-soft text-tone-red",
   fulfilled: "bg-tone-green-soft text-tone-green",
+  /* UX-21 (audit 2026-11-30): status LOKAL penerimaan & piutang POS
+     yang sebelumnya digambar sebagai pil ad-hoc. Nada dipertahankan
+     persis: retur penuh merah lembut, retur sebagian amber, draf retur
+     primer lembut, saldo awal/tanpa utang netral, jatuh tempo lewat
+     merah, dan jatuh tempo dekat amber. */
+  return_full: "bg-tone-red-soft text-tone-red",
+  return_partial: "bg-tone-amber-soft text-tone-amber",
+  return_draft: "bg-primary/10 text-primary",
+  opening_balance: "bg-muted text-muted-foreground",
+  no_debt: "bg-muted text-muted-foreground",
+  paid_cash: "bg-muted text-muted-foreground",
+  overdue: "bg-tone-red-soft text-tone-red",
+  due_soon: "bg-tone-amber-soft text-tone-amber",
 };
 
 const labels: Record<string, string> = {
@@ -77,6 +90,14 @@ const labels: Record<string, string> = {
   released: "Dirilis",
   expired: "Kedaluwarsa",
   fulfilled: "Terpenuhi",
+  return_full: "Diretur penuh",
+  return_partial: "Diretur sebagian",
+  return_draft: "Draf retur",
+  opening_balance: "Saldo awal",
+  no_debt: "Tanpa utang",
+  paid_cash: "Lunas",
+  overdue: "Lewat jatuh tempo",
+  due_soon: "Jatuh tempo segera",
 };
 
 /**
@@ -89,7 +110,15 @@ export function statusLabel(status: string): string {
   return labels[status] ?? status;
 }
 
-export function StatusBadge({ status, label }: { status: string; label?: string }) {
+export function StatusBadge({
+  status,
+  label,
+  className,
+}: {
+  status: string;
+  label?: string;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
@@ -98,6 +127,7 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
            menjadi sumber pelanggaran terbesar di seluruh daftar. */
         "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide",
         styles[status] ?? "bg-muted text-muted-foreground",
+        className,
       )}
     >
       {label ?? statusLabel(status)}

@@ -205,12 +205,15 @@ export async function voidSupplierReturnAction(input: z.input<typeof voidReturnS
   });
 }
 
+const idempotencyKeyField = z.string().trim().min(8).max(120).optional();
+
 const applyCreditSchema = z.object({
   returnId: z.string().uuid(),
   amount: amountField("Nominal kredit", "positive"),
   date: isoDateField.optional(),
   targetReceiptId: z.string().uuid().nullish(),
   targetOpeningId: z.string().uuid().nullish(),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export async function applySupplierCreditAction(input: z.input<typeof applyCreditSchema>) {
@@ -226,6 +229,7 @@ export async function applySupplierCreditAction(input: z.input<typeof applyCredi
         date: data.date ?? todayISO(),
         targetReceiptId: data.targetReceiptId ?? null,
         targetOpeningId: data.targetOpeningId ?? null,
+        idempotencyKey: data.idempotencyKey ?? null,
       }),
     );
     revalidateReturnPaths();
@@ -237,6 +241,7 @@ const convertToAdvanceSchema = z.object({
   returnId: z.string().uuid(),
   date: isoDateField.optional(),
   notes: z.string().trim().max(500).optional(),
+  idempotencyKey: idempotencyKeyField,
 });
 
 /** Ubah seluruh sisa klaim retur menjadi uang muka pembelian pemasok yang sama. */
@@ -253,6 +258,7 @@ export async function convertSupplierCreditToAdvanceAction(
         returnId: data.returnId,
         date: data.date ?? todayISO(),
         notes: data.notes,
+        idempotencyKey: data.idempotencyKey ?? null,
       }),
     );
     revalidateReturnPaths();
@@ -265,6 +271,7 @@ const refundSchema = z.object({
   accountId: z.string().uuid(),
   amount: amountField("Nominal refund", "positive"),
   date: isoDateField.optional(),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export async function refundSupplierReturnAction(input: z.input<typeof refundSchema>) {
@@ -279,6 +286,7 @@ export async function refundSupplierReturnAction(input: z.input<typeof refundSch
         accountId: data.accountId,
         amount: data.amount,
         date: data.date ?? todayISO(),
+        idempotencyKey: data.idempotencyKey ?? null,
       }),
     );
     revalidateReturnPaths();
@@ -289,6 +297,7 @@ export async function refundSupplierReturnAction(input: z.input<typeof refundSch
 const replacementSchema = z.object({
   returnId: z.string().uuid(),
   date: isoDateField.optional(),
+  idempotencyKey: idempotencyKeyField,
   lines: z
     .array(
       z.object({
@@ -314,6 +323,7 @@ export async function receiveReplacementAction(input: z.input<typeof replacement
         userId: ctx.user.id,
         returnId: data.returnId,
         date: data.date ?? todayISO(),
+        idempotencyKey: data.idempotencyKey ?? null,
         lines: data.lines.map((line) => ({
           returnLineId: line.returnLineId,
           qty: line.qty,
@@ -333,6 +343,7 @@ const resolveOtherSchema = z.object({
   note: z.string().trim().min(3).max(500),
   writeOffRemainder: z.boolean().optional(),
   date: isoDateField.optional(),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export async function resolveSupplierReturnOtherAction(input: z.input<typeof resolveOtherSchema>) {
@@ -347,6 +358,7 @@ export async function resolveSupplierReturnOtherAction(input: z.input<typeof res
         date: data.date ?? todayISO(),
         note: data.note,
         writeOffRemainder: data.writeOffRemainder ?? false,
+        idempotencyKey: data.idempotencyKey ?? null,
       }),
     );
     revalidateReturnPaths();

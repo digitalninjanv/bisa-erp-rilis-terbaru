@@ -8,12 +8,14 @@ import { csvResponse, toCsv } from "@/lib/csv";
 import { xlsxResponse } from "@/lib/xlsx";
 import { MAPPING_GROUPS, MAPPING_LABELS } from "@/lib/account-mappings";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Ekspor pemetaan akun: kunci, label, grup, dan akun yang dipakai. */
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("accounting.view", "akuntansi");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.account-mappings", request });
   const format = new URL(request.url).searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
   const rows = await withCompanyReadOnly(ctx.company.id, (tx) =>
     tx

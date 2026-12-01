@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function EmptyState({
@@ -54,6 +56,64 @@ export function EmptyState({
       ) : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
+  );
+}
+
+/**
+ * UX-18 (audit 2026-11-30): keadaan kosong daftar berfilter harus
+ * membedakan "belum ada data" dari "tidak ada yang cocok". Saat filter
+ * aktif, pesan menyebut filter dan menyediakan tombol "Atur ulang
+ * filter"; saat tidak ada filter, pesan asli halaman dipertahankan.
+ */
+export function FilteredEmptyState({
+  hasFilters,
+  resetHref,
+  resetLabel = "Atur ulang filter",
+  emptyTitle,
+  emptyDescription,
+  emptyAction,
+  filteredTitle = "Tidak ada hasil yang cocok",
+  filteredDescription = "Tidak ada data yang cocok dengan kata kunci atau filter aktif. Atur ulang filter untuk melihat semua data.",
+  icon,
+  size = "full",
+}: {
+  hasFilters: boolean;
+  resetHref: string;
+  resetLabel?: string;
+  emptyTitle: string;
+  emptyDescription?: string;
+  emptyAction?: React.ReactNode;
+  filteredTitle?: string;
+  filteredDescription?: string;
+  icon?: React.ReactNode;
+  size?: "full" | "compact";
+}) {
+  if (!hasFilters) {
+    return (
+      <EmptyState
+        title={emptyTitle}
+        description={emptyDescription}
+        action={emptyAction}
+        icon={icon}
+        size={size}
+      />
+    );
+  }
+  return (
+    <EmptyState
+      title={filteredTitle}
+      description={filteredDescription}
+      icon={icon}
+      size={size}
+      action={
+        <Link
+          href={resetHref}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+        >
+          <RotateCcw className="size-3.5" /> {resetLabel}
+        </Link>
+      }
+    />
   );
 }
 

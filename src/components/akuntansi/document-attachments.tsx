@@ -60,7 +60,13 @@ export function DocumentAttachments({
     body.set("entityType", entityType);
     body.set("entityId", entityId);
     body.set("file", selected);
-    const response = await fetch("/api/attachments", { method: "POST", body });
+    // SEC-06: sertakan jenis/entitas di query supaya server dapat
+    // memeriksa izin SEBELUM mem-buffer multipart.
+    const params = new URLSearchParams({ entityType, entityId });
+    const response = await fetch(`/api/attachments?${params.toString()}`, {
+      method: "POST",
+      body,
+    });
     const payload = (await response.json().catch(() => null)) as
       | { ok?: boolean; error?: string }
       | null;

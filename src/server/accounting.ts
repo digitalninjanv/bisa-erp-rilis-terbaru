@@ -15,11 +15,8 @@ import { canonicalJournalAmounts } from "@/lib/akuntansi/journal-amounts";
 import { CHART_TEMPLATE } from "@/lib/akuntansi/chart-template";
 import { Decimal, d, formatIDR, sum, toDb, type MoneyInput } from "@/lib/money";
 import { nextDocumentNumber } from "@/server/sequences";
-import {
-  journalRequestFingerprint,
-  recordJournalIdempotency,
-  replayJournalIdempotency,
-} from "@/server/journal-idempotency";
+import { claimJournalIdempotency, findJournalIdempotencyReplay, journalRequestFingerprint, recordJournalIdempotency } from "@/server/journal-idempotency";
+import { listCashBankIds } from "@/server/cash-bank-accounts";
 
 import { getCompanySettingsRow } from "@/server/settings";
 export type JournalLineInput = {
@@ -148,7 +145,7 @@ export async function getAccountMap(tx: Tx, companyId: string): Promise<Record<s
  * A-27 B6 — penanam bagan akun templat 5 digit (lib/akuntansi/
  * chart-template.ts, SATU-SATUNYA sumber bagan bawaan) untuk
  * perusahaan BARU: menanam 124 akun (hierarki + kelas kas/bank + tag
- * PSAK 118 + penanda kontra) dan pemetaan 37 kunci dalam transaksi
+ * PSAK 118 + penanda kontra) dan pemetaan 38 kunci dalam transaksi
  * pemanggil. Urutan daftar templat menjamin induk ditanam sebelum
  * anaknya; tautan kontra dipasang pada putaran kedua sesudah semua
  * id dikenal. Mengembalikan record kunci → id akun.
@@ -311,6 +308,8 @@ export async function postJournal(
     sourceType: string;
     sourceId?: string | null;
     createdBy?: string | null;
+    /** ACC-09: aktor yang menekan posting/approval (berbeda dari maker). */
+    postedBy?: string | null;
     idempotencyKey?: string | null;
     reversalOfId?: string | null;
     approval?: { status: string; by?: string | null; at?: Date | null; note?: string | null };
@@ -321,12 +320,7 @@ export async function postJournal(
     ? journalRequestFingerprint(input)
     : null;
   if (input.idempotencyKey) {
-    const existing = await replayJournalIdempotency(
-      tx,
-      input,
-      input.idempotencyKey,
-      journalFingerprint!,
-    );
+    const existing = await findJournalIdempotencyReplay(tx, input, input.idempotencyKey, journalFingerprint!);
     // Replay idempoten: jurnal tidak diposting ulang.
     if (existing) return { ...existing, warnings: [] };
   }
@@ -413,6 +407,14 @@ export async function postJournal(
       input.sourceType === "year_end_closing" ||
       input.sourceType === "year_end_closing_reversal",
   });
+
+  // ACC-03: klaim idempotensi SETELAH periode terbukti terbuka, supaya
+  // PERIOD_CLOSED tidak meninggalkan klaim yatim untuk fallback reversal.
+  if (input.idempotencyKey) {
+    const winner = await claimJournalIdempotency(tx, input, input.idempotencyKey, journalFingerprint!);
+    if (winner) return { ...winner, warnings: [] };
+  }
+
   const number = await nextDocumentNumber(tx, input.companyId, "JOURNAL", input.date);
 
   const [entry] = await tx
@@ -429,6 +431,7 @@ export async function postJournal(
       reversalOfId: input.reversalOfId ?? null,
       idempotencyKey: input.idempotencyKey ?? null,
       createdBy: input.createdBy ?? null,
+      postedBy: input.postedBy ?? null,
       postedAt: new Date(),
     })
     .returning({ id: journalEntries.id, number: journalEntries.number });
@@ -689,64 +692,18 @@ export async function listPostableAccounts(tx: Tx, companyId: string) {
 // permukaan (dashboard, Kas & bank, arus kas, ringkasan).
 // ---------------------------------------------------------------------------
 
-/** Nilai kelas kas/bank yang sah (kolom accounts.cash_bank_kind). */
-export const CASH_BANK_KINDS = ["cash", "bank", "clearing"] as const;
-export type CashBankKind = (typeof CASH_BANK_KINDS)[number];
-
-export type CashBankAccount = {
-  id: string;
-  code: string;
-  name: string;
-  type: string;
-  cashBankKind: string;
-};
-
 /**
- * Semua akun kas/bank perusahaan yang dapat dipakai: berkelas
- * cash|bank|clearing, postable, dan aktif, terurut kode. Inilah
- * himpunan yang ditampilkan halaman Kas & bank, pemilih akun
- * pembayaran, dan daftar rekonsiliasi (F-01/F-03/F-04).
+ * Himpunan kas/bank kini hidup di `server/cash-bank-accounts.ts` agar
+ * berkas ini tetap di bawah plafon ukuran. API lama di-re-export
+ * sehingga pemanggil `@/server/accounting` tidak berubah.
  */
-export async function listCashBankAccounts(
-  tx: Tx,
-  companyId: string,
-): Promise<CashBankAccount[]> {
-  const rows = await tx
-    .select({
-      id: accounts.id,
-      code: accounts.code,
-      name: accounts.name,
-      type: accounts.type,
-      cashBankKind: accounts.cashBankKind,
-    })
-    .from(accounts)
-    .where(
-      and(
-        eq(accounts.companyId, companyId),
-        eq(accounts.isPostable, true),
-        eq(accounts.isActive, true),
-        inArray(accounts.cashBankKind, [...CASH_BANK_KINDS]),
-      ),
-    )
-    .orderBy(asc(accounts.code));
-  return rows.map((row) => ({ ...row, cashBankKind: row.cashBankKind ?? "" }));
-}
-
-/** Id himpunan kas/bank (definisi sama persis dengan listCashBankAccounts) untuk penyaring & validator keanggotaan. */
-export async function listCashBankIds(tx: Tx, companyId: string): Promise<Set<string>> {
-  const rows = await tx
-    .select({ id: accounts.id })
-    .from(accounts)
-    .where(
-      and(
-        eq(accounts.companyId, companyId),
-        eq(accounts.isPostable, true),
-        eq(accounts.isActive, true),
-        inArray(accounts.cashBankKind, [...CASH_BANK_KINDS]),
-      ),
-    );
-  return new Set(rows.map((row) => row.id));
-}
+export {
+  CASH_BANK_KINDS,
+  listCashBankAccounts,
+  listCashBankIds,
+  listCashBankReportAccounts,
+} from "@/server/cash-bank-accounts";
+export type { CashBankAccount, CashBankKind } from "@/server/cash-bank-accounts";
 
 export async function listPaymentAccounts(tx: Tx, companyId: string) {
   // A-27 B2: himpunan akun pembayaran = himpunan kelas kas/bank

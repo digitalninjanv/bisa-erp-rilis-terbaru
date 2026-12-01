@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  approvePurchaseOrderAction,
   cancelPurchaseOrderAction,
   sendPurchaseOrderAction,
 } from "@/server/actions/purchasing";
@@ -26,11 +27,18 @@ export function PurchaseOrderActions({
   id,
   number,
   status,
+  approvalRequired = false,
+  approved = false,
+  canApprove = false,
 }: {
   id: string;
   number: string;
   status: string;
+  approvalRequired?: boolean;
+  approved?: boolean;
+  canApprove?: boolean;
 }) {
+  const awaitingApproval = approvalRequired && !approved;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -44,7 +52,7 @@ export function PurchaseOrderActions({
       toast.error(result.message);
       return;
     }
-    toast.success(`Pesanan pembelian ${number} terkirim. Penerimaan barang kini dapat menautkan PO ini.`);
+    toast.success(`Pesanan pembelian ${number} ditandai terkirim. Penerimaan barang kini dapat menautkan PO ini.`);
     router.refresh();
   }
 
@@ -57,8 +65,20 @@ export function PurchaseOrderActions({
       toast.error(result.message);
       return;
     }
-    toast.success(`Pesanan pembelian ${number} terkirim. Lanjutkan penerimaan barangnya.`);
+    toast.success(`Pesanan pembelian ${number} ditandai terkirim. Lanjutkan penerimaan barangnya.`);
     router.push(`/app/gudang/penerimaan?po=${id}`);
+  }
+
+  async function approve() {
+    setBusy(true);
+    const result = await approvePurchaseOrderAction({ id });
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    toast.success(`Pesanan pembelian ${number} disetujui dan siap dikirim.`);
+    router.refresh();
   }
 
   async function cancel() {
@@ -78,21 +98,33 @@ export function PurchaseOrderActions({
     <div className="flex items-center gap-2">
       {status === "draft" ? (
         <>
+          {awaitingApproval && canApprove ? (
+            <button
+              type="button"
+              onClick={approve}
+              disabled={busy}
+              className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              Setujui PO
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setConfirmingSendReceive(true)}
-            disabled={busy}
+            disabled={busy || awaitingApproval}
+            title={awaitingApproval ? "PO menunggu persetujuan pengguna lain." : undefined}
             className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
-            Kirim &amp; terima
+            Tandai terkirim &amp; terima
           </button>
           <button
             type="button"
             onClick={send}
-            disabled={busy}
+            disabled={busy || awaitingApproval}
+            title={awaitingApproval ? "PO menunggu persetujuan pengguna lain." : undefined}
             className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted disabled:opacity-50"
           >
-            Kirim PO
+            Tandai terkirim
           </button>
         </>
       ) : null}
@@ -108,9 +140,9 @@ export function PurchaseOrderActions({
       ) : null}
       <ConfirmDialog
         open={confirmingSendReceive}
-        title={`Kirim & terima PO ${number}?`}
-        description="PO ini akan dikirim ke pemasok terlebih dahulu — status berubah dari Draf menjadi Terkirim dan pengiriman tercatat seperti Kirim PO biasa — lalu formulir penerimaan terbuka terisi dari sisa pesanan untuk Anda periksa dan posting."
-        confirmLabel="Kirim & buka penerimaan"
+        title={`Tandai terkirim & terima PO ${number}?`}
+        description="Status PO berubah dari Draf menjadi Terkirim (aplikasi tidak mengirim email/PDF otomatis — kirim dokumen cetak/PDF ke pemasok lewat kanal Anda), lalu formulir penerimaan terbuka terisi dari sisa pesanan untuk Anda periksa dan posting."
+        confirmLabel="Tandai terkirim & buka penerimaan"
         busy={busy}
         onConfirm={() => void sendAndReceive()}
         onCancel={() => setConfirmingSendReceive(false)}

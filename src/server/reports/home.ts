@@ -18,7 +18,7 @@ import {
   products,
   sales,
 } from "@/db/schema";
-import { listCashBankAccounts, signedBalance } from "@/server/accounting";
+import { listCashBankReportAccounts, signedBalance } from "@/server/accounting";
 import {
   FAR_FUTURE_DATE,
   cumulativeAccountTotals,
@@ -97,10 +97,11 @@ export async function getHomeSummary(
       : Promise.resolve(null),
     scope.cashBank
       ? (async () => {
-          // A-27 B2: total kas & bank dashboard = agregat akun aktif
-          // postable berkelas cash|bank|clearing.
+          // A-27 B2 + ACC-11: total kas & bank dashboard = agregat akun
+          // postable berkelas cash|bank|clearing, termasuk akun yang
+          // sudah nonaktif — saldonya masih tampil di neraca.
           const [cashBankAccounts, cashTotals] = await Promise.all([
-            listCashBankAccounts(tx, companyId),
+            listCashBankReportAccounts(tx, companyId),
             cumulativeAccountTotals(tx, companyId, FAR_FUTURE_DATE),
           ]);
           return cashBankAccounts

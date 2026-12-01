@@ -3,7 +3,7 @@ import type { Tx } from "@/db";
 import { posPromotions, products } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { d, toDb } from "@/lib/money";
-import type { PromotionRule } from "@/lib/pos/promotions";
+import { promotionVersionOf, type PromotionRule } from "@/lib/pos/promotions";
 import { writeAudit } from "@/server/audit";
 
 export type PosPromotionRow = {
@@ -64,6 +64,7 @@ export async function listActivePosPromotions(tx: Tx, companyId: string): Promis
     value: Number(row.value),
     minSubtotal: Number(row.minSubtotal),
     productId: row.productId,
+    version: promotionVersionOf(row),
   }));
 }
 

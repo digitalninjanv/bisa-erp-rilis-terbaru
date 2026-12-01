@@ -666,6 +666,55 @@
       "when": 1795957331121,
       "tag": "0094_adjustment_batch",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796028306662,
+      "tag": "0095_misty_deathstrike",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796028771105,
+      "tag": "0096_gudang_claim_balance_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796028929110,
+      "tag": "0097_narrow_ogun",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796028961169,
+      "tag": "0098_puzzling_ares",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796037139208,
+      "tag": "0099_little_vampiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796041822508,
+      "tag": "0100_superb_miracleman",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796114810393,
+      "tag": "0101_ai_ocr_settings",
+      "breakpoints": true
     }
   ]
 }

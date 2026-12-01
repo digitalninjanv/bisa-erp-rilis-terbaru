@@ -18,6 +18,8 @@ import {
   units,
   warehouses,
 } from "@/db/schema";
+import { d } from "@/lib/money";
+import { getCompanySettingsRow } from "@/server/settings";
 
 async function listPurchaseOrderLines(tx: Tx, companyId: string, orderId: string) {
   return tx
@@ -63,12 +65,19 @@ export async function getPurchaseOrderDetail(tx: Tx, companyId: string, id: stri
       total: purchaseOrders.total,
       notes: purchaseOrders.notes,
       supplierName: suppliers.name,
+      createdBy: purchaseOrders.createdBy,
+      approvedBy: purchaseOrders.approvedBy,
+      approvedAt: purchaseOrders.approvedAt,
+      approvalNote: purchaseOrders.approvalNote,
     })
     .from(purchaseOrders)
     .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id))
     .where(and(eq(purchaseOrders.companyId, companyId), eq(purchaseOrders.id, id)))
     .limit(1);
   if (!order) return null;
+  const settings = await getCompanySettingsRow(tx, companyId);
+  const threshold =
+    settings?.poApprovalThreshold != null ? d(settings.poApprovalThreshold) : null;
 
   const lines = await listPurchaseOrderLines(tx, companyId, id);
 
@@ -91,7 +100,15 @@ export async function getPurchaseOrderDetail(tx: Tx, companyId: string, id: stri
     )
     .orderBy(asc(stockReceipts.date), asc(stockReceipts.number));
 
-  return { order, lines, receipts };
+  return {
+    order: {
+      ...order,
+      approvalRequired: threshold !== null && d(order.total).gt(threshold),
+      approvalThreshold: threshold !== null ? threshold.toFixed(2) : null,
+    },
+    lines,
+    receipts,
+  };
 }
 
 export async function getPurchaseOrderPrintData(tx: Tx, companyId: string, id: string) {

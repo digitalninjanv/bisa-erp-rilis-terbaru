@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { ReceiptAiScanButton } from "@/components/gudang/receipt-ai-apply";
 import { receiveStockAction } from "@/server/actions/inventory/penerimaan";
 import { listOpenPurchaseOrdersAction } from "@/server/actions/purchasing";
 import {
@@ -16,23 +17,38 @@ import {
 } from "@/components/gudang/line-editor";
 import { d, formatIDR, formatQty } from "@/lib/money";
 import { findPurchaseOrderPriceVariances } from "@/lib/purchase-order-price-variance";
-import { labelClass, fieldClass } from "@/components/blocks/field-classes";
+import { fieldClass } from "@/components/blocks/field-classes";
+import { Field } from "@/components/blocks/field";
+import { ErrorSummary, type FormErrorItem } from "@/components/blocks/error-summary";
+import { PartyCombobox } from "@/components/blocks/party-combobox";
+import { UnsavedChangesGuard } from "@/components/blocks/use-unsaved-changes-guard";
 import { DocumentForm, DocumentFormAdvanced } from "@/components/blocks/document-form";
+import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import {
   SOURCE_OPTIONS,
-  StatRow,
   linesFromOrder,
   ReceiptAdvancedFields,
+  ReceiptFormActions,
+  ReceiptInvoiceReferenceField,
+  ReceiptPrerequisites,
+  ReceiptSummaryPanel,
   type OpenPurchaseOrder,
   type SourceChoice,
 } from "@/components/gudang/receipt-form-parts";
 import { DateField } from "@/components/date-field";
 import { ReceiptConfirmations } from "@/components/gudang/receipt-confirmations";
-import { requireFilled } from "@/components/use-action-runner";
+import { useActionRunner } from "@/components/use-action-runner";
+import {
+  buildReceiptActionPayload,
+  buildReceiptConfirmationDifferences,
+  isReceiptDraftDirty,
+  validateReceiptBasics,
+} from "@/components/gudang/receipt-form-validation";
+import { useReceiptFormChoices } from "@/components/gudang/receipt-form-choices";
 
 export function ReceiptForm({
   warehouses,
-  suppliers,
+  supplierCount,
   paymentAccounts,
   defaultWarehouseId,
   today,
@@ -40,9 +56,11 @@ export function ReceiptForm({
   taxInputMapped = false,
   initialPurchaseOrder = null,
   canPrice = false,
+  preferenceScope,
 }: {
   warehouses: { id: string; name: string }[];
-  suppliers: { id: string; name: string }[];
+  /** Jumlah pemasok aktif — untuk gate prasyarat, bukan daftar master. */
+  supplierCount: number;
   paymentAccounts: { id: string; code: string; name: string }[];
   defaultWarehouseId?: string;
   today: string;
@@ -56,6 +74,8 @@ export function ReceiptForm({
   initialPurchaseOrder?: { id: string; supplierId: string } | null;
   /** Izin ubah harga jual master (inventory.price). */
   canPrice?: boolean;
+  /** Kunci penyimpanan pilihan terakhir (mis. company:user). */
+  preferenceScope?: string;
 }) {
   const router = useRouter();
   // Halaman penerimaan langsung menampilkan formulir; tombol
@@ -66,11 +86,14 @@ export function ReceiptForm({
   // Diperbarui sesudah submit berhasil agar dokumen berikutnya baru.
   const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
   const [sourceChoice, setSourceChoice] = useState<SourceChoice>("purchase_credit");
-  const [warehouseId, setWarehouseId] = useState(defaultWarehouseId || warehouses[0]?.id || "");
-  const [supplierId, setSupplierId] = useState(
-    initialPurchaseOrder?.supplierId ?? suppliers[0]?.id ?? "",
-  );
-  const [paymentAccountId, setPaymentAccountId] = useState(paymentAccounts[0]?.id ?? "");
+  const { warehouseId, setWarehouseId, paymentAccountId, setPaymentAccountId } =
+    useReceiptFormChoices({
+      preferenceScope,
+      warehouseIds: warehouses.map((warehouse) => warehouse.id),
+      defaultWarehouseId,
+      paymentAccountIds: paymentAccounts.map((account) => account.id),
+    });
+  const [supplierId, setSupplierId] = useState(initialPurchaseOrder?.supplierId ?? "");
   // PPN dalam persen (0 = non-PPN). Harga baris diperlakukan DPP;
   // nominal PPN dihitung otomatis dan ditambahkan ke total.
   const [taxPercent, setTaxPercent] = useState(() =>
@@ -78,16 +101,22 @@ export function ReceiptForm({
   );
   const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState("");
   const [supplierInvoiceDate, setSupplierInvoiceDate] = useState("");
+  const [supplierTaxInvoiceNumber, setSupplierTaxInvoiceNumber] = useState("");
+  const [supplierTaxInvoiceDate, setSupplierTaxInvoiceDate] = useState("");
+  const [taxPeriod, setTaxPeriod] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DocLine[]>([]);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useActionRunner();
+  const [formErrors, setFormErrors] = useState<FormErrorItem[]>([]);
+  const [draftResetKey, setDraftResetKey] = useState(0);
   // G7/D-6: optional link to an open PO of the selected supplier. The
   // fetched list is tagged with its supplier so a stale list is never
   // offered after the supplier changes; changing supplier/source resets
   // the link in the change handlers below.
   const [purchaseOrderId, setPurchaseOrderId] = useState(initialPurchaseOrder?.id ?? "");
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
   const [openOrders, setOpenOrders] = useState<{ supplierId: string; orders: OpenPurchaseOrder[] }>({
     supplierId: "",
     orders: [],
@@ -98,8 +127,36 @@ export function ReceiptForm({
   const [hasAdvanceAvailable, setHasAdvanceAvailable] = useState(false);
   const [updateCatalogSalePrices, setUpdateCatalogSalePrices] = useState(false);
 
+  // UX-02: baseline SELURUH field draf, bukan hanya baris/catatan.
+  const draftValues = {
+    sourceChoice,
+    warehouseId,
+    supplierId,
+    paymentAccountId,
+    taxPercent,
+    supplierInvoiceNumber,
+    supplierInvoiceDate,
+    supplierTaxInvoiceNumber,
+    supplierTaxInvoiceDate,
+    taxPeriod,
+    dueDate,
+    date,
+    notes,
+    lines,
+    purchaseOrderId,
+    advanceApplied,
+    updateCatalogSalePrices,
+  };
+
   const isPurchase = sourceChoice === "purchase_credit" || sourceChoice === "purchase_cash";
   const isCashPurchase = sourceChoice === "purchase_cash";
+  // UX-10: prasyarat dinilai SEBELUM pengguna mengisi baris.
+  const missingSupplier = isPurchase && supplierCount === 0;
+  const missingPaymentAccount = isCashPurchase && paymentAccounts.length === 0;
+  const prerequisiteMissing = missingSupplier || missingPaymentAccount;
+  // GUD-06: hanya pembelian dan bonus barang yang boleh membawa pemasok.
+  // Stok awal/retur pelanggan/lainnya tidak boleh menjadi provenance retur.
+  const supplierRelevant = isPurchase || sourceChoice === "bonus";
   const activeHint = SOURCE_OPTIONS.find((option) => option.value === sourceChoice)?.hint;
   const activeSourceLabel = SOURCE_OPTIONS.find((option) => option.value === sourceChoice)?.label;
   const visibleOpenOrders = openOrders.supplierId === supplierId ? openOrders.orders : [];
@@ -107,7 +164,7 @@ export function ReceiptForm({
   // penerimaan tertaut PO — sisa PO adalah "diminta"-nya.
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
-  const isDirty = lines.length > 0 || notes.trim() !== "";
+  const isDirty = isReceiptDraftDirty(draftValues);
   function handleCancel() {
     if (isDirty) {
       setCancelConfirmOpen(true);
@@ -154,21 +211,7 @@ export function ReceiptForm({
         }),
       )
     : [];
-  const confirmationDifferences = receiptDiffs.map((row) => {
-    const difference = row.confirmed.minus(row.expected);
-    return {
-      name: row.name,
-      requested: formatQty(row.expected),
-      received: formatQty(row.confirmed),
-      status: difference.eq(0)
-        ? "pas"
-        : difference.lt(0)
-          ? `kurang ${formatQty(difference.negated())}`
-          : row.expected.eq(0)
-            ? "baris di luar PO"
-            : `lebih ${formatQty(difference)}`,
-    };
-  });
+  const confirmationDifferences = buildReceiptConfirmationDifferences(receiptDiffs);
 
   useEffect(() => {
     if (!isPurchase || !supplierId) return;
@@ -199,12 +242,25 @@ export function ReceiptForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supplierId, isPurchase]);
 
-  function pickPurchaseOrder(orderId: string) {
+  function applyPurchaseOrder(orderId: string) {
     setPurchaseOrderId(orderId);
     const order = visibleOpenOrders.find((row) => row.id === orderId);
     if (!order) return;
     setLines(linesFromOrder(order));
+    setPendingOrderId(null);
     toast.info(`Baris diisi dari sisa ${order.number}. Sesuaikan qty bila pengiriman sebagian.`);
+  }
+
+  function pickPurchaseOrder(orderId: string) {
+    if (!orderId) {
+      setPurchaseOrderId("");
+      return;
+    }
+    if (lines.length > 0 && orderId !== purchaseOrderId) {
+      setPendingOrderId(orderId);
+      return;
+    }
+    applyPurchaseOrder(orderId);
   }
 
   // GDG2-15: penanda pengisian otomatis PO tautan awal (di effect
@@ -212,59 +268,23 @@ export function ReceiptForm({
   const autoPickedOrder = useRef(false);
 
   function validateBasics() {
-    if (!warehouseId) {
-      toast.error("Pilih gudang tujuan.");
-      return false;
-    }
-    if (isPurchase && !supplierId) {
-      toast.error("Pilih pemasok untuk penerimaan pembelian.");
-      return false;
-    }
-    if (isCashPurchase && !paymentAccountId) {
-      toast.error("Pilih akun Kas/Bank untuk pembelian tunai.");
-      return false;
-    }
-    if (sourceChoice === "other" && !requireFilled(notes, "Alasan wajib ditulis di catatan untuk sumber Lainnya.")) {
-      return false;
-    }
-    if (lines.length === 0) {
-      toast.error("Tambahkan minimal satu produk.");
-      return false;
-    }
-    if (pickedOrder) {
-      const allowedProducts = new Set(pickedOrder.lines.map((line) => line.productId));
-      const outsideOrder = lines.find((line) => !allowedProducts.has(line.productId));
-      if (outsideOrder) {
-        toast.error(`${outsideOrder.name} tidak tercantum pada PO ${pickedOrder.number}. Hapus baris atau lepaskan tautan PO.`);
-        return false;
-      }
-      const overReceived = pickedOrder.lines.find((line) =>
-        (receivedQtyByProduct.get(line.productId) ?? d(0)).gt(d(line.remainingQty)),
-      );
-      if (overReceived) {
-        toast.error(`Jumlah ${overReceived.productName} melebihi sisa PO (${formatQty(overReceived.remainingQty)}). Kurangi qty sebelum posting.`);
-        return false;
-      }
-    }
-    const missingBatch = lines.find((line) => line.trackBatch && !line.batchNumber?.trim());
-    if (missingBatch) {
-      toast.error(`Nomor batch wajib diisi untuk ${missingBatch.name} karena produk ini dilacak per batch.`);
-      return false;
-    }
-    const parseSerials = (text?: string) =>
-      (text ?? "")
-        .split(/[\n,]/)
-        .map((value) => value.trim())
-        .filter(Boolean);
-    const badSerial = lines.find(
-      (line) =>
-        line.trackSerial &&
-        parseSerials(line.serialNumbersText).length !== docLineBaseQty(line).toNumber(),
-    );
-    if (badSerial) {
-      toast.error(
-        `Jumlah nomor seri untuk ${badSerial.name} harus persis qty satuan dasar (${formatQty(docLineBaseQty(badSerial))}).`,
-      );
+    const errs = validateReceiptBasics({
+      warehouseId,
+      isPurchase,
+      isCashPurchase,
+      supplierCount,
+      supplierId,
+      paymentAccountCount: paymentAccounts.length,
+      paymentAccountId,
+      sourceChoice,
+      notes,
+      lines,
+      pickedOrder,
+      receivedQtyByProduct,
+    });
+    setFormErrors(errs);
+    if (errs.length > 0) {
+      toast.error(errs[0].message);
       return false;
     }
     return true;
@@ -283,66 +303,53 @@ export function ReceiptForm({
   }
 
   async function doSubmit(priceVarianceReason?: string) {
-    const parseSerials = (text?: string) =>
-      (text ?? "")
-        .split(/[\n,]/)
-        .map((value) => value.trim())
-        .filter(Boolean);
-    setBusy(true);
-    const result = await receiveStockAction({
-      warehouseId,
-      idempotencyKey,
-      source: isPurchase ? "purchase" : sourceChoice,
-      supplierId: supplierId || undefined,
-      purchaseOrderId: isPurchase && purchaseOrderId ? purchaseOrderId : undefined,
-      priceVarianceReason: priceVarianceReason || undefined,
-      paymentAccountId: isCashPurchase ? paymentAccountId : undefined,
-      supplierInvoiceNumber:
-        isPurchase && supplierInvoiceNumber.trim() ? supplierInvoiceNumber.trim() : undefined,
-      supplierInvoiceDate: isPurchase && supplierInvoiceDate ? supplierInvoiceDate : undefined,
-      dueDate: isPurchase && dueDate ? dueDate : undefined,
-      // PPN dalam persen; 0 berarti non-PPN. Kolom yang dikosongkan
-      // dikirim sebagai "0" agar schema angka tidak menolak string kosong.
-      taxPercent:
-        isPurchase && taxInputMapped
-          ? taxPercent.trim() === ""
-            ? "0"
-            : taxPercent
-          : undefined,
-      advanceAmount:
-        isPurchase && d(advanceApplied).gt(0) ? advanceApplied : undefined,
-      updateCatalogSalePrices: isPurchase && canPrice ? updateCatalogSalePrices : false,
-      date,
-      notes: notes || undefined,
-      lines: lines.map((line) => ({
-        productId: line.productId,
-        qty: line.qty,
-        unitCost: line.unitCost,
-        discountType:
-          isPurchase && line.discountValue ? (line.discountType ?? "percent") : undefined,
-        discountValue: isPurchase && line.discountValue ? line.discountValue : undefined,
-        salePrice: isPurchase && canPrice && line.salePrice ? line.salePrice : undefined,
-        // S2: baris berkemasan — qty & harga per kemasan apa adanya.
-        packagingId: line.packagingId || undefined,
-        batchNumber: line.trackBatch ? line.batchNumber?.trim() || undefined : undefined,
-        expiryDate: line.trackBatch && line.expiryDate ? line.expiryDate : undefined,
-        serialNumbers: line.trackSerial ? parseSerials(line.serialNumbersText) : undefined,
-      })),
-    });
-    setBusy(false);
-    if (!result.ok) {
-      toast.error(result.message);
-      return;
-    }
+    const result = await run(
+      receiveStockAction(
+        buildReceiptActionPayload({
+          warehouseId,
+          idempotencyKey,
+          isPurchase,
+          isCashPurchase,
+          sourceChoice,
+          supplierRelevant,
+          supplierId,
+          purchaseOrderId,
+          priceVarianceReason,
+          paymentAccountId,
+          supplierInvoiceNumber,
+          supplierInvoiceDate,
+          supplierTaxInvoiceNumber,
+          supplierTaxInvoiceDate,
+          taxPeriod,
+          dueDate,
+          taxPercent,
+          taxInputMapped,
+          advanceApplied,
+          canPrice,
+          updateCatalogSalePrices,
+          date,
+          notes,
+          lines,
+        }),
+      ),
+    );
+    if (result === null) return;
     toast.success("Penerimaan barang tersimpan dan stok diperbarui.");
+    setFormErrors([]);
     setIdempotencyKey(newUuid());
     setLines([]);
     setNotes("");
     setSupplierInvoiceNumber("");
+    setSupplierInvoiceDate("");
+    setSupplierTaxInvoiceNumber("");
+    setSupplierTaxInvoiceDate("");
+    setTaxPeriod("");
+    setDueDate("");
     setPurchaseOrderId("");
     setTaxPercent(d(taxRate || "0").gt(0) ? String(d(taxRate || "0").toNumber()) : "0");
     setAdvanceApplied("0");
     setAdvanceResetKey((value) => value + 1);
+    setDraftResetKey((value) => value + 1);
     router.refresh();
   }
 
@@ -364,7 +371,6 @@ export function ReceiptForm({
   const isTaxCustom =
     taxPercent !== (d(taxRate || "0").gt(0) ? String(d(taxRate || "0").toNumber()) : "0");
   const activeAdvancedCount =
-    (supplierInvoiceNumber.trim() ? 1 : 0) +
     (supplierInvoiceDate ? 1 : 0) +
     (dueDate ? 1 : 0) +
     (d(advanceApplied).gt(0) ? 1 : 0) +
@@ -373,6 +379,7 @@ export function ReceiptForm({
 
   return (
     <div>
+      <UnsavedChangesGuard values={draftValues} enabled={open} resetKey={draftResetKey} />
       {/* A-28 UI-5 (UX-A02): pita formulir tidak lagi menggandakan
           judul halaman — pola SectionTitle bare A-25 (POLA-02): yang
           tersisa hanya baris aksinya (tombol buka/tutup form, kontrak
@@ -380,13 +387,13 @@ export function ReceiptForm({
           di deskripsi PageHeader halaman. */}
       {open ? null : (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2.5">
-          <p className="min-w-0 text-[10px] text-muted-foreground">
+          <p className="min-w-0 text-[11px] text-muted-foreground">
             Catat barang masuk; stok dan jurnal dibuat saat diposting.
           </p>
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90"
+            className="inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-9"
           >
             <Plus className="size-3.5" /> Penerimaan baru
           </button>
@@ -402,32 +409,47 @@ export function ReceiptForm({
                 <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-2.5">
                   <div className="min-w-0">
                     <p className="text-[12px] font-semibold">Penerimaan baru</p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground">
                       Lengkapi dokumen, lalu posting untuk menambah stok dan jurnal.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    aria-label="Tutup formulir"
-                    className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <X className="size-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <ReceiptAiScanButton
+                      setters={{
+                        setSupplierId, setPurchaseOrderId, setSupplierInvoiceNumber,
+                        setSupplierInvoiceDate, setDate, setDueDate, setTaxPercent, setNotes, setLines,
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      aria-label="Tutup formulir"
+                      className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:size-9"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-3 p-4">
+                {prerequisiteMissing ? (
+                  <ReceiptPrerequisites
+                    missingSupplier={missingSupplier}
+                    missingPaymentAccount={missingPaymentAccount}
+                  />
+                ) : null}
+                {formErrors.length > 0 ? <ErrorSummary errors={formErrors} /> : null}
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     1 · Dokumen &amp; tujuan
                   </p>
-                  <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
+                  <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
                     Tentukan jenis penerimaan, gudang yang menerima, dan tanggal dokumen.
                   </p>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-3">
-                  <label className="space-y-1">
-                    <span className={labelClass}>Sumber penerimaan</span>
+                  <Field label="Sumber penerimaan" required>
                     <select
+                      id="receipt-source"
                       value={sourceChoice}
                       onChange={(event) => {
                         const next = event.target.value as SourceChoice;
@@ -436,6 +458,17 @@ export function ReceiptForm({
                         setSourceChoice(next);
                         setPurchaseOrderId("");
                         setAdvanceApplied("0");
+                        // Sumber non-pembelian/non-bonus tidak boleh membawa
+                        // pemasok default atau metadata faktur lama.
+                        if (!nextIsPurchase && next !== "bonus") {
+                          setSupplierId("");
+                          setSupplierInvoiceNumber("");
+                          setSupplierInvoiceDate("");
+                          setSupplierTaxInvoiceNumber("");
+                          setSupplierTaxInvoiceDate("");
+                          setTaxPeriod("");
+                          setDueDate("");
+                        }
                         // Diskon hanya berlaku untuk pembelian; jangan
                         // biarkan nilai tersembunyi ikut terhitung saat
                         // sumber berganti ke stok awal/bonus/retur.
@@ -466,26 +499,24 @@ export function ReceiptForm({
                         )}
                       </optgroup>
                     </select>
-                  </label>
-                  <label className="space-y-1">
-                    <span className={labelClass}>Gudang tujuan</span>
-                    <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
+                  </Field>
+                  <Field label="Gudang tujuan" required>
+                    <select id="receipt-warehouse" value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
                       {warehouses.map((row) => (
                         <option key={row.id} value={row.id}>{row.name}</option>
                       ))}
                     </select>
-                  </label>
-                  <label className="space-y-1">
-                    <span className={labelClass}>Tanggal</span>
-                    <DateField value={date} onChange={setDate} className={fieldClass} />
-                  </label>
+                  </Field>
+                  <Field label="Tanggal" required>
+                    <DateField value={date} onChange={setDate} className={fieldClass} aria-label="Tanggal penerimaan" />
+                  </Field>
                 </div>
 
                 {activeHint ? (
-                  <p className="text-[10px] leading-4 text-muted-foreground">{activeHint}</p>
+                  <p className="text-[11px] leading-4 text-muted-foreground">{activeHint}</p>
                 ) : null}
                 {isPurchase ? (
-                  <p className="text-[10px] leading-4 text-muted-foreground">
+                  <p className="text-[11px] leading-4 text-muted-foreground">
                     Retur barang ke pemasok?{" "}
                     <Link
                       href="/app/gudang/retur-pembelian"
@@ -498,76 +529,96 @@ export function ReceiptForm({
 
                 <div className="border-t border-border pt-3">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    2 · Pemasok &amp; pesanan
+                    2 · Pemasok &amp; referensi barang datang
                   </p>
-                  <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
+                  <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
                     {isPurchase
                       ? isCashPurchase
-                        ? "Pilih pemasok, pesanan pembelian (bila ada), dan akun Kas/Bank untuk pembayaran tunai."
-                        : "Pilih pemasok dan pesanan pembelian lebih dulu agar baris serta harga terisi otomatis."
-                      : "Pemasok opsional untuk penerimaan non-pembelian."}
+                        ? "Pilih pemasok, nomor surat jalan/faktur, dan akun Kas/Bank untuk pembayaran tunai. Tautan PO opsional."
+                        : "Pilih pemasok dan isi nomor surat jalan/faktur untuk barang datang langsung. Tautan PO hanya jika ada pesanan sebelumnya."
+                      : "Pemasok opsional untuk penerimaan non-pembelian / titipan."}
                   </p>
                 </div>
 
                 <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
-                  <label className="space-y-1">
-                    <span className={labelClass}>
-                      Pemasok {isPurchase ? "" : "(opsional)"}
-                    </span>
-                    <select
-                      value={supplierId}
-                      onChange={(event) => {
-                        setSupplierId(event.target.value);
-                        setPurchaseOrderId("");
-                        setAdvanceApplied("0");
-                        setHasAdvanceAvailable(false);
-                      }}
-                      className={fieldClass}
+                  {supplierRelevant ? (
+                    <Field
+                      label={`Pemasok ${isPurchase ? "" : "(opsional)"}`.trim()}
+                      required={isPurchase}
+                      hint={
+                        lines.length > 0
+                          ? "Kosongkan baris untuk mengganti pemasok."
+                          : undefined
+                      }
                     >
-                      {!isPurchase ? <option value="">— Tanpa pemasok —</option> : null}
-                      {suppliers.map((row) => (
-                        <option key={row.id} value={row.id}>{row.name}</option>
-                      ))}
-                    </select>
-                  </label>
+                      <PartyCombobox
+                        id="receipt-supplier"
+                        kind="supplier"
+                        value={supplierId}
+                        onChange={(next) => {
+                          setSupplierId(next);
+                          setPurchaseOrderId("");
+                          setAdvanceApplied("0");
+                          setHasAdvanceAvailable(false);
+                        }}
+                        disabled={lines.length > 0 || missingSupplier}
+                        placeholder="Cari nama atau kode pemasok…"
+                        aria-label="Pemasok penerimaan"
+                        createHref="/app/gudang/pemasok"
+                      />
+                    </Field>
+                  ) : null}
 
                   {isPurchase ? (
-                    <label className="space-y-1">
-                      <span className={labelClass}>Pesanan pembelian (opsional)</span>
+                    <ReceiptInvoiceReferenceField
+                      value={supplierInvoiceNumber}
+                      onChange={setSupplierInvoiceNumber}
+                      onUseFollowUp={() =>
+                        setSupplierInvoiceNumber(
+                          `FAKTUR-MENYUSUL-${date}-${newUuid().slice(0, 4).toUpperCase()}`,
+                        )
+                      }
+                    />
+                  ) : null}
+
+                  {isPurchase ? (
+                    <Field label="Pesanan pembelian (opsional)">
                       <select
+                        id="receipt-purchase-order"
                         value={purchaseOrderId}
                         onChange={(event) => pickPurchaseOrder(event.target.value)}
                         className={fieldClass}
                         aria-label="Tautkan pesanan pembelian"
                       >
-                        <option value="">— Tanpa tautan PO —</option>
+                        <option value="">— Tanpa PO (barang datang langsung) —</option>
                         {visibleOpenOrders.map((order) => (
                           <option key={order.id} value={order.id}>
                             {order.number} · {order.lines.length} produk belum diterima penuh
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </Field>
                   ) : null}
 
                   {isCashPurchase ? (
-                    <label className="space-y-1">
-                      <span className={labelClass}>Dibayar dari akun</span>
+                    <Field label="Dibayar dari akun" required hint={missingPaymentAccount ? "Belum ada akun Kas/Bank aktif." : undefined}>
                       <select
+                        id="receipt-payment-account"
                         value={paymentAccountId}
                         onChange={(event) => setPaymentAccountId(event.target.value)}
+                        disabled={missingPaymentAccount}
                         className={fieldClass}
                       >
                         {paymentAccounts.map((row) => (
                           <option key={row.id} value={row.id}>{row.code} — {row.name}</option>
                         ))}
                       </select>
-                    </label>
+                    </Field>
                   ) : null}
                 </div>
 
                 {isPurchase && visibleOpenOrders.length > 0 ? (
-                  <p className="text-[10px] leading-4 text-muted-foreground">
+                  <p className="text-[11px] leading-4 text-muted-foreground">
                     {visibleOpenOrders.length} PO terbuka untuk pemasok ini. Baris terisi otomatis dari sisa PO dan qty melebihi sisa ditolak server.
                   </p>
                 ) : null}
@@ -578,12 +629,12 @@ export function ReceiptForm({
                       <span className="flex items-center gap-2">
                         <span>Faktur pemasok &amp; opsi lanjutan</span>
                         {activeAdvancedCount > 0 ? (
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground">
                             {activeAdvancedCount} aktif
                           </span>
                         ) : null}
                         {hasAdvanceAvailable && d(advanceApplied).lte(0) ? (
-                          <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                          <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
                             DP tersedia
                           </span>
                         ) : null}
@@ -592,10 +643,14 @@ export function ReceiptForm({
                     className="mt-2 rounded-lg border border-border/70 bg-muted/20 p-3"
                   >
                     <ReceiptAdvancedFields
-                      supplierInvoiceNumber={supplierInvoiceNumber}
-                      setSupplierInvoiceNumber={setSupplierInvoiceNumber}
                       supplierInvoiceDate={supplierInvoiceDate}
                       setSupplierInvoiceDate={setSupplierInvoiceDate}
+                      supplierTaxInvoiceNumber={supplierTaxInvoiceNumber}
+                      setSupplierTaxInvoiceNumber={setSupplierTaxInvoiceNumber}
+                      supplierTaxInvoiceDate={supplierTaxInvoiceDate}
+                      setSupplierTaxInvoiceDate={setSupplierTaxInvoiceDate}
+                      taxPeriod={taxPeriod}
+                      setTaxPeriod={setTaxPeriod}
                       dueDate={dueDate}
                       setDueDate={setDueDate}
                       isCashPurchase={isCashPurchase}
@@ -620,42 +675,19 @@ export function ReceiptForm({
               </div>
             }
             summary={
-              <div className="rounded-lg border border-border bg-card px-4 py-3">
-                <p className="text-[11px] font-semibold text-muted-foreground">Ringkasan penerimaan</p>
-                <p className="num mt-1 text-[16px] font-semibold">
-                  {formatIDR(grandTotal)}
-                </p>
-                <dl className="mt-2 space-y-1 text-[11px]">
-                  {taxValue.gt(0) ? (
-                    <StatRow label={`PPN (${taxPercent}%)`} value={formatIDR(taxValue)} valueClass="num text-right font-medium" />
-                  ) : null}
-                  {d(advanceApplied).gt(0) ? (
-                    <>
-                      <StatRow label="Uang muka" value={formatIDR(advanceApplied)} valueClass="num text-right font-medium" />
-                      <StatRow label="Sisa tagihan" value={formatIDR(grandTotal.minus(d(advanceApplied)))} valueClass="num text-right font-medium" />
-                    </>
-                  ) : null}
-                  <StatRow label="Sumber" value={activeSourceLabel ?? "—"} valueClass="min-w-0 text-right font-medium" />
-                  <StatRow label="Gudang" value={warehouseName ?? "—"} valueClass="min-w-0 text-right font-medium" />
-                  <StatRow label="Baris produk" value={formatQty(lines.length)} valueClass="num font-medium" />
-                  <StatRow label="Total qty" value={formatQty(totalQty)} valueClass="num font-medium" />
-                  {pickedOrder ? <StatRow label="PO tertaut" value={pickedOrder.number} valueClass="num font-medium" /> : null}
-                  {pickedOrder ? (
-                    <StatRow
-                      label="Selisih jumlah vs PO"
-                      value={receiptDiffs.length > 0 ? `${formatQty(receiptDiffs.length)} baris berselisih` : "Pas"}
-                      valueClass={`font-medium ${receiptDiffs.length > 0 ? "text-tone-amber" : "text-tone-green"}`}
-                    />
-                  ) : null}
-                  {pickedOrder ? (
-                    <StatRow
-                      label="Selisih harga vs PO"
-                      value={receiptPriceDiffs.length > 0 ? `${formatQty(receiptPriceDiffs.length)} produk` : "Pas"}
-                      valueClass={`font-medium ${receiptPriceDiffs.length > 0 ? "text-tone-amber" : "text-tone-green"}`}
-                    />
-                  ) : null}
-                </dl>
-              </div>
+              <ReceiptSummaryPanel
+                grandTotal={grandTotal.toString()}
+                taxValue={taxValue.toString()}
+                taxPercent={taxPercent}
+                advanceApplied={advanceApplied}
+                activeSourceLabel={activeSourceLabel}
+                warehouseName={warehouseName}
+                lineCount={lines.length}
+                totalQty={formatQty(totalQty)}
+                purchaseOrderNumber={pickedOrder?.number}
+                quantityDiffCount={receiptDiffs.length}
+                priceDiffCount={receiptPriceDiffs.length}
+              />
             }
             guide={
               <ul className="list-disc space-y-0.5 pl-4">
@@ -666,32 +698,14 @@ export function ReceiptForm({
               </ul>
             }
             actions={
-              <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] text-muted-foreground">
-                  Total{" "}
-                  <span className="num font-semibold text-foreground">
-                    {formatIDR(grandTotal)}
-                  </span>
-                  <span className="ml-2">{lines.length} baris</span>
-                </p>
-                <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCancel}
-                  className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[12px] transition-colors hover:bg-muted"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={submit}
-                  disabled={busy}
-                  className="h-8 rounded-md bg-primary px-4 text-[12px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {busy ? "Menyimpan…" : "Posting penerimaan"}
-                </button>
-                </div>
-              </div>
+              <ReceiptFormActions
+                grandTotal={grandTotal.toString()}
+                lineCount={lines.length}
+                busy={busy}
+                disabled={prerequisiteMissing}
+                onCancel={handleCancel}
+                onSubmit={submit}
+              />
             }
           >
             <div className="space-y-3 p-4">
@@ -700,7 +714,7 @@ export function ReceiptForm({
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     3 · Barang diterima
                   </p>
-                  <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">
+                  <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
                     Pindai atau cari produk, lalu sesuaikan qty, batch/seri, dan harga bila perlu.
                   </p>
                 </div>
@@ -708,21 +722,24 @@ export function ReceiptForm({
                   {lines.length} baris · {formatQty(totalQty)} qty
                 </p>
               </div>
-              <LineEditor
-                lines={lines}
-                onChange={setLines}
-                mode="receipt"
-                warehouseId={warehouseId}
-                expectedByProduct={expectedByProduct}
-                allowSalePrice={isPurchase && canPrice}
-                showDiscount={isPurchase}
-              />
+              <div id="receipt-lines" tabIndex={-1} className="outline-none">
+                <LineEditor
+                  lines={lines}
+                  onChange={setLines}
+                  mode="receipt"
+                  warehouseId={warehouseId}
+                  expectedByProduct={expectedByProduct}
+                  allowSalePrice={isPurchase && canPrice}
+                  showDiscount={isPurchase}
+                />
+              </div>
 
-              <label className="block space-y-1">
-                <span className={labelClass}>
-                  {sourceChoice === "other" ? "Alasan (wajib)" : "Catatan"}
-                </span>
+              <Field
+                label={sourceChoice === "other" ? "Alasan (wajib)" : "Catatan"}
+                required={sourceChoice === "other"}
+              >
                 <input
+                  id="receipt-notes"
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                   className={fieldClass}
@@ -732,7 +749,7 @@ export function ReceiptForm({
                       : "Keterangan pengiriman, kondisi barang…"
                   }
                 />
-              </label>
+              </Field>
             </div>
           </DocumentForm>
 
@@ -756,9 +773,22 @@ export function ReceiptForm({
             onCancelDifference={() => setConfirmOpen(false)}
             onDiscard={() => {
               setCancelConfirmOpen(false);
+              setFormErrors([]);
+              setDraftResetKey((value) => value + 1);
               setOpen(false);
             }}
             onContinue={() => setCancelConfirmOpen(false)}
+          />
+
+          <ConfirmDialog
+            open={Boolean(pendingOrderId)}
+            title="Ganti baris dengan pesanan pembelian?"
+            description="Baris yang sudah diisi akan diganti dengan sisa pesanan pembelian. Qty, harga, dan produk yang sudah diketik akan hilang."
+            confirmLabel="Ganti baris"
+            onConfirm={() => {
+              if (pendingOrderId) applyPurchaseOrder(pendingOrderId);
+            }}
+            onCancel={() => setPendingOrderId(null)}
           />
         </>
       ) : null}

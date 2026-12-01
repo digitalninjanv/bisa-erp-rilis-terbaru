@@ -47,6 +47,32 @@ export async function createSale(
 
   const { session, settlementClosedSession } = await lockSaleSession(tx, input);
 
+  // POS-03 (audit 2026-11-30): perbandingan total dilakukan SESUDAH
+  // kunci baris produk (lockCosts) & sesi diperoleh. Pemeriksaan di
+  // pemanggil offline berjalan di luar transaksi dan bisa balapan
+  // dengan perubahan harga; di sini total yang benar-benar akan
+  // diposting dibandingkan dengan total struk offline.
+  if (input.expectedTotal != null) {
+    const expected = d(input.expectedTotal);
+    if (!expected.isFinite()) {
+      throw new AppError("VALIDATION", "Total struk offline tidak valid.");
+    }
+    const actual = d(quote.total);
+    if (!expected.eq(actual)) {
+      const difference = actual.minus(expected);
+      throw new AppError(
+        "CONFLICT",
+        `Harga berubah sejak transaksi offline: total struk ${expected.toFixed(0)}, total berlaku ${actual.toFixed(0)} (selisih ${difference.abs().toFixed(0)}). Transaksi ditahan untuk peninjauan, tidak diposting.`,
+        {
+          kind: "price_conflict",
+          expectedTotal: expected.toNumber(),
+          currentTotal: actual.toNumber(),
+          difference: difference.toNumber(),
+        },
+      );
+    }
+  }
+
   const methodIds = [...new Set(input.payments.map((p) => p.methodId))];
   const methodRows = await tx
     .select({
@@ -143,6 +169,58 @@ export async function createSale(
         // POS1-10: basis bruto dipertahankan sebagai informasi audit.
         maxGrossPercent: quote.manualDiscountOverride.maxGrossPercent,
         lines: quote.manualDiscountOverride.lines,
+      },
+    });
+  }
+
+  // POS-05 (audit 2026-11-30): pemakaian kelompok harga di luar
+  // kelompok pelanggan adalah keputusan supervisor — izin sudah
+  // ditegakkan quote, dan override-nya wajib meninggalkan jejak.
+  if (quote.groupPriceOverride) {
+    await writeAudit(tx, {
+      companyId: input.companyId,
+      userId: input.userId,
+      action: "pos.group_price.override",
+      entityType: "sale",
+      entityId: sale.id,
+      after: {
+        number: sale.number,
+        groupId: quote.groupPriceOverride.groupId,
+        groupName: quote.groupPriceOverride.groupName,
+        customerId: quote.groupPriceOverride.customerId,
+        customerGroupId: quote.groupPriceOverride.customerGroupId,
+      },
+    });
+  }
+
+  // POS-06 (audit 2026-11-30): redemption promo dicatat per dokumen
+  // penjualan. Promo bukan diskon manual — tidak masuk ambang
+  // `pos.discount`, tetapi tetap wajib dapat ditelusuri.
+  const promotionRedemptions = new Map<
+    string,
+    { promotionId: string; name: string; version: string; discountAmount: number }
+  >();
+  for (const line of quote.lines) {
+    if (!line.promotionId) continue;
+    const current = promotionRedemptions.get(line.promotionId) ?? {
+      promotionId: line.promotionId,
+      name: line.promotionName ?? "",
+      version: line.promotionVersion ?? "",
+      discountAmount: 0,
+    };
+    current.discountAmount += line.promotionDiscountAmount;
+    promotionRedemptions.set(line.promotionId, current);
+  }
+  if (promotionRedemptions.size > 0) {
+    await writeAudit(tx, {
+      companyId: input.companyId,
+      userId: input.userId,
+      action: "pos.promotion.redeem",
+      entityType: "sale",
+      entityId: sale.id,
+      after: {
+        number: sale.number,
+        promotions: [...promotionRedemptions.values()],
       },
     });
   }

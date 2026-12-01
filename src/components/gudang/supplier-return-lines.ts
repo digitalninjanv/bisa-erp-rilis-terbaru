@@ -92,9 +92,9 @@ export const RESOLUTION_HINTS: Record<string, string> = {
   purchase_advance:
     "Saat diposting, nilai retur memotong utang terbuka pemasok lebih dulu. Sisa kreditnya otomatis menjadi Uang Muka Pembelian (DP) dan dapat dipotong pada penerimaan berikutnya.",
   replacement:
-    "Pemasok akan mengirimkan barang baru pengganti. Penerimaan barang dicatat langsung di gudang tanpa faktur baru.",
+    "Pemasok akan mengirimkan barang baru pengganti. Nilai retur memotong utang terbuka lebih dulu; sisa klaim dicatat sebagai barang pengganti di gudang tanpa faktur baru.",
   refund:
-    "Pemasok mengembalikan dana retur via transfer bank atau kas.",
+    "Pemasok mengembalikan dana retur via transfer bank atau kas. Nilai retur memotong utang terbuka lebih dulu; sisa klaim dapat direfund.",
   other:
     "Penyelesaian khusus dengan kesepakatan tertulis yang dicatat terpisah.",
 };

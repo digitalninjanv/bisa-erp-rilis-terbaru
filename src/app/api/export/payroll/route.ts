@@ -6,7 +6,7 @@ import { payrollRuns } from "@/db/schema";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { xlsxResponse, type XlsxCell } from "@/lib/xlsx";
 import { d, toDb } from "@/lib/money";
-import { getPayrollRecap } from "@/server/payroll-indonesia";
+import { getPayrollRecap } from "@/server/hr";
 import { writeAudit } from "@/server/audit";
 import { requirePermission } from "@/lib/session";
 import { requireFreshSession } from "@/lib/session-freshness";
@@ -17,8 +17,10 @@ export const runtime = "nodejs";
 /**
  * SIM-2 S2 — Rekap payroll per run untuk setoran PPh 21 & BPJS.
  * Format: satu baris per karyawan; kolom iuran per program terpisah
- * pekerja/perusahaan; kolom "Total setoran" = iuran pekerja +
- * iuran perusahaan + PPh 21 yang disetor perusahaan.
+ * pekerja/perusahaan. HR-12: kasbon & cicilan pinjaman serta bruto
+ * pajak ikut tampil; iuran JKP dipisah karena bukan beban kas
+ * perusahaan. "Total setoran" = iuran pekerja + iuran perusahaan
+ * (beban kas, tanpa JKP) + PPh 21.
  * Parameter wajib: ?runId=<uuid>.
  */
 const EMPLOYEE_COLUMNS: Array<{ code: string; header: string }> = [
@@ -60,7 +62,7 @@ async function GETHandler(request: NextRequest) {
 
   const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
     const [run] = await tx
-      .select({ period: payrollRuns.period })
+      .select({ period: payrollRuns.period, number: payrollRuns.number, status: payrollRuns.status })
       .from(payrollRuns)
       .where(and(eq(payrollRuns.companyId, ctx.company.id), eq(payrollRuns.id, runId)))
       .limit(1);
@@ -71,39 +73,62 @@ async function GETHandler(request: NextRequest) {
   if (!data) {
     return new Response("Run payroll tidak ditemukan.", { status: 404 });
   }
+  // HR-14: run batal tidak boleh keluar sebagai rekap setoran yang sah.
+  // CSV/XLSX tidak punya kanal watermark yang aman untuk angka pajak,
+  // jadi ekspor ditolak dengan pesan eksplisit.
+  if (data.run.status === "void") {
+    return new Response(
+      `Payroll ${data.run.number} DIBATALKAN — rekap setoran run void tidak dapat diekspor sebagai dokumen sah.`,
+      { status: 409 },
+    );
+  }
 
   const headers = [
     "Kode karyawan",
     "Nama",
+    "Jabatan",
     "Status PTKP",
     "Bruto",
     "Potongan tetap",
+    "Penghasilan bruto pajak",
     ...EMPLOYEE_COLUMNS.map((column) => column.header),
     "Total iuran pekerja",
     "PPh 21",
     "Potongan kasbon",
+    "Pinjaman karyawan",
     "Gaji bersih",
     ...EMPLOYER_COLUMNS.map((column) => column.header),
-    "Total beban perusahaan",
-    "Total setoran (iuran pekerja + perusahaan + PPh 21)",
+    "Total iuran perusahaan (dilaporkan)",
+    "Iuran JKP (bukan beban kas)",
+    "Total iuran perusahaan (beban kas)",
+    "Total setoran (iuran pekerja + perusahaan beban kas + PPh 21)",
   ];
   const rows = data.rows.map((row) => {
     const totalEmployee = sumRecord(row.statutoryEmployee);
-    const totalEmployer = sumRecord(row.statutoryEmployer);
-    const totalDeposit = toDb(d(totalEmployee).plus(d(totalEmployer)).plus(d(row.pph21)));
+    const totalEmployerReported = sumRecord(row.statutoryEmployer);
+    const totalEmployerCost = sumRecord(row.statutoryEmployerCost);
+    const jkpEmployer = toDb(d(totalEmployerReported).minus(d(totalEmployerCost)));
+    const totalDeposit = toDb(
+      d(totalEmployee).plus(d(totalEmployerCost)).plus(d(row.pph21)),
+    );
     return [
       row.employeeCode,
       row.employeeName,
+      row.position ?? "",
       row.ptkpStatus ?? "",
       row.gross,
       row.regularDeductions,
+      row.taxGross,
       ...EMPLOYEE_COLUMNS.map((column) => row.statutoryEmployee[column.code] ?? "0"),
       totalEmployee,
       row.pph21,
       row.advanceDeduction,
+      row.loanDeduction,
       row.net,
       ...EMPLOYER_COLUMNS.map((column) => row.statutoryEmployer[column.code] ?? "0"),
-      totalEmployer,
+      totalEmployerReported,
+      jkpEmployer,
+      totalEmployerCost,
       totalDeposit,
     ];
   });
@@ -124,7 +149,7 @@ async function GETHandler(request: NextRequest) {
   if (format === "xlsx") {
     const cells: XlsxCell[][] = rows.map((row) =>
       row.map((value, index) => {
-        if (index < 3) return value;
+        if (index < 4) return value;
         const number = Number(value);
         return Number.isFinite(number) ? number : value;
       }),

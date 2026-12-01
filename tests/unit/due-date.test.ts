@@ -7,6 +7,7 @@ import {
   ageDays,
   dueDateStatus,
   paymentStatusLabel,
+  purchaseDueDate,
 } from "@/lib/due-date";
 
 // FIX-P1 Tahap 5 (AK5-05 + AK3-07): penanda jatuh tempo & label status
@@ -141,5 +142,55 @@ describe("paymentStatusLabel", () => {
 
   it("status tak dikenal dikembalikan apa adanya", () => {
     expect(paymentStatusLabel("weird")).toBe("weird");
+  });
+});
+
+// T2: saat faktur dicatat belakangan, jatuh tempo harus mengikuti
+// tanggal faktur + termin, bukan nilai lama yang dibekukan saat terima.
+describe("purchaseDueDate", () => {
+  it("dueDate eksplisit tetap menang (override operator)", () => {
+    expect(
+      purchaseDueDate({
+        dueDate: "2026-12-01",
+        invoiceDate: "2026-12-20",
+        documentDate: "2026-11-01",
+        termDays: 30,
+        hasPayable: true,
+      }),
+    ).toBe("2026-12-01");
+  });
+
+  it("tanpa dueDate, dihitung ulang dari tanggal faktur + termin", () => {
+    expect(
+      purchaseDueDate({
+        dueDate: null,
+        invoiceDate: "2026-12-20",
+        documentDate: "2026-11-01",
+        termDays: 30,
+        hasPayable: true,
+      }),
+    ).toBe("2027-01-19");
+  });
+
+  it("tanpa tanggal faktur, pakai tanggal dokumen + termin", () => {
+    expect(
+      purchaseDueDate({
+        invoiceDate: null,
+        documentDate: "2026-11-01",
+        termDays: 30,
+        hasPayable: true,
+      }),
+    ).toBe("2026-12-01");
+  });
+
+  it("pembelian tunai tidak punya jatuh tempo", () => {
+    expect(
+      purchaseDueDate({
+        invoiceDate: "2026-12-20",
+        documentDate: "2026-11-01",
+        termDays: 30,
+        hasPayable: false,
+      }),
+    ).toBeNull();
   });
 });

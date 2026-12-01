@@ -3,6 +3,7 @@ import type { Tx } from "@/db";
 import { stockReceipts, suppliers } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { writeAudit } from "@/server/audit";
+import { resolveReceiptDueDate } from "./receipt-due-date";
 
 /** Record a unique supplier invoice against an already-posted purchase receipt. */
 export async function recordReceiptInvoiceNumber(
@@ -13,6 +14,9 @@ export async function recordReceiptInvoiceNumber(
     receiptId: string;
     supplierInvoiceNumber: string;
     supplierInvoiceDate?: string | null;
+    supplierTaxInvoiceNumber?: string | null;
+    supplierTaxInvoiceDate?: string | null;
+    taxPeriod?: string | null;
     dueDate?: string | null;
   },
 ) {
@@ -28,8 +32,13 @@ export async function recordReceiptInvoiceNumber(
       supplierId: stockReceipts.supplierId,
       source: stockReceipts.source,
       status: stockReceipts.status,
+      date: stockReceipts.date,
+      paymentAccountId: stockReceipts.paymentAccountId,
       supplierInvoiceNumber: stockReceipts.supplierInvoiceNumber,
       supplierInvoiceDate: stockReceipts.supplierInvoiceDate,
+      supplierTaxInvoiceNumber: stockReceipts.supplierTaxInvoiceNumber,
+      supplierTaxInvoiceDate: stockReceipts.supplierTaxInvoiceDate,
+      taxPeriod: stockReceipts.taxPeriod,
       dueDate: stockReceipts.dueDate,
     })
     .from(stockReceipts)
@@ -71,12 +80,30 @@ export async function recordReceiptInvoiceNumber(
     );
   }
 
+  // T2: bila operator hanya mengubah tanggal faktur, tempo harus ikut
+  // dihitung ulang dari tanggal faktur + termin — bukan memakai tempo
+  // lama yang dibekukan saat penerimaan. `dueDate` eksplisit tetap menang.
+  const nextDueDate = await resolveReceiptDueDate(tx, {
+    companyId: input.companyId,
+    source: receipt.source,
+    supplierId: receipt.supplierId,
+    paymentAccountId: receipt.paymentAccountId,
+    supplierInvoiceDate: input.supplierInvoiceDate ?? receipt.supplierInvoiceDate,
+    date: receipt.date,
+    dueDate: input.dueDate ?? null,
+  });
+
   await tx
     .update(stockReceipts)
     .set({
       supplierInvoiceNumber: invoiceNumber,
       supplierInvoiceDate: input.supplierInvoiceDate ?? receipt.supplierInvoiceDate,
-      dueDate: input.dueDate ?? receipt.dueDate,
+      supplierTaxInvoiceNumber:
+        input.supplierTaxInvoiceNumber ?? receipt.supplierTaxInvoiceNumber,
+      supplierTaxInvoiceDate:
+        input.supplierTaxInvoiceDate ?? receipt.supplierTaxInvoiceDate,
+      taxPeriod: input.taxPeriod ?? receipt.taxPeriod,
+      dueDate: nextDueDate,
     })
     .where(and(eq(stockReceipts.companyId, input.companyId), eq(stockReceipts.id, receipt.id)));
   await writeAudit(tx, {
@@ -89,13 +116,21 @@ export async function recordReceiptInvoiceNumber(
       number: receipt.number,
       supplierInvoiceNumber: receipt.supplierInvoiceNumber,
       supplierInvoiceDate: receipt.supplierInvoiceDate,
+      supplierTaxInvoiceNumber: receipt.supplierTaxInvoiceNumber,
+      supplierTaxInvoiceDate: receipt.supplierTaxInvoiceDate,
+      taxPeriod: receipt.taxPeriod,
       dueDate: receipt.dueDate,
     },
     after: {
       number: receipt.number,
       supplierInvoiceNumber: invoiceNumber,
       supplierInvoiceDate: input.supplierInvoiceDate ?? receipt.supplierInvoiceDate,
-      dueDate: input.dueDate ?? receipt.dueDate,
+      supplierTaxInvoiceNumber:
+        input.supplierTaxInvoiceNumber ?? receipt.supplierTaxInvoiceNumber,
+      supplierTaxInvoiceDate:
+        input.supplierTaxInvoiceDate ?? receipt.supplierTaxInvoiceDate,
+      taxPeriod: input.taxPeriod ?? receipt.taxPeriod,
+      dueDate: nextDueDate,
     },
   });
 
@@ -104,6 +139,11 @@ export async function recordReceiptInvoiceNumber(
     number: receipt.number,
     supplierInvoiceNumber: invoiceNumber,
     supplierInvoiceDate: input.supplierInvoiceDate ?? receipt.supplierInvoiceDate,
-    dueDate: input.dueDate ?? receipt.dueDate,
+    supplierTaxInvoiceNumber:
+      input.supplierTaxInvoiceNumber ?? receipt.supplierTaxInvoiceNumber,
+    supplierTaxInvoiceDate:
+      input.supplierTaxInvoiceDate ?? receipt.supplierTaxInvoiceDate,
+    taxPeriod: input.taxPeriod ?? receipt.taxPeriod,
+    dueDate: nextDueDate,
   };
 }

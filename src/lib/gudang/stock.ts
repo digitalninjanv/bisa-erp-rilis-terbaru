@@ -21,3 +21,16 @@ export function isLowStock(qty: MoneyInput, minStock: MoneyInput): boolean {
 export function lowStockCondition(qty: SQL<string>, minStock: Column): SQL {
   return sql`${qty} <= ${minStock}`;
 }
+
+/**
+ * Penerimaan pembelian wajib membawa nomor referensi pemasok (surat
+ * jalan/faktur; boleh bertanda "faktur menyusul"). Sumber lain —
+ * termasuk titipan/bonus — tidak diwajibkan.
+ */
+export function requiresSupplierReference(source: string | null | undefined): boolean {
+  return (source ?? "purchase") === "purchase";
+}
+
+export function normalizedSupplierReference(value: string | null | undefined): string {
+  return value?.trim() ?? "";
+}

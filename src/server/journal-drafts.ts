@@ -2,8 +2,41 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Tx } from "@/db";
 import { customers, journalEntries, journalLines, suppliers } from "@/db/schema";
 import { AppError } from "@/lib/errors";
+import { Decimal, d } from "@/lib/money";
 import { getAccountMap, postJournal } from "@/server/accounting";
 import { writeAudit } from "@/server/audit";
+import { getCompanySettingsRow } from "@/server/settings";
+
+/**
+ * Satu-satunya definisi aturan ambang approval jurnal manual
+ * (company_settings.journal_approval_threshold). Dipakai jalur posting
+ * langsung, penyimpanan draf, dan posting draf supaya tidak ada jalur
+ * yang bisa melewati maker-checker hanya karena bentuk inputnya berbeda
+ * (temuan ACC-01 audit 2026-11-30).
+ *
+ * Ambang kosong/0 = approval mati. Jurnal dengan total debit ≥ ambang
+ * wajib disetujui pengguna lain sesudah disimpan sebagai draf pending.
+ */
+export type JournalApprovalEvaluation = {
+  required: boolean;
+  threshold: Decimal;
+  totalDebit: Decimal;
+};
+
+export async function evaluateJournalApprovalThreshold(
+  tx: Tx,
+  companyId: string,
+  lines: ReadonlyArray<{ debit?: string | null; credit?: string | null }>,
+): Promise<JournalApprovalEvaluation> {
+  const settings = await getCompanySettingsRow(tx, companyId);
+  const threshold = d(settings?.journalApprovalThreshold ?? 0);
+  const totalDebit = lines.reduce((acc, line) => acc.plus(d(line.debit || "0")), d(0));
+  return {
+    required: threshold.gt(0) && totalDebit.gte(threshold),
+    threshold,
+    totalDebit,
+  };
+}
 
 /**
  * Validasi bersama jalur jurnal manual: tag pihak harus nyata di
@@ -99,6 +132,18 @@ export async function postDraftEntry(
   if (draft.status !== "draft") {
     throw new AppError("INVALID_STATE", "Jurnal ini sudah diposting atau dibatalkan.");
   }
+  if (draft.approvalStatus === "rejected") {
+    throw new AppError(
+      "INVALID_STATE",
+      "Draf ini ditolak. Hapus dan buat draf baru, atau minta persetujuan ulang.",
+    );
+  }
+  if (draft.approvalStatus === "pending" && !input.approval) {
+    throw new AppError(
+      "INVALID_STATE",
+      "Draf ini menunggu persetujuan pengguna lain. Posting hanya melalui aksi Setujui.",
+    );
+  }
   const lines = await tx
     .select({
       accountId: journalLines.accountId,
@@ -116,12 +161,26 @@ export async function postDraftEntry(
   }
   await assertManualJournalLines(tx, input.companyId, lines);
 
+  // ACC-01: draf yang nilainya melewati ambang tidak boleh diposting
+  // oleh pembuatnya hanya karena ia berbentuk draf. Approval yang sah
+  // hanya datang dari aksi Setujui (input.approval terisi) yang sudah
+  // memeriksa pembuat ≠ penyetuju dan izin accounting.manage.
+  const approval = await evaluateJournalApprovalThreshold(tx, input.companyId, lines);
+  if (approval.required && !input.approval) {
+    throw new AppError(
+      "INVALID_STATE",
+      `Draf jurnal bernilai ${approval.totalDebit.toFixed(2)} melampaui ambang persetujuan ${approval.threshold.toFixed(2)} dan wajib disetujui pengguna lain sebelum diposting. Simpan ulang draf untuk mengajukan persetujuan, lalu minta pengguna berizin mengelola akuntansi menyetujuinya.`,
+    );
+  }
+
   const posted = await postJournal(tx, {
     companyId: input.companyId,
     date: draft.date,
     description: draft.description,
     sourceType: "manual",
-    createdBy: input.userId,
+    // ACC-09: pertahankan pembuat asli; aktor posting dicatat terpisah.
+    createdBy: draft.createdBy ?? null,
+    postedBy: input.userId,
     idempotencyKey: `journal-draft-post:${draft.id}`,
     approval: input.approval,
     lines: lines.map((line) => ({
@@ -142,7 +201,7 @@ export async function postDraftEntry(
     action: "journal.draft.post",
     entityType: "journal_entry",
     entityId: posted.id,
-    after: { number: posted.number, fromDraft: draft.number },
+    after: { number: posted.number, fromDraft: draft.number, maker: draft.createdBy, postedBy: input.userId },
   });
   return { posted, draft };
 }

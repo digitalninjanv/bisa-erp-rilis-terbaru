@@ -132,6 +132,37 @@ export async function toggleWarehouseAction(input: { id: string; isActive: boole
     const ctx = await requirePermission("settings.manage");
     const data = parseInput(z.object({ id: z.string().uuid(), isActive: z.boolean() }), input);
     await withCompany(ctx.company.id, async (tx) => {
+      const [current] = await tx
+        .select({
+          id: warehouses.id,
+          name: warehouses.name,
+          isDefault: warehouses.isDefault,
+        })
+        .from(warehouses)
+        .where(and(eq(warehouses.companyId, ctx.company.id), eq(warehouses.id, data.id)))
+        .limit(1)
+        .for("update");
+      if (!current) throw new AppError("NOT_FOUND", "Gudang tidak ditemukan.");
+      // GUD-22: gudang default & gudang aktif terakhir tidak boleh
+      // dinonaktifkan — POS dan form dokumen kehilangan tujuan default.
+      if (!data.isActive) {
+        if (current.isDefault) {
+          throw new AppError(
+            "INVALID_STATE",
+            `Gudang ${current.name} adalah gudang default dan tidak dapat dinonaktifkan. Pilih gudang default lain lebih dulu.`,
+          );
+        }
+        const [active] = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(warehouses)
+          .where(and(eq(warehouses.companyId, ctx.company.id), eq(warehouses.isActive, true)));
+        if ((active?.count ?? 0) <= 1) {
+          throw new AppError(
+            "INVALID_STATE",
+            "Gudang aktif terakhir tidak dapat dinonaktifkan; buat/aktifkan gudang lain lebih dulu.",
+          );
+        }
+      }
       const [updated] = await tx
         .update(warehouses)
         .set({ isActive: data.isActive })

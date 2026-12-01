@@ -70,12 +70,16 @@ export default async function ProductsPage({
     // gudang pilihan (?warehouse=) — sebelumnya halaman ini selalu
     // terkunci ke gudang bawaan sehingga stok cabang lain hanya bisa
     // dilihat lewat pindah-pindah halaman dokumen.
+    // GUD-15: kartu dashboard "Semua gudang" membuka daftar dengan
+    // agregat semua gudang, bukan diam-diam jatuh ke gudang default.
     const warehouseId =
-      warehouses.find((w) => w.id === params.warehouse)?.id ??
-      warehouses.find((w) => w.id === settings?.defaultWarehouseId)?.id ??
-      warehouses.find((w) => w.isDefault)?.id ??
-      warehouses[0]?.id ??
-      "";
+      params.warehouse === "all"
+        ? "__all__"
+        : warehouses.find((w) => w.id === params.warehouse)?.id ??
+          warehouses.find((w) => w.id === settings?.defaultWarehouseId)?.id ??
+          warehouses.find((w) => w.isDefault)?.id ??
+          warehouses[0]?.id ??
+          "";
     const [marginSummary, list] = await Promise.all([
       getProductMarginSummary(tx, ctx.company.id),
       listProducts(tx, {
@@ -104,6 +108,9 @@ export default async function ProductsPage({
     );
     const rows = list.rows.map((row) => ({
       ...row,
+      // GUD-13: HPP tidak boleh menyeberang ke payload client tanpa
+      // izin inventory.cost — menyembunyikan kolom saja tidak cukup.
+      costPrice: canSeeCost ? row.costPrice : "0",
       packagings: (packagingsByProduct.get(row.id) ?? [])
         .filter((packaging) => packaging.isActive)
         .map((packaging) => ({ name: packaging.name, isi: packaging.isi })),
@@ -294,7 +301,7 @@ export default async function ProductsPage({
         }
         footerNote={
           <>
-            Menampilkan stok gudang {data.warehouses.find((w) => w.id === data.warehouseId)?.name ?? "—"}. Total {formatNumber(data.list.total)} produk.
+            Menampilkan stok {data.warehouseId === "__all__" ? "semua gudang (agregat)" : `gudang ${data.warehouses.find((w) => w.id === data.warehouseId)?.name ?? "—"}`}. Total {formatNumber(data.list.total)} produk.
           </>
         }
       >

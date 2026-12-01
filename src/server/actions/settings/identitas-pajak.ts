@@ -84,6 +84,9 @@ const settingsSchema = z.object({
   // SIM-2 S7B-2 (D-25): saklar fitur per perusahaan — opsional dengan
   // alasan yang sama seperti taxEnabled.
   posOfflineEnabled: z.boolean().optional(),
+  // SEC-08: wajibkan 2FA untuk akses POS native. Opsional agar
+  // pemanggil lama tidak mengubah kebijakan; bawaan skema mati.
+  requireTwoFactor: z.boolean().optional(),
   transferTwoStepEnabled: z.boolean().optional(),
   // SIM-2 S7B-2 Batch 3: ambang persetujuan PR; kosong/null = nonaktif.
   prApprovalThreshold: z
@@ -232,6 +235,7 @@ export async function saveSettingsAction(input: z.input<typeof settingsSchema>) 
             ? { expiryWarningDays: data.expiryWarningDays }
             : {}),
           ...(data.posOfflineEnabled !== undefined ? { posOfflineEnabled: data.posOfflineEnabled } : {}),
+          ...(data.requireTwoFactor !== undefined ? { requireTwoFactor: data.requireTwoFactor } : {}),
           ...(data.transferTwoStepEnabled !== undefined
             ? { transferTwoStepEnabled: data.transferTwoStepEnabled }
             : {}),

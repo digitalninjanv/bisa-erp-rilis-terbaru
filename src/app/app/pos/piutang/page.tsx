@@ -38,19 +38,15 @@ function DuePill({ dueDate, today }: { dueDate: string | null; today: string }) 
   const days = ageDays(today, dueDate);
   const overdue = days !== null && dueDate < today;
   const soon = days !== null && !overdue && dueDate <= addDaysISO(today, 7);
+  if (!overdue && !soon) {
+    return <span className="num text-[11px] text-muted-foreground">{formatDate(dueDate)}</span>;
+  }
   return (
-    <span
-      className={
-        overdue
-          ? "num rounded-full bg-tone-red-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-red"
-          : soon
-            ? "num rounded-full bg-tone-amber-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-amber"
-            : "num text-[11px] text-muted-foreground"
-      }
-    >
-      {formatDate(dueDate)}
-      {overdue ? ` · ${days} hari lewat` : soon ? " · segera" : ""}
-    </span>
+    <StatusBadge
+      status={overdue ? "overdue" : "due_soon"}
+      label={`${formatDate(dueDate)}${overdue ? ` · ${days} hari lewat` : " · segera"}`}
+      className="num normal-case tracking-normal"
+    />
   );
 }
 
@@ -222,9 +218,7 @@ export default async function PosReceivablesPage({
                             <span className="num text-[11px] font-medium">{row.number}</span>
                           )}
                           {row.source !== "document" ? (
-                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-                              saldo awal
-                            </span>
+                            <StatusBadge status="opening_balance" />
                           ) : null}
                         </div>
                         <p className="text-[10px] text-muted-foreground">{formatDate(row.date)}</p>
@@ -264,6 +258,7 @@ export default async function PosReceivablesPage({
                               canWriteOff={canWriteOff}
                               writeOffMaxAmount={data.settings?.writeoffMaxAmount ?? "0"}
                               cashDrawerContext
+                              preferenceScope={`${ctx.company.id}:${ctx.user.id}`}
                             />
                           ) : (
                             <Link
@@ -305,9 +300,7 @@ export default async function PosReceivablesPage({
                         <span className="num text-[12px] font-medium">{row.number}</span>
                       )}
                       {row.source !== "document" ? (
-                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          saldo awal
-                        </span>
+                        <StatusBadge status="opening_balance" />
                       ) : null}
                       <StatusBadge status={row.paymentStatus} />
                     </div>
@@ -347,6 +340,7 @@ export default async function PosReceivablesPage({
                         canWriteOff={canWriteOff}
                         writeOffMaxAmount={data.settings?.writeoffMaxAmount ?? "0"}
                         cashDrawerContext
+                        preferenceScope={`${ctx.company.id}:${ctx.user.id}`}
                       />
                     ) : (
                       <Link

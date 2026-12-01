@@ -27,7 +27,7 @@ import { DocumentForm } from "@/components/blocks/document-form";
 import { DateField } from "@/components/date-field";
 import { QtyInput } from "@/components/qty-input";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
-
+import { UnsavedChangesGuard } from "@/components/blocks/use-unsaved-changes-guard";
 /**
  * RET-2: formulir Retur Pembelian (RTB). Nilai barang tidak diisi di
  * sini — domain membekukannya pada AVCO berjalan saat posting, jadi
@@ -103,6 +103,8 @@ export function SupplierReturnForm({
   );
   const [busy, setBusy] = useState<"" | "draft" | "post">("");
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  // UX-02: baseline seluruh field retur, bukan hanya baris/catatan.
+  const draftValues = { supplierId, warehouseId, date, reasonCategory, reasonDetail, resolutionType, resolutionNote, lines };
   const infoSeq = useRef(0);
   const linesRef = useRef(lines);
 
@@ -329,7 +331,9 @@ export function SupplierReturnForm({
   const warehouseName = warehouses.find((row) => row.id === warehouseId)?.name;
 
   return (
-    <DocumentForm
+    <>
+      <UnsavedChangesGuard values={draftValues} />
+      <DocumentForm
       onSubmit={(event) => {
         event.preventDefault();
         void submit("draft");
@@ -436,7 +440,7 @@ export function SupplierReturnForm({
               type="button"
               onClick={handleCancelClick}
               disabled={busy !== ""}
-              className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[12px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+              className="inline-flex h-11 items-center rounded-md border border-border px-3 text-[12px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50 lg:h-9"
             >
               Batal / Tutup
             </button>
@@ -444,7 +448,7 @@ export function SupplierReturnForm({
               <button
                 type="submit"
                 disabled={busy !== ""}
-                className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[12px] font-medium hover:bg-muted disabled:opacity-50"
+                className="inline-flex h-11 items-center rounded-md border border-border px-3 text-[12px] font-medium hover:bg-muted disabled:opacity-50 lg:h-9"
               >
                 {busy === "draft" ? "Menyimpan…" : "Simpan sebagai Draf"}
               </button>
@@ -452,7 +456,7 @@ export function SupplierReturnForm({
                 type="button"
                 onClick={() => submit("post")}
                 disabled={busy !== ""}
-                className="inline-flex h-8 items-center rounded-md bg-primary px-4 text-[12px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                className="inline-flex h-11 items-center rounded-md bg-primary px-4 text-[12px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 lg:h-9"
               >
                 {busy === "post" ? "Memposting…" : "Simpan & Posting"}
               </button>
@@ -791,5 +795,6 @@ export function SupplierReturnForm({
         </div>
       </div>
     </DocumentForm>
+    </>
   );
 }

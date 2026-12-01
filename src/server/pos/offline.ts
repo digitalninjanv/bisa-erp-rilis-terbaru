@@ -402,6 +402,11 @@ export async function processOfflineSaleItem(
     currentTotal = quote.total;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Kesalahan tidak dikenal.";
+    const details = error instanceof AppError ? (error.details as Record<string, unknown> | undefined) : undefined;
+    if (details?.kind === "price_conflict") {
+      meta.kind = "price";
+      return record({ clientKey: item.clientKey, status: "conflict", kind: "price", message });
+    }
     meta.kind = "other";
     return record({ clientKey: item.clientKey, status: "failed", kind: "other", message });
   }
@@ -438,6 +443,9 @@ export async function processOfflineSaleItem(
         idempotencyFingerprint,
         canDiscount: originCanDiscount,
         sessionId: targetSessionId,
+        // POS-03: total yang diposting dibandingkan ulang SESUDAH kunci
+        // domain diperoleh di createSale — bukan hanya di pra-cek luar.
+        expectedTotal: snapshotTotal,
         allowInactiveProducts: true,
         notes: dates.shifted
           ? `Transaksi offline tanggal ${item.date}; diposting ${dates.postingDate} karena periode asal tertutup.`
@@ -465,12 +473,31 @@ export async function processOfflineSaleItem(
   } catch (error) {
     const code = error instanceof AppError ? error.code : undefined;
     const message = error instanceof Error ? error.message : "Kesalahan tidak dikenal.";
+    const details = error instanceof AppError ? (error.details as Record<string, unknown> | undefined) : undefined;
+    // POS-03: createSale membandingkan total posted dengan snapshot
+    // offline sesudah kunci. Selisih = konflik harga untuk peninjauan,
+    // bukan kegagalan umum yang bisa diulang buta.
+    const priceConflict =
+      details?.kind === "price_conflict"
+        ? {
+            expectedTotal: Number(details.expectedTotal ?? snapshotTotal),
+            currentTotal: Number(details.currentTotal ?? 0),
+            difference: Number(details.difference ?? 0),
+          }
+        : null;
     const kind: OfflineReviewKind =
-      code === "INSUFFICIENT_STOCK" ? "stock" : code === "PERIOD_CLOSED" ? "period" : "other";
+      priceConflict
+        ? "price"
+        : code === "INSUFFICIENT_STOCK"
+          ? "stock"
+          : code === "PERIOD_CLOSED"
+            ? "period"
+            : "other";
     meta.kind = kind;
+    if (priceConflict) meta.priceConflict = priceConflict;
     return record({
       clientKey: item.clientKey,
-      status: kind === "stock" ? "conflict" : "failed",
+      status: kind === "stock" || (priceConflict && priceConflict.difference < 0) ? "conflict" : "failed",
       kind,
       message,
     });

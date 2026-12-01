@@ -25,10 +25,12 @@ import {
   expenses,
   journalEntries,
   partyPayments,
+  saleReturns,
+  sales,
   suppliers,
 } from "@/db/schema";
 import { getSystemAccountIds } from "@/server/account-impact";
-import { listCashBankAccounts, signedBalance } from "@/server/accounting";
+import { listCashBankReportAccounts, signedBalance } from "@/server/accounting";
 import { listAccounts } from "./ledger";
 import { FAR_FUTURE_DATE, cumulativeAccountTotals, mappedBalance, totalsOf } from "./shared";
 import type { Range } from "./shared";
@@ -179,12 +181,10 @@ export async function getAccountingSummary(tx: Tx, companyId: string, range: Ran
 
   // A-28 Tahap 3 (H-AKT-02): kartu Kas & Bank memakai definisi kas
   // yang SAMA dengan dashboard & laporan arus kas — himpunan KELAS
-  // kas/bank (listCashBankAccounts): Kas = akun berkelas cash;
-  // Bank = akun berkelas bank|clearing. Sebelumnya kartu ini hanya
-  // menjumlah akun yang ditunjuk pemetaan cash/bank/qris, sehingga
-  // bank kedua dst. tidak terhitung di sini walau tampil di Kas &
-  // bank. Pemetaan kini hanya penunjuk akun bawaan operasional.
-  const cashBankAccounts = await listCashBankAccounts(tx, companyId);
+  // kas/bank. Kas = akun berkelas cash; Bank = akun berkelas
+  // bank|clearing. ACC-11: akun nonaktif tetap dihitung karena
+  // saldonya masih ada di neraca (lihat listCashBankReportAccounts).
+  const cashBankAccounts = await listCashBankReportAccounts(tx, companyId);
   const cashBankTotals = await cumulativeAccountTotals(tx, companyId, FAR_FUTURE_DATE);
   const sumKinds = (kinds: string[]) =>
     cashBankAccounts
@@ -348,9 +348,46 @@ export async function listRecentPartyPayments(tx: Tx, companyId: string, limit =
       }
     }
   }
+  // POS-02: tombol void penerimaan piutang hanya boleh tampil bila
+  // penjualan masih selesai dan belum punya retur posted — server tetap
+  // menolak, ini mencegah pengguna menempuh jalan buntu.
+  const saleIds = [
+    ...new Set(
+      rows
+        .filter((row) => row.type === "receivable" && row.saleId)
+        .map((row) => row.saleId as string),
+    ),
+  ];
+  const saleStatusById = new Map<string, string>();
+  const returnedSaleIds = new Set<string>();
+  if (saleIds.length > 0) {
+    const saleRows = await tx
+      .select({ id: sales.id, status: sales.status })
+      .from(sales)
+      .where(and(eq(sales.companyId, companyId), inArray(sales.id, saleIds)));
+    for (const sale of saleRows) saleStatusById.set(sale.id, sale.status);
+    const returnRows = await tx
+      .select({ saleId: saleReturns.saleId })
+      .from(saleReturns)
+      .where(
+        and(
+          eq(saleReturns.companyId, companyId),
+          inArray(saleReturns.saleId, saleIds),
+          eq(saleReturns.status, "posted"),
+        ),
+      );
+    for (const row of returnRows) if (row.saleId) returnedSaleIds.add(row.saleId);
+  }
+
   return rows.map((row) => {
     const key = partyPaymentJournalKey(row);
     const journal = key ? journalByKey.get(key) : undefined;
-    return { ...row, journalId: journal?.id ?? null, journalNumber: journal?.number ?? null };
+    return {
+      ...row,
+      journalId: journal?.id ?? null,
+      journalNumber: journal?.number ?? null,
+      saleStatus: row.saleId ? saleStatusById.get(row.saleId) ?? null : null,
+      hasPostedReturn: row.saleId ? returnedSaleIds.has(row.saleId) : false,
+    };
   });
 }

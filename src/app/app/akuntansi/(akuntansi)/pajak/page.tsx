@@ -4,7 +4,7 @@ import { withCompanyReadOnly } from "@/db/tenant";
 import { requirePermissionPage } from "@/lib/session";
 import { getVatReport } from "@/server/reports";
 import { formatIDR } from "@/lib/money";
-import { formatDate, journalSourceLabel, monthStartISO, todayISO } from "@/lib/format";
+import { formatDate, journalSourceLabel, monthStartISO, todayISO, validISODateParam } from "@/lib/format";
 import { addDaysISO } from "@/lib/due-date";
 import { PageHeader } from "@/components/blocks/page-header";
 import { SummaryStrip } from "@/components/blocks/summary-strip";
@@ -28,10 +28,8 @@ export default async function VatReportPage({
   const params = await searchParams;
   const ctx = await requirePermissionPage("accounting.view");
   const today = todayISO();
-  const isoDate = (value: string | undefined) =>
-    value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
-  let from = isoDate(params.from) ?? monthStartISO();
-  let to = isoDate(params.to) ?? today;
+  let from = validISODateParam(params.from) ?? monthStartISO();
+  let to = validISODateParam(params.to) ?? today;
   if (from > to) [from, to] = [to, from];
 
   const data = await withCompanyReadOnly(ctx.company.id, (tx) =>

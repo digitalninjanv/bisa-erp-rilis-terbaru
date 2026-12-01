@@ -11,6 +11,7 @@ import { FilterChips } from "@/components/blocks/search-form";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { DataList, DataListToolbar } from "@/components/blocks/data-list";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { AccountForm } from "@/components/akuntansi/account-form";
 import { AccountRowActions } from "@/components/akuntansi/account-row-actions";
 import { ACCOUNT_SECTIONS, maskBankAccountNumber, resolveSection } from "@/lib/accounting";
@@ -248,7 +249,69 @@ export default async function AccountsPage({
                   {rows.length} akun · {formatIDRSigned(detailTotal(rows))}
                 </span>
               </summary>
-              <div className="overflow-x-auto">
+              <div className="divide-y divide-border/70 lg:hidden">
+                {rows.map((row) => (
+                  <div key={row.id} className="space-y-1.5 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="num text-[11px] text-muted-foreground">{row.code}</p>
+                        <Link href={`/app/akuntansi/akun/${row.id}`} className="block truncate text-[13px] font-semibold hover:underline">
+                          {row.name}
+                        </Link>
+                      </div>
+                      <StatusBadge status={row.isActive ? "active" : "inactive"} />
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                      <span>Saldo normal: {normalBalanceLabel(row.normalBalance)}</span>
+                      <span className="num text-[12px] font-semibold text-foreground">
+                        {formatIDRSigned(displayBalance(row))}
+                      </span>
+                    </div>
+                    <div className="flex justify-end">
+                      <AccountRowActions
+                        account={{
+                          id: row.id,
+                          code: row.code,
+                          name: row.name,
+                          type: row.type,
+                          normalBalance: row.normalBalance,
+                          parentId: row.parentId,
+                          section: row.section,
+                          cashFlowGroup: row.cashFlowGroup,
+                          cashBankKind: row.cashBankKind,
+                          bankName: row.bankName,
+                          bankAccountNumber: canManage ? row.bankAccountNumber : null,
+                          bankBranch: row.bankBranch,
+                          bankAccountHolder: row.bankAccountHolder,
+                          currency: row.currency,
+                          psak118Category: row.psak118Category,
+                          expenseNature: row.expenseNature,
+                          expenseFunction: row.expenseFunction,
+                          isContra: row.isContra,
+                          contraOf: row.contraOf,
+                          description: row.description,
+                          isPostable: row.isPostable,
+                          isActive: row.isActive,
+                        }}
+                        parents={parentOptions}
+                        impact={{
+                          balance: String(row.balance),
+                          journalLineCount: null,
+                          mappingLabels: [],
+                          paymentMethods: [],
+                          discountGroupNames: [],
+                          childrenCount: null,
+                          isSystem: row.isSystem,
+                          partial: true,
+                        }}
+                        canManage={canManage}
+                        hasChildren={(childrenByParent.get(row.id) ?? []).length > 0}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <TableScroll label={`Tabel akun ${group.label}`} className="hidden lg:block">
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -317,7 +380,10 @@ export default async function AccountsPage({
                               cashFlowGroup: row.cashFlowGroup,
                               cashBankKind: row.cashBankKind,
                               bankName: row.bankName,
-                              bankAccountNumber: row.bankAccountNumber,
+                              // P2-01: nomor rekening penuh hanya boleh
+                              // menyeberang ke client untuk pengguna yang
+                              // memang bisa membuka formulir ubah akun.
+                              bankAccountNumber: canManage ? row.bankAccountNumber : null,
                               bankBranch: row.bankBranch,
                               bankAccountHolder: row.bankAccountHolder,
                               currency: row.currency,
@@ -352,7 +418,7 @@ export default async function AccountsPage({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </details>
           );
         })}

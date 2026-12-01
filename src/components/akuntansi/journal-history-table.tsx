@@ -23,9 +23,29 @@ export type JournalHistoryRow = {
   sourceType: string;
   status: string;
   approvalStatus: string;
+  createdBy?: string | null;
+  createdByName?: string | null;
+  postedBy?: string | null;
+  postedByName?: string | null;
+  approvedBy?: string | null;
+  approvedByName?: string | null;
   amount: number | string;
   lines: { accountCode: string; accountName: string; debit: number; credit: number }[];
 };
+
+function JournalActors({ row }: { row: JournalHistoryRow }) {
+  // ACC-09: pembuat tetap maker; penyetuju/pemposting ditampilkan sebagai
+  // peran terpisah agar histori tidak menyamakan keduanya.
+  const maker = row.createdByName ?? row.createdBy;
+  const approver = row.approvedByName ?? row.approvedBy;
+  if (!maker && !approver) return null;
+  return (
+    <span className="mt-0.5 block text-[10px] text-muted-foreground">
+      {maker ? `Pembuat: ${maker}` : "Pembuat: —"}
+      {approver && approver !== maker ? ` · Disetujui: ${approver}` : ""}
+    </span>
+  );
+}
 
 function JournalLines({ lines }: { lines: JournalHistoryRow["lines"] }) {
   if (lines.length === 0) return null;
@@ -99,6 +119,7 @@ export function JournalHistoryTable({ rows }: { rows: JournalHistoryRow[] }) {
       cell: ({ row }) => (
         <div className="max-w-[340px] text-[12px]">
           <span className="block truncate">{row.original.description}</span>
+          <JournalActors row={row.original} />
           <JournalLines lines={row.original.lines} />
         </div>
       ),
@@ -184,6 +205,7 @@ export function JournalHistoryTable({ rows }: { rows: JournalHistoryRow[] }) {
               <span className="num text-[12px] font-semibold">{formatIDR(row.amount)}</span>
             </div>
             <p className="mt-0.5 line-clamp-2 text-[12px]">{row.description}</p>
+            <JournalActors row={row} />
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <StatusBadge status={row.status} />
               <span className="text-[11px] text-muted-foreground">

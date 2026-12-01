@@ -27,6 +27,12 @@ import {
   voidOpeningPaymentAction,
 } from "@/server/actions/accounting/saldo-awal";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
+import { Field } from "@/components/blocks/field";
+import {
+  rememberedChoiceKey,
+  useRememberedChoice,
+} from "@/components/blocks/use-remembered-choice";
+import { ErrorSummary, type FormErrorItem } from "@/components/blocks/error-summary";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { RowMenu } from "@/components/blocks/row-menu";
 import { Modal } from "@/components/blocks/modal";
@@ -72,6 +78,7 @@ export function PaymentForm({
   canWriteOff = false,
   writeOffMaxAmount = "0",
   cashDrawerContext = false,
+  preferenceScope,
 }: {
   kind: PaymentKind;
   id: string;
@@ -90,19 +97,26 @@ export function PaymentForm({
   writeOffMaxAmount?: string;
   /** Dipakai halaman POS: penerimaan tunai wajib masuk sesi laci. */
   cashDrawerContext?: boolean;
+  /** Kunci penyimpanan pilihan akun terakhir (mis. company:user). */
+  preferenceScope?: string;
 }) {
   const router = useRouter();
   const comboboxAccounts: ComboboxAccount[] = accounts.map((row) => ({ ...row, type: "asset" }));
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(String(outstanding));
   const [amountValid, setAmountValid] = useState(true);
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [accountId, setAccountId] = useRememberedChoice({
+    storageKey: rememberedChoiceKey(preferenceScope, `payment.${kind}.account`),
+    validIds: accounts.map((account) => account.id),
+    fallback: accounts[0]?.id ?? "",
+  });
   const [date, setDate] = useState(todayISO());
   const [notes, setNotes] = useState("");
   // A-21 (R3-08): nomor referensi/bukti (no. transfer, cek, VA) —
   // kolom khusus di party_payments, bukan lagi dititipkan di catatan.
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
+  const [formErrors, setFormErrors] = useState<FormErrorItem[]>([]);
   // A-21 Tahap R3-A (R3-01): fee pembayaran — nilai awal dari
   // konfigurasi metode pemilik akun terpilih; pengguna dapat mengubah
   // (feeDirty) dan nilai itulah yang dikirim & dibekukan di dokumen.
@@ -164,30 +178,28 @@ export function PaymentForm({
   const totalCreditRemaining = credits.reduce((sum, credit) => sum + credit.remaining, 0);
 
   async function submit() {
+    const errs: FormErrorItem[] = [];
     if (!amountValid) {
-      toast.error("Nominal pembayaran tidak terbaca. Periksa bidang nominal.");
-      return;
+      errs.push({ field: "payment-amount", message: "Nominal pembayaran tidak terbaca. Periksa bidang nominal." });
     }
     if (!amountDecimal.gt(0)) {
-      toast.error("Nominal pembayaran harus lebih dari nol.");
-      return;
+      errs.push({ field: "payment-amount", message: "Nominal pembayaran harus lebih dari nol." });
     }
     if (selectedCredit) {
       if (amountDecimal.gt(d(outstanding).plus("0.005"))) {
-        toast.error("Pembayaran dari kredit tidak boleh melebihi sisa tagihan.");
-        return;
+        errs.push({ field: "payment-amount", message: "Pembayaran dari kredit tidak boleh melebihi sisa tagihan." });
       }
       if (amountDecimal.gt(d(selectedCredit.remaining).plus("0.005"))) {
-        toast.error(`Nominal melebihi sisa kredit ${selectedCredit.number} (${formatIDR(selectedCredit.remaining)}).`);
-        return;
+        errs.push({
+          field: "payment-amount",
+          message: `Nominal melebihi sisa kredit ${selectedCredit.number} (${formatIDR(selectedCredit.remaining)}).`,
+        });
       }
     } else if (!accountId) {
-      toast.error("Pilih akun kas atau bank.");
-      return;
+      errs.push({ field: "payment-account", message: "Pilih akun kas atau bank." });
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      toast.error("Pilih tanggal pembayaran.");
-      return;
+      errs.push({ field: "payment-date", message: "Pilih tanggal pembayaran." });
     }
     // A-22 K4 (Pola 5): pilihan tutup-sisa divalidasi SEBELUM pembayaran
     // diposting — alasan write-off wajib (penjaga domain A-21: ≥ 3
@@ -195,7 +207,14 @@ export function PaymentForm({
     const wantsWriteOff =
       settlement.kind === "partial" && settlement.writeOffEligible && settleChoice === "writeoff";
     if (wantsWriteOff && writeOffReason.trim().length < 3) {
-      toast.error("Alasan write-off wajib diisi (minimal 3 karakter) — tercatat di dokumen penutup sisa.");
+      errs.push({
+        field: "payment-writeoff-reason",
+        message: "Alasan write-off wajib diisi (minimal 3 karakter) — tercatat di dokumen penutup sisa.",
+      });
+    }
+    setFormErrors(errs);
+    if (errs.length > 0) {
+      toast.error(errs[0].message);
       return;
     }
     const fundingInput = selectedCredit
@@ -271,6 +290,7 @@ export function PaymentForm({
     }
     toast.success(`${isReceivable ? "Penerimaan" : "Pembayaran"} untuk ${number} tersimpan.${creditNote}${writeOffNote}`);
     showPostingWarnings(result.data.warnings);
+    setFormErrors([]);
     setOpen(false);
     router.refresh();
   }
@@ -289,9 +309,10 @@ export function PaymentForm({
           setWhAmountDirty(false);
           setSettleChoice("open");
           setWriteOffReason("");
+          setFormErrors([]);
           setOpen(true);
         }}
-        className="inline-flex h-8 items-center gap-1 rounded border border-border bg-card px-2 text-[11px] font-medium transition-colors hover:bg-muted"
+        className="inline-flex h-11 items-center gap-1 rounded border border-border bg-card px-2 text-[11px] font-medium transition-colors hover:bg-muted lg:h-8"
       >
         {isReceivable ? <CreditCard className="size-3" /> : <Banknote className="size-3" />}
         {isReceivable ? "Terima" : "Bayar"}
@@ -306,6 +327,7 @@ export function PaymentForm({
           submitLabel="Simpan pembayaran"
           busyLabel="Memproses…"
         >
+            {formErrors.length > 0 ? <ErrorSummary errors={formErrors} className="mb-3" /> : null}
             <p className="mt-0.5 text-[11px] text-muted-foreground">Sisa tagihan {formatIDR(outstanding)}.</p>
             {!selectedCredit && excessAmount ? (
               <p className="mt-0.5 text-[11px] font-medium text-tone-amber">
@@ -346,16 +368,16 @@ export function PaymentForm({
               </div>
             ) : null}
             <div className="mt-3 space-y-2">
-              <label className="block space-y-1">
-                <span className={labelClass}>Nominal</span>
+              <Field label="Nominal" required>
                 <MoneyInput
+                  id="payment-amount"
                   value={amount}
                   onChange={setAmount}
                   onValidityChange={setAmountValid}
                   aria-label="Nominal pembayaran"
-                  className="h-9 text-[12px]"
+                  className="h-11 text-[12px] lg:h-9"
                 />
-              </label>
+              </Field>
               {/* A-22 K4 (Pola 5): pembayaran parsial memaksa keputusan
                   eksplisit atas sisa — ala Payment Difference Odoo
                   (Keep open vs Mark as fully paid). "Tandai lunas"
@@ -408,6 +430,7 @@ export function PaymentForm({
                     <label className="block space-y-1">
                       <span className={labelClass}>Alasan write-off (wajib)</span>
                       <input
+                        id="payment-writeoff-reason"
                         value={writeOffReason}
                         onChange={(event) => setWriteOffReason(event.target.value)}
                         className={fieldClass}
@@ -440,17 +463,15 @@ export function PaymentForm({
                 </label>
               ) : null}
               {!selectedCredit ? (
-                <label className="block space-y-1">
-                  {/* A-22 K4 (UX-09 audit): label mengikuti arah uang —
-                      piutang "Masuk ke", utang/beban "Bayar dari". */}
-                  <span className={labelClass}>{paymentAccountLabel(kind)}</span>
+                <Field label={paymentAccountLabel(kind)} required>
                   <AccountCombobox
+                    id="payment-account"
                     accounts={comboboxAccounts}
                     value={accountId}
                     onChange={setAccountId}
                     aria-label="Akun kas atau bank pembayaran"
                   />
-                </label>
+                </Field>
               ) : null}
               {feeActive ? (
                 <label className="block space-y-1">

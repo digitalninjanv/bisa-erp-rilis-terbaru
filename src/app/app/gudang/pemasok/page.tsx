@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/blocks/page-header";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { FilterChips } from "@/components/blocks/search-form";
 import { DataList, DataListToolbar, dataListFilterClass } from "@/components/blocks/data-list";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { Pagination } from "@/components/blocks/pagination";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { CustomerForm, CustomerRowActions, SupplierForm, SupplierRowActions } from "@/components/gudang/partner-forms";
@@ -224,7 +225,45 @@ export default async function PartnersPage({
         }
       >
         {tab === "pemasok" ? (
-          <div className="overflow-x-auto">
+          <>
+          <div className="divide-y divide-border/70 lg:hidden">
+            {data.supplierPage.rows.map((row) => (
+              <div key={row.id} className="flex items-start justify-between gap-3 p-4">
+                <div className="min-w-0 space-y-1">
+                  <p className="num text-[11px] text-muted-foreground">{row.code}</p>
+                  <Link href={`/app/gudang/pemasok/${row.id}`} className="block truncate text-[13px] font-semibold hover:underline">
+                    {row.name}
+                  </Link>
+                  <p className="num text-[11px] text-muted-foreground">{row.phone ?? "—"}</p>
+                  {row.email ? <p className="truncate text-[11px] text-muted-foreground">{row.email}</p> : null}
+                  {row.address ? <p className="line-clamp-2 text-[11px] text-muted-foreground">{row.address}</p> : null}
+                  <StatusBadge status={row.isActive ? "active" : "inactive"} />
+                </div>
+                {canManage ? (
+                  <SupplierRowActions
+                    customFields={data.supplierFields}
+                    supplier={{
+                      id: row.id,
+                      code: row.code,
+                      name: row.name,
+                      phone: row.phone,
+                      email: row.email,
+                      address: row.address,
+                      notes: row.notes,
+                      taxId: row.taxId,
+                      bankName: row.bankName,
+                      bankAccountNumber: row.bankAccountNumber,
+                      bankAccountName: row.bankAccountName,
+                      paymentTermDays: row.paymentTermDays,
+                      attributes: row.attributes ?? null,
+                      isActive: row.isActive,
+                    }}
+                  />
+                ) : null}
+              </div>
+            ))}
+          </div>
+          <TableScroll label="Tabel pemasok" className="hidden lg:block">
             <table className="data-table">
               <thead>
                 <tr>
@@ -279,9 +318,47 @@ export default async function PartnersPage({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
+          </>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="divide-y divide-border/70 lg:hidden">
+            {data.customerPage.rows.map((row) => (
+              <div key={row.id} className="flex items-start justify-between gap-3 p-4">
+                <div className="min-w-0 space-y-1">
+                  <p className="num text-[11px] text-muted-foreground">{row.code}</p>
+                  <Link href={`/app/gudang/pelanggan/${row.id}`} className="block truncate text-[13px] font-semibold hover:underline">
+                    {row.name}
+                  </Link>
+                  <p className="text-[11px] text-muted-foreground">{row.groupName ?? "Tanpa grup"}</p>
+                  <p className="num text-[11px] text-muted-foreground">{row.phone ?? "—"}</p>
+                  <p className="num text-[11px] text-muted-foreground">Limit kredit {formatIDR(row.creditLimit)}</p>
+                  <StatusBadge status={row.isActive ? "active" : "inactive"} />
+                </div>
+                {canSell ? (
+                  <CustomerRowActions
+                    groups={data.groups}
+                    customFields={data.customerFields}
+                    customer={{
+                      id: row.id,
+                      code: row.code,
+                      name: row.name,
+                      phone: row.phone,
+                      email: row.email,
+                      address: row.address,
+                      groupId: row.groupId,
+                      creditLimit: row.creditLimit,
+                      taxId: row.taxId,
+                      paymentTermDays: row.paymentTermDays,
+                      attributes: row.attributes ?? null,
+                      isActive: row.isActive,
+                    }}
+                  />
+                ) : null}
+              </div>
+            ))}
+          </div>
+          <TableScroll label="Tabel pelanggan" className="hidden lg:block">
             <table className="data-table">
               <thead>
                 <tr>
@@ -335,7 +412,8 @@ export default async function PartnersPage({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
+          </>
         )}
       </DataList>
     </div>

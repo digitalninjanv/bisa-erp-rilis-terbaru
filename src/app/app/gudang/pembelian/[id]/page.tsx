@@ -46,8 +46,10 @@ export default async function PurchaseOrderDetailPage({
   // jalan "Kirim & terima" (kirim eksplisit berkonfirmasi, lalu form
   // penerimaan), menutup kejutan administratif versi audit.
   const nextStep =
-    order.status === "draft"
-      ? "Langkah berikutnya: kirim PO ke pemasok dengan Kirim PO, atau pakai Kirim & terima untuk mengirim sekaligus membuka formulir penerimaan yang terisi dari pesanan ini."
+    order.status === "draft" && order.approvalRequired && !order.approvedBy
+      ? `PO ini bernilai di atas ambang approval${order.approvalThreshold ? ` (${formatIDR(order.approvalThreshold)})` : ""}. Minta pengguna lain menyetujuinya di Persetujuan gudang sebelum dikirim.`
+      : order.status === "draft"
+      ? "Langkah berikutnya: tandai PO terkirim (lalu kirim PDF/cetak ke pemasok lewat kanal Anda), atau pakai Tandai terkirim & terima untuk membuka formulir penerimaan yang terisi dari pesanan ini."
       : order.status === "sent"
         ? "Langkah berikutnya: terima barang lewat tombol Terima barang — formulir penerimaan terbuka terisi dari sisa pesanan."
         : order.status === "partial"
@@ -98,7 +100,14 @@ export default async function PurchaseOrderDetailPage({
             </Link>
           ) : null}
           {can(ctx, "inventory.manage") ? (
-            <PurchaseOrderActions id={order.id} number={order.number} status={order.status} />
+            <PurchaseOrderActions
+              id={order.id}
+              number={order.number}
+              status={order.status}
+              approvalRequired={order.approvalRequired}
+              approved={Boolean(order.approvedBy)}
+              canApprove={order.createdBy !== ctx.user.id}
+            />
           ) : null}
         </>
       }
@@ -112,6 +121,18 @@ export default async function PurchaseOrderDetailPage({
               value: order.expectedDate ? formatDate(order.expectedDate) : "—",
             },
             ...(canSeeCost ? [{ label: "Total nilai PO", value: formatIDR(order.total) }] : []),
+            ...(order.approvalRequired
+              ? [
+                  {
+                    label: "Persetujuan",
+                    value: order.approvedBy
+                      ? "Disetujui"
+                      : order.approvalNote
+                        ? `Ditolak — ${order.approvalNote}`
+                        : "Menunggu persetujuan",
+                  },
+                ]
+              : []),
             { label: "Total dipesan", value: `${formatQty(totalOrderedQty)} unit` },
           ]}
         />

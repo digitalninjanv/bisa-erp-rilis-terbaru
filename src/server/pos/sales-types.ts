@@ -37,6 +37,13 @@ export type CreateSaleInput = {
   idempotencyKey: string;
   /** Fingerprint payload bisnis asli untuk membedakan retry identik dari penggunaan ulang key. */
   idempotencyFingerprint?: string;
+  /**
+   * POS-03/POS-08 (audit 2026-11-30): total struk yang sudah dibayar
+   * pelanggan — WAJIB dibandingkan sesudah kuotasi server dikunci.
+   * Selisih = harga/aturan berubah di tengah sinkronisasi; transaksi
+   * ditahan sebagai konflik harga, tidak pernah diposting senyap.
+   */
+  expectedTotal?: string | number;
   // POS-DISC-01: diteruskan ke quoteCart (izin `pos.discount` aktor).
   canDiscount?: boolean;
   // FIX-POS Tahap 2 (POS3-02): sesi kas target yang eksplisit —

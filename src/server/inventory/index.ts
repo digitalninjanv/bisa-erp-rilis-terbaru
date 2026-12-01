@@ -4,7 +4,7 @@
 export { createAdjustment } from "./adjustments";
 export { approveStockAdjustment, rejectStockAdjustment, cancelStockAdjustment } from "./adjustments-post";
 export { voidStockDocument } from "./documents";
-export { applyStockMovement, getStock, recomputeCostFromLedger } from "./movements";
+export { applyStockMovement, getStock, lockStockQty, recomputeCostFromLedger } from "./movements";
 export { listWarehouseApprovalInbox } from "./approval-inbox";
 export type { WarehouseApprovalItem, WarehouseApprovalKind } from "./approval-inbox";
 export { approveOpname, createOpname, postOpname, rejectOpname } from "./opname";

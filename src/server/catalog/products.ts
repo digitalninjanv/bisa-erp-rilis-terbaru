@@ -54,6 +54,26 @@ export type ProductFilter = {
  * kondisi yang sama persis agar "yang terlihat" selalu sama dengan
  * "yang terekspor / yang terubah massal".
  */
+/** GUD-15: "__all__" = agregat semua gudang, dipakai tautan dashboard
+ * "Semua gudang" agar angka kartu dan daftar yang dibuka memakai scope sama. */
+const ALL_WAREHOUSES = "__all__";
+
+function warehouseStockSql(input: ProductFilter) {
+  if (input.warehouseId === ALL_WAREHOUSES) {
+    return sql<string>`coalesce((
+      select sum(soh.qty) from stock_on_hand soh
+      where soh.company_id = ${products.companyId}
+        and soh.product_id = ${products.id}
+    ), 0)`;
+  }
+  return sql<string>`coalesce((
+    select soh.qty from stock_on_hand soh
+    where soh.company_id = ${products.companyId}
+      and soh.product_id = ${products.id}
+      and soh.warehouse_id = ${input.warehouseId}
+  ), 0)`;
+}
+
 export async function buildProductWhere(tx: Tx, input: ProductFilter) {
   const q = input.q?.trim();
   const conditions = [eq(products.companyId, input.companyId)];
@@ -77,21 +97,22 @@ export async function buildProductWhere(tx: Tx, input: ProductFilter) {
     );
   }
 
-  const stockSql = sql<string>`coalesce((
-    select soh.qty from stock_on_hand soh
-    where soh.company_id = ${products.companyId}
-      and soh.product_id = ${products.id}
-      and soh.warehouse_id = ${input.warehouseId}
-  ), 0)`;
+  const stockSql = warehouseStockSql(input);
 
   if (input.hasStock) {
     conditions.push(
-      sql`exists (
-        select 1 from stock_on_hand soh
-        where soh.company_id = ${products.companyId}
-          and soh.product_id = ${products.id}
-          and soh.warehouse_id = ${input.warehouseId}
-      )`,
+      input.warehouseId === ALL_WAREHOUSES
+        ? sql`exists (
+            select 1 from stock_on_hand soh
+            where soh.company_id = ${products.companyId}
+              and soh.product_id = ${products.id}
+          )`
+        : sql`exists (
+            select 1 from stock_on_hand soh
+            where soh.company_id = ${products.companyId}
+              and soh.product_id = ${products.id}
+              and soh.warehouse_id = ${input.warehouseId}
+          )`,
     );
   }
 
@@ -125,12 +146,7 @@ export async function listProducts(
   const { page, pageSize } = normalizePageParams(input, 25);
 
   const where = await buildProductWhere(tx, input);
-  const stockSql = sql<string>`coalesce((
-    select soh.qty from stock_on_hand soh
-    where soh.company_id = ${products.companyId}
-      and soh.product_id = ${products.id}
-      and soh.warehouse_id = ${input.warehouseId}
-  ), 0)`;
+  const stockSql = warehouseStockSql(input);
 
   const sortOrder =
     input.sort === "harga"

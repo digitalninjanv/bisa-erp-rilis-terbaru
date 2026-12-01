@@ -141,6 +141,65 @@ const opnameApprovalThresholdSchema = z.object({
  * pengguna lain. Kosong = approval mati; angka = opname dengan total
  * selisih absolut MELEBIHI angka itu disimpan pending.
  */
+const poApprovalThresholdSchema = z.object({
+  threshold: z
+    .union([z.string(), z.number()])
+    .nullable()
+    .optional()
+    .refine(
+      (value) => {
+        if (value === undefined || value === null || value === "") return true;
+        try {
+          const amount = d(value);
+          return amount.isFinite() && amount.gte(0);
+        } catch {
+          return false;
+        }
+      },
+      { message: "Ambang persetujuan PO harus berupa nominal 0 atau lebih." },
+    ),
+});
+
+/**
+ * GUD-04: ambang nilai PO yang wajib disetujui pengguna lain sebelum
+ * dikirim. Kosong = approval mati; angka = PO di atas angka itu
+ * menunggu persetujuan. Bawaan kosong agar alur lama tidak terkunci.
+ */
+export async function savePoApprovalThresholdAction(
+  input: z.input<typeof poApprovalThresholdSchema>,
+) {
+  return guard(async () => {
+    const ctx = await requirePermission("settings.manage");
+    const data = parseInput(poApprovalThresholdSchema, input);
+    const value =
+      data.threshold === undefined || data.threshold === null || data.threshold === ""
+        ? null
+        : toDb(data.threshold);
+    await withCompany(ctx.company.id, async (tx) => {
+      const settings = await getCompanySettingsRow(tx, ctx.company.id);
+      if (!settings) {
+        throw new AppError("NOT_FOUND", "Pengaturan perusahaan belum dibuat.");
+      }
+      await tx
+        .update(companySettings)
+        .set({ poApprovalThreshold: value, updatedAt: new Date() })
+        .where(eq(companySettings.companyId, ctx.company.id));
+      await writeAudit(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        action: "settings.po_approval_threshold.update",
+        entityType: "company_settings",
+        entityId: ctx.company.id,
+        after: { poApprovalThreshold: value },
+      });
+    });
+    revalidatePath("/app/pengaturan");
+    revalidatePath("/app/gudang/pembelian");
+    revalidatePath("/app/gudang/persetujuan");
+    return { ok: true, threshold: value };
+  });
+}
+
 export async function saveOpnameApprovalThresholdAction(
   input: z.input<typeof opnameApprovalThresholdSchema>,
 ) {

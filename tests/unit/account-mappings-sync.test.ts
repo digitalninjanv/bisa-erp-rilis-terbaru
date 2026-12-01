@@ -4,6 +4,7 @@ import {
   MAPPING_DESCRIPTIONS,
   MAPPING_GROUPS,
   MAPPING_LABELS,
+  mappingAllowsAccountType,
 } from "@/lib/account-mappings";
 
 /**
@@ -38,5 +39,12 @@ describe("A-24 T4: katalog pemetaan akun selaras", () => {
       expect(group.title).toBeTruthy();
       expect(group.keys.length).toBeGreaterThan(0);
     }
+  });
+
+  it("ACC-08: laba ditahan hanya menerima akun ekuitas", () => {
+    expect(MAPPING_LABELS.retained_earnings).toBeTruthy();
+    expect(mappingAllowsAccountType("retained_earnings", "equity")).toBe(true);
+    expect(mappingAllowsAccountType("retained_earnings", "revenue")).toBe(false);
+    expect(mappingAllowsAccountType("retained_earnings", "asset")).toBe(false);
   });
 });

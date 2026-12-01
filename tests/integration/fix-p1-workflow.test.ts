@@ -5,6 +5,7 @@ import {
   account,
   accountMappings,
   accounts,
+  auditLog,
   companySettings,
   fiscalPeriods,
   journalEntries,
@@ -37,6 +38,7 @@ import {
   postYearEndClosing,
   previewYearEndClosing,
 } from "@/server/year-end-closing";
+import { reverseYearEndClosingAction } from "@/server/actions/accounting/periode";
 import { wipeCompanyFixture } from "../helpers/wipe-company";
 
 /**
@@ -63,6 +65,17 @@ import { wipeCompanyFixture } from "../helpers/wipe-company";
  */
 
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
+
+const actionSession = vi.hoisted(() => ({ role: "owner" }));
+vi.mock("@/lib/session", () => {
+  const ctx = async () => ({
+    company: { id: "01900000-0000-7000-8000-00000000f501" },
+    user: { id: "01900000-0000-7000-8000-00000000f540" },
+    role: actionSession.role,
+    permissions: ["accounting.manage"],
+  });
+  return { requirePermission: ctx, requirePermissionInModule: ctx, requireAuth: ctx };
+});
 
 const ORG = "01900000-0000-7000-8000-00000000f501";
 const OWNER = "01900000-0000-7000-8000-00000000f540";
@@ -268,6 +281,53 @@ describe("AK5-04/AK1-05 — tutup buku tahunan", () => {
         { accountId: A.modal, credit: "1000" },
       ]),
     ).rejects.toMatchObject({ code: "PERIOD_CLOSED" });
+  });
+
+  it("ACC-05: reversal tutup buku tahun terkunci wajib owner + alasan (aksi)", async () => {
+    // accounting.manage saja tidak cukup pada tahun terkunci.
+    actionSession.role = "accountant";
+    const denied = await reverseYearEndClosingAction({
+      year: Y,
+      reason: "Koreksi uji",
+    });
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) expect(denied.code).toBe("FORBIDDEN");
+
+    actionSession.role = "owner";
+    const noReason = await reverseYearEndClosingAction({ year: Y });
+    expect(noReason.ok).toBe(false);
+    if (!noReason.ok) expect(noReason.code).toBe("VALIDATION");
+
+    const result = await reverseYearEndClosingAction({
+      year: Y,
+      reason: "Koreksi tutup buku di tahun terkunci",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.reversal.id).toBeTruthy();
+    expect(result.data.reversal.number).toBeTruthy();
+
+    const [reversalEntry] = await adminDb
+      .select({ sourceType: journalEntries.sourceType })
+      .from(journalEntries)
+      .where(eq(journalEntries.id, result.data.reversal.id));
+    expect(reversalEntry.sourceType).toBe("year_end_closing_reversal");
+
+    const [auditRow] = await adminDb
+      .select({ userId: auditLog.userId, after: auditLog.after })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.companyId, ORG),
+          eq(auditLog.action, "period.year_end_closing_reverse"),
+          eq(auditLog.entityId, result.data.original.id),
+        ),
+      )
+      .limit(1);
+    expect(auditRow.userId).toBe(OWNER);
+    expect(auditRow.after).toMatchObject({
+      reason: "Koreksi tutup buku di tahun terkunci",
+    });
   });
 });
 

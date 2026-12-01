@@ -10,6 +10,7 @@ import {
   importStatement,
   markStatementImportReconciled,
   matchLine,
+  reopenStatementImport,
   unmatchLine,
 } from "@/server/bank-reconciliation";
 import { requirePermissionInModule } from "@/lib/session";
@@ -213,6 +214,34 @@ export async function markStatementImportReconciledAction(input: z.input<typeof 
         companyId: ctx.company.id,
         userId: ctx.user.id,
         importId: data.importId,
+      }),
+    );
+    revalidatePath(PAGE_PATH);
+    return result;
+  });
+}
+
+const reopenSchema = z.object({
+  importId: z.string().uuid("Berkas impor tidak valid."),
+  reason: z.string().trim().min(3, "Alasan minimal 3 karakter.").max(300),
+});
+
+/**
+ * ACC-06: hanya owner yang dapat membuka kunci rekonsiliasi yang sudah
+ * selesai. Peran diperiksa lagi di domain; aksi ini tetap memerlukan
+ * izin akuntansi agar tombol tidak menjadi jalur tanpa otorisasi.
+ */
+export async function reopenStatementImportAction(input: z.input<typeof reopenSchema>) {
+  return guard(async () => {
+    const ctx = await requirePermissionInModule("accounting.manage", "akuntansi");
+    const data = parseInput(reopenSchema, input);
+    const result = await withCompany(ctx.company.id, (tx) =>
+      reopenStatementImport(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        importId: data.importId,
+        actorRole: ctx.role,
+        reason: data.reason,
       }),
     );
     revalidatePath(PAGE_PATH);

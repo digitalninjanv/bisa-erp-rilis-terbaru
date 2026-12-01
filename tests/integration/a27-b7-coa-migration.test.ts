@@ -285,8 +285,9 @@ describe("A-27 B7 — eksekusi migrasi", () => {
       expect(customAfter.name).toBe("Akun Kustom Cadangan");
       expect(customAfter.parentId).toBeNull();
 
-      // Pemetaan: 37/37 kunci; yang lama menunjuk id yang sama,
-      // yang baru (dari akun templat ciptaan) ikut tertanam.
+      // Pemetaan: 37/37 kunci yang sudah dimiliki perusahaan lama tetap
+      // utuh; kunci baru `retained_earnings` dibaca lewat fallback domain
+      // untuk perusahaan lama, bukan lewat migrasi COA ini.
       const mapAfter = await getAccountMap(tx, COMPANY_B7);
       expect(Object.keys(mapAfter)).toHaveLength(37);
       for (const [key, accountId] of Object.entries(mapBefore)) {

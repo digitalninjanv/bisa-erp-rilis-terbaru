@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ReceiptText } from "lucide-react";
+import { ReceiptText, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { AiIntakeDialog } from "@/components/ai/ai-intake-dialog";
 import { MoneyInput } from "@/components/money-input";
 import { DateField } from "@/components/date-field";
 import { d, formatIDR } from "@/lib/money";
@@ -46,6 +47,7 @@ export function ClaimForm({
   // tampil bila PPN perusahaan aktif & bertarif.
   const [taxIncluded, setTaxIncluded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [aiScanOpen, setAiScanOpen] = useState(false);
   const showTaxOption = d(taxRate || "0").gt(0);
 
   async function submit() {
@@ -99,7 +101,32 @@ export function ClaimForm({
           submitLabel="Ajukan klaim"
           busyLabel="Mengajukan…"
         >
-            <p className="mb-3 text-[11px] text-muted-foreground">Klaim adalah pengembalian biaya perusahaan yang sudah dibayar karyawan. Sesudah disahkan atasan, klaim dibayar tunai sebagai beban perusahaan — bukan piutang karyawan.</p>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-muted-foreground">Klaim adalah pengembalian biaya perusahaan yang sudah dibayar karyawan. Sesudah disahkan atasan, klaim dibayar tunai sebagai beban perusahaan — bukan piutang karyawan.</p>
+              <button
+                type="button"
+                onClick={() => setAiScanOpen(true)}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium hover:bg-muted"
+              >
+                <Sparkles className="size-3.5 text-primary" /> Scan Struk Klaim (AI)
+              </button>
+            </div>
+            <AiIntakeDialog
+              open={aiScanOpen}
+              onOpenChange={setAiScanOpen}
+              docType="hr_claim"
+              onApplyAkuntansiExpense={(res) => {
+                const ext = res.extracted;
+                if (ext.documentDate) setDate(ext.documentDate);
+                setAmount(String(ext.grandTotal));
+                setDescription([ext.vendorName, ext.description].filter(Boolean).join(" — "));
+                if (res.suggestedAccount && expenseAccounts.some((a) => a.id === res.suggestedAccount!.id)) {
+                  setExpenseAccountId(res.suggestedAccount.id);
+                }
+                if (ext.taxAmount && ext.taxAmount > 0) setTaxIncluded(true);
+                toast.success("Struk klaim diisi dari AI.");
+              }}
+            />
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Karyawan pengaju</span>

@@ -27,7 +27,7 @@ export function PurchaseAdvanceForm({
 }) {
   const router = useRouter();
   const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
-  const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? "");
+  const [supplierId, setSupplierId] = useState("");
   const [paymentAccountId, setPaymentAccountId] = useState(paymentAccounts[0]?.id ?? "");
   const [date, setDate] = useState(today);
   const [amount, setAmount] = useState("");
@@ -95,6 +95,7 @@ export function PurchaseAdvanceForm({
           <label className="space-y-1">
             <span className={labelClass}>Pemasok</span>
             <select value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
+              <option value="">— Pilih pemasok —</option>
               {suppliers.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}

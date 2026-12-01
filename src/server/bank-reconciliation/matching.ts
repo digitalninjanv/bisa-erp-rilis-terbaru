@@ -3,10 +3,11 @@
 // tidak berubah; jalur impor publik tetap lewat
 // src/server/bank-reconciliation.ts (barrel).
 
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { accounts, bankStatementLines, journalEntries, journalLines } from "@/db/schema";
+import { accounts, bankStatementImports, bankStatementLines, journalEntries, journalLines } from "@/db/schema";
 import { postJournal } from "@/server/accounting";
+import { reverseJournalEntryPreferringDate } from "@/server/accounting-reversal";
 import { writeAudit } from "@/server/audit";
 import { AppError } from "@/lib/errors";
 import { Decimal, d, toDb, type MoneyInput } from "@/lib/money";
@@ -37,19 +38,36 @@ export async function autoMatch(
 ): Promise<{ matchedCount: number; ambiguousCount: number; unmatchedCount: number }> {
   await requireReconciliationAccount(tx, input.companyId, input.accountId);
   const statements = await tx
-    .select()
+    .select({
+      id: bankStatementLines.id,
+      accountId: bankStatementLines.accountId,
+      date: bankStatementLines.date,
+      debit: bankStatementLines.debit,
+      credit: bankStatementLines.credit,
+      matchedJournalLineId: bankStatementLines.matchedJournalLineId,
+    })
     .from(bankStatementLines)
+    .innerJoin(
+      bankStatementImports,
+      and(
+        eq(bankStatementLines.importId, bankStatementImports.id),
+        eq(bankStatementLines.companyId, bankStatementImports.companyId),
+      ),
+    )
     .where(
       and(
         eq(bankStatementLines.companyId, input.companyId),
         eq(bankStatementLines.accountId, input.accountId),
         isNull(bankStatementLines.matchedJournalLineId),
+        // ACC-06: berkas yang sudah selesai tidak boleh berubah lewat
+        // pencocokan otomatis; baris terkunci sampai owner reopen.
+        isNull(bankStatementImports.reconciledAt),
       ),
     )
     .orderBy(asc(bankStatementLines.date), asc(bankStatementLines.id))
     // T4R-4: lock the candidate rows for the whole run so a concurrent
     // manual matchLine on any of them waits instead of double-claiming.
-    .for("update");
+    .for("update", { of: bankStatementLines });
   const bookLines = await loadBookLines(tx, input.companyId, input.accountId);
   const claimed = await claimedJournalLineIds(tx, input.companyId, input.accountId);
 
@@ -116,6 +134,37 @@ async function loadStatementLine(tx: Tx, companyId: string, statementLineId: str
   return row;
 }
 
+/**
+ * ACC-06: berkas yang sudah ditandai selesai dikunci. Match/unmatch/
+ * buat jurnal menolak sampai owner membuka kunci lewat aksi reopen
+ * yang diaudit. Baris impor mengunci baris impor yang sama agar
+ * sign-off dan perubahan tautan tidak balapan.
+ */
+async function assertStatementImportOpen(
+  tx: Tx,
+  companyId: string,
+  importId: string,
+): Promise<void> {
+  const [batch] = await tx
+    .select({ reconciledAt: bankStatementImports.reconciledAt })
+    .from(bankStatementImports)
+    .where(
+      and(
+        eq(bankStatementImports.companyId, companyId),
+        eq(bankStatementImports.id, importId),
+      ),
+    )
+    .limit(1)
+    .for("update");
+  if (!batch) throw new AppError("NOT_FOUND", "Berkas impor mutasi tidak ditemukan.");
+  if (batch.reconciledAt) {
+    throw new AppError(
+      "INVALID_STATE",
+      "Rekonsiliasi berkas ini sudah ditandai selesai. Hubungi owner untuk membuka kunci sebelum mengubah tautan atau membuat jurnal.",
+    );
+  }
+}
+
 /** True when the error chain carries the partial-unique-index violation
  *  on matched_journal_line_id (PostgreSQL 23505) — i.e. a concurrent
  *  transaction claimed the same journal line first (T4R-4). */
@@ -140,6 +189,7 @@ export async function matchLine(
   input: { companyId: string; statementLineId: string; journalLineId: string },
 ): Promise<void> {
   const statement = await loadStatementLine(tx, input.companyId, input.statementLineId);
+  await assertStatementImportOpen(tx, input.companyId, statement.importId);
   if (statement.matchedJournalLineId) {
     throw new AppError("CONFLICT", "Baris mutasi ini sudah tertaut ke baris jurnal lain. Lepas tautan dulu.");
   }
@@ -212,16 +262,74 @@ export async function matchLine(
 
 export async function unmatchLine(
   tx: Tx,
-  input: { companyId: string; statementLineId: string },
+  input: { companyId: string; statementLineId: string; userId?: string | null },
 ): Promise<void> {
   const statement = await loadStatementLine(tx, input.companyId, input.statementLineId);
+  await assertStatementImportOpen(tx, input.companyId, statement.importId);
   if (!statement.matchedJournalLineId) {
     throw new AppError("VALIDATION", "Baris mutasi ini belum tertaut.");
   }
+
+  // ACC-02: jurnal yang dibuat sistem dari mutasi ini tidak boleh
+  // ditinggal yatim saat tautan dilepas — saldo buku tetap memuatnya
+  // padahal mutasinya kembali "belum tertaut", dan pembuatan jurnal
+  // berikutnya akan menggandakan ekonomi transaksi yang sama.
+  const [book] = await tx
+    .select({
+      entryId: journalEntries.id,
+      entryNumber: journalEntries.number,
+      entryDate: journalEntries.date,
+      sourceType: journalEntries.sourceType,
+      sourceId: journalEntries.sourceId,
+    })
+    .from(journalLines)
+    .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
+    .where(
+      and(
+        eq(journalLines.companyId, input.companyId),
+        eq(journalLines.id, statement.matchedJournalLineId),
+      ),
+    )
+    .limit(1);
+
   await tx
     .update(bankStatementLines)
     .set({ matchedJournalLineId: null })
     .where(eq(bankStatementLines.id, statement.id));
+
+  if (book?.sourceType !== "bank_statement") return;
+
+  if (book.sourceId !== statement.id) {
+    throw new AppError(
+      "VALIDATION",
+      `Jurnal ${book.entryNumber} dibuat dari mutasi bank lain. Lepas tautannya dari mutasi asalnya agar jurnal itu tidak menjadi yatim.`,
+    );
+  }
+
+  // Pembalik otomatis: tautan dilepas dulu (penjaga reversal menolak
+  // jurnal yang masih tertaut), lalu jurnal buatan sistem dibalik
+  // append-only. Bila pembalik gagal, seluruh transaksi rollback dan
+  // tautan tetap utuh — tidak ada keadaan setengah jadi.
+  const reversal = await reverseJournalEntryPreferringDate(tx, {
+    companyId: input.companyId,
+    entryId: book.entryId,
+    originalDate: String(book.entryDate).slice(0, 10),
+    description: `Pelepasan tautan mutasi bank — ${statement.description}`,
+    createdBy: input.userId ?? null,
+  });
+  await writeAudit(tx, {
+    companyId: input.companyId,
+    userId: input.userId ?? null,
+    action: "bank_reconciliation.unmatch_reversal",
+    entityType: "journal_entry",
+    entityId: book.entryId,
+    after: {
+      statementLineId: statement.id,
+      originalJournalNumber: book.entryNumber,
+      reversalJournalId: reversal.reversal.id,
+      reversalJournalNumber: reversal.reversal.number,
+    },
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -249,9 +357,50 @@ export async function createJournalFromLine(
   },
 ): Promise<{ id: string; number: string }> {
   const statement = await loadStatementLine(tx, input.companyId, input.statementLineId);
+  await assertStatementImportOpen(tx, input.companyId, statement.importId);
   if (statement.matchedJournalLineId) {
     throw new AppError("CONFLICT", "Baris mutasi ini sudah tertaut. Lepas tautan dulu sebelum membuat jurnal baru.");
   }
+
+  // ACC-02: satu mutasi hanya boleh punya satu jurnal buatan sistem yang
+  // masih hidup. Jurnal lama yang sudah dibalik (mis. sesudah unmatch
+  // otomatis) tidak menghalangi pembuatan jurnal pengganti; jurnal lama
+  // yang belum dibalik menolak pembuatan kedua (cegah yatim/ganda).
+  const priorEntries = await tx
+    .select({ id: journalEntries.id, number: journalEntries.number })
+    .from(journalEntries)
+    .where(
+      and(
+        eq(journalEntries.companyId, input.companyId),
+        eq(journalEntries.sourceType, "bank_statement"),
+        eq(journalEntries.sourceId, statement.id),
+        eq(journalEntries.status, "posted"),
+      ),
+    );
+  if (priorEntries.length > 0) {
+    const reversals = await tx
+      .select({ reversalOfId: journalEntries.reversalOfId })
+      .from(journalEntries)
+      .where(
+        and(
+          eq(journalEntries.companyId, input.companyId),
+          inArray(
+            journalEntries.reversalOfId,
+            priorEntries.map((entry) => entry.id),
+          ),
+          eq(journalEntries.status, "posted"),
+        ),
+      );
+    const reversedIds = new Set(reversals.map((row) => row.reversalOfId));
+    const active = priorEntries.find((entry) => !reversedIds.has(entry.id));
+    if (active) {
+      throw new AppError(
+        "CONFLICT",
+        `Mutasi ini sudah dibuatkan jurnal ${active.number}. Jurnal kedua untuk mutasi yang sama akan menggandakan buku besar; balik jurnal tersebut terlebih dahulu bila ingin membuat ulang.`,
+      );
+    }
+  }
+
   await requireReconciliationAccount(tx, input.companyId, statement.accountId);
 
   const loadContra = async (accountId: string, label: string) => {

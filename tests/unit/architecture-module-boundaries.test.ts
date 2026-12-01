@@ -44,6 +44,8 @@ const EXCEPTIONS: Record<string, string> = {
   // "components/contoh.tsx -> server/inventory/opname-tasks.ts": "alasan tertulis mengapa impor internal di sini sah",
   "app/api/export/ledger/route.ts -> server/reports/ledger-export-stream.ts":
     "Rute ekspor ledger memakai cursor stream khusus tanpa memperluas barrel laporan umum.",
+  "server/party-credits.ts -> server/supplier-returns/claim-sync.ts":
+    "GUD-05: pembayaran utang memakai kredit retur, sehingga pemakaiannya harus menyinkronkan header retur lewat domain pemilik (claim-sync), bukan menduplikasi SQL di party-credits.",
 };
 
 function listSourceFiles(dir: string): string[] {

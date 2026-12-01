@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPalettePages, filterPalettePages } from "@/lib/palette";
+import { buildPalettePages, buildPaletteQuickActions, filterPalettePages } from "@/lib/palette";
 import { BUILTIN_ROLES } from "@/lib/permissions";
 import { ALL_MODULE_KEYS } from "@/lib/modules";
 
@@ -82,5 +82,30 @@ describe("filterPalettePages (SIS-12)", () => {
 
   it("tanpa kecocokan → kosong", () => {
     expect(filterPalettePages(pages, "zzz-tidak-ada")).toEqual([]);
+  });
+});
+
+describe("buildPaletteQuickActions — pintasan harian", () => {
+  it("kasir hanya mendapat aksi POS yang terjangkau", () => {
+    const actions = buildPaletteQuickActions(pagesFor("cashier"));
+    expect(actions.some((action) => action.href === "/app/pos")).toBe(true);
+    expect(actions.some((action) => action.href === "/app/gudang/penerimaan")).toBe(false);
+    expect(actions.some((action) => action.href === "/app/akuntansi/jurnal")).toBe(false);
+  });
+
+  it("staf gudang mendapat aksi penerimaan/PO, bukan kasir", () => {
+    const actions = buildPaletteQuickActions(pagesFor("warehouse"));
+    expect(actions.some((action) => action.href === "/app/gudang/penerimaan")).toBe(true);
+    expect(actions.some((action) => action.href === "/app/gudang/pembelian")).toBe(true);
+    expect(actions.some((action) => action.href === "/app/pos")).toBe(false);
+  });
+
+  it("owner mendapat aksi lintas modul", () => {
+    const actions = buildPaletteQuickActions(pagesFor("owner"));
+    const hrefs = new Set(actions.map((action) => action.href));
+    expect(hrefs.has("/app/pos")).toBe(true);
+    expect(hrefs.has("/app/gudang/penerimaan")).toBe(true);
+    expect(hrefs.has("/app/akuntansi/jurnal")).toBe(true);
+    expect(hrefs.has("/app/akuntansi/piutang-utang")).toBe(true);
   });
 });

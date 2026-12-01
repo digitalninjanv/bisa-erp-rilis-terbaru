@@ -42,6 +42,10 @@ import {
   getOpenLoanTotal,
 } from "@/server/employee-loans";
 import {
+  buildEmployeeIdentitySnapshot,
+  EMPLOYEE_IDENTITY_LINE_CODE,
+} from "./identity";
+import {
   computeEmployeeStatutory,
   ensurePayrollIndonesiaAccounts,
   getEmployeeEnrollments,
@@ -56,7 +60,13 @@ import { peekComponentDrafts } from "./drafts";
 import { buildEmployeeHistoryDiff, recordEmployeeHistory } from "./employees";
 import { getApprovedUnpaidLeaveDays, getEmployeeWorkDays } from "./leave";
 import { computeApprovedOvertimePay } from "./overtime";
-import { getHrParameters, getTerminationReasons, hrParamBool, hrParamNumber } from "./parameters";
+import {
+  getHrParameters,
+  getTerminationManualBenefitReasons,
+  getTerminationReasons,
+  hrParamBool,
+  hrParamNumber,
+} from "./parameters";
 import { loadHrPayrollConfig } from "./shared";
 import type { EmployeeRow } from "./shared";
 
@@ -77,6 +87,29 @@ export interface FinalPayInput {
    * paksa sampai bersih negatif).
    */
   acknowledgeShortfall?: boolean;
+  /**
+   * PAY-08: komponen terminasi yang dihitung MANUAL di luar payroll
+   * (pesangon/UPMK/UPH/uang cuti). Engine tidak mengarang rumus
+   * PP 35/2021 yang belum disahkan; nominal yang dimasukkan pengguna
+   * dicatat sebagai baris manual beserta penegasan perlakuan pajaknya.
+   */
+  manualBenefits?: {
+    severance?: string | number | null;
+    upmk?: string | number | null;
+    uph?: string | number | null;
+    leavePayout?: string | number | null;
+  };
+  /** Wajib untuk alasan yang secara hukum membutuhkan komponen akhir. */
+  acknowledgeManualBenefits?: boolean;
+  /**
+   * PAY-05: run reguler bulan berhenti sudah dibayar penuh. Final pay
+   * lalu menjadi PELENGKAP komponen terminasi (gaji pokok tidak dibayar
+   * dua kali). Tanpa penegasan ini final pay ditolak agar overpayment
+   * tidak terjadi diam-diam.
+   */
+  acknowledgePaidRegularRun?: boolean;
+  /** Aktor berhak `users.manage`/owner — penentu pencabutan akses login. */
+  canRevokeAccess?: boolean;
 }
 
 export interface FinalPayResult {
@@ -88,6 +121,13 @@ export interface FinalPayResult {
   loanCharged: string;
   leftoverReceivable: string;
   prorataFactor: string;
+  terminationYear: number;
+  supplementOnly: boolean;
+  manualBenefitsTotal: string;
+  accessRevocation:
+    | Awaited<ReturnType<typeof revokeEmployeeUserAccess>>
+    | { revoked: false; reason: "forbidden" }
+    | null;
 }
 
 /**
@@ -104,7 +144,7 @@ export interface FinalPayResult {
  */
 export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<FinalPayResult> {
   const { companyId, userId, employeeId, period } = input;
-  const { start: periodStart, end: periodEnd } = periodRange(period);
+  const { end: periodEnd } = periodRange(period);
   const [employee] = await tx
     .select()
     .from(employees)
@@ -130,27 +170,6 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       "Karyawan ini sudah memiliki pembayaran akhir. Void pembayaran akhir lama sebelum membuat yang baru.",
     );
   }
-  const [inRegularRun] = await tx
-    .select({ id: payrollItems.id })
-    .from(payrollItems)
-    .innerJoin(payrollRuns, eq(payrollItems.runId, payrollRuns.id))
-    .where(
-      and(
-        eq(payrollItems.companyId, companyId),
-        eq(payrollItems.employeeId, employeeId),
-        eq(payrollRuns.period, period),
-        eq(payrollRuns.kind, "regular"),
-        sql`${payrollRuns.status} <> 'void'`,
-      ),
-    )
-    .limit(1);
-  if (inRegularRun) {
-    throw new AppError(
-      "VALIDATION",
-      `Karyawan sudah tercakup run reguler periode ${period}. Void run reguler tersebut atau jalankan pembayaran akhir pada periode berikutnya.`,
-    );
-  }
-
   const hrParams = await getHrParameters(tx, companyId, periodEnd);
   let terminationDate = employee.terminationDate;
   let terminationReason = employee.terminationReason;
@@ -174,31 +193,86 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
     throw new AppError("VALIDATION", "Karyawan belum tercatat berhenti.");
   }
   const stopDate = terminationDate as string;
+  const salaryPeriod = stopDate.slice(0, 7);
+  if (period < salaryPeriod) {
+    throw new AppError(
+      "VALIDATION",
+      `Periode pembayaran akhir (${period}) tidak boleh sebelum bulan berhenti (${salaryPeriod}).`,
+    );
+  }
+
+  /*
+   * PAY-05: gaji diprorata pada BULAN BERHENTI, bukan bulan run final
+   * pay. Final pay yang dibuat setelah run reguler bulan berhenti
+   * dibayar menjadi PELENGKAP: gaji pokok/tunjangan tidak dibayar dua
+   * kali, dan pemroses wajib menegaskan bahwa run reguler sudah penuh.
+   * Run reguler yang belum dibayar harus di-void dulu agar koreksi
+   * prorata tidak meninggalkan overpayment.
+   */
+  const [regularCoverage] = await tx
+    .select({
+      runId: payrollRuns.id,
+      runNumber: payrollRuns.number,
+      runStatus: payrollRuns.status,
+    })
+    .from(payrollItems)
+    .innerJoin(payrollRuns, eq(payrollItems.runId, payrollRuns.id))
+    .where(
+      and(
+        eq(payrollItems.companyId, companyId),
+        eq(payrollItems.employeeId, employeeId),
+        eq(payrollRuns.period, salaryPeriod),
+        eq(payrollRuns.kind, "regular"),
+        sql`${payrollRuns.status} <> 'void'`,
+      ),
+    )
+    .limit(1);
+  const supplementOnly = Boolean(regularCoverage);
+  if (regularCoverage) {
+    if (regularCoverage.runStatus !== "paid") {
+      throw new AppError(
+        "INVALID_STATE",
+        `Karyawan sudah tercakup run reguler ${salaryPeriod} (${regularCoverage.runNumber}) yang belum dibayar. Void run/pembayaran tersebut terlebih dahulu agar pembayaran akhir dapat menghitung gaji prorata tanpa pembayaran ganda.`,
+      );
+    }
+    if (input.acknowledgePaidRegularRun !== true) {
+      throw new AppError(
+        "VALIDATION",
+        `Karyawan sudah dibayar penuh lewat run reguler ${regularCoverage.runNumber} (${salaryPeriod}). Pembayaran akhir akan dibuat sebagai PELENGKAP komponen terminasi saja — gaji pokok tidak dibayar ulang. Setujui penegasan ini; bila prorata perlu dikoreksi, void pembayaran & run reguler lebih dulu.`,
+      );
+    }
+  }
 
   /* Prorata menurut hari kerja terpakai pada pola kerja karyawan. */
-  const workDays = await getEmployeeWorkDays(tx, companyId, employeeId, periodStart);
-  const from = employee.joinedAt && employee.joinedAt > periodStart ? employee.joinedAt : periodStart;
-  const to = stopDate < periodEnd ? stopDate : periodEnd;
-  const totalWorkdays = countWorkdays(periodStart, periodEnd, workDays);
+  const salaryRange = periodRange(salaryPeriod);
+  const salaryPeriodStart = salaryRange.start;
+  const salaryPeriodEnd = salaryRange.end;
+  const workDays = await getEmployeeWorkDays(tx, companyId, employeeId, salaryPeriodStart);
+  const from =
+    employee.joinedAt && employee.joinedAt > salaryPeriodStart
+      ? employee.joinedAt
+      : salaryPeriodStart;
+  const to = stopDate < salaryPeriodEnd ? stopDate : salaryPeriodEnd;
+  const totalWorkdays = countWorkdays(salaryPeriodStart, salaryPeriodEnd, workDays);
   const workedDays = to >= from ? countWorkdays(from, to, workDays) : 0;
   const factor = totalWorkdays > 0 ? d(workedDays).div(totalWorkdays) : d(1);
   const fullBase = d(employee.baseSalary);
   const fullAllowances = d(employee.allowances);
   const fullGross = fullBase.plus(fullAllowances);
-  const proratedBase = fullBase.mul(factor);
-  const proratedAllowances = fullAllowances.mul(factor);
+  const proratedBase = supplementOnly ? d(0) : fullBase.mul(factor);
+  const proratedAllowances = supplementOnly ? d(0) : fullAllowances.mul(factor);
   const proratedGross = proratedBase.plus(proratedAllowances);
-  const regularDeductions = d(employee.deductions);
+  const regularDeductions = supplementOnly ? d(0) : d(employee.deductions);
 
   /* Komponen HR periode ini — jalur yang sama seperti run reguler. */
   const extraLines: StatutoryLineDraft[] = [];
   let overtimeAmount = d(0);
-  if (hrParamBool(hrParams, "overtime_payroll_enabled")) {
-    const hrConfig = await loadHrPayrollConfig(tx, companyId, periodStart);
+  if (!supplementOnly && hrParamBool(hrParams, "overtime_payroll_enabled")) {
+    const hrConfig = await loadHrPayrollConfig(tx, companyId, `${salaryPeriod}-01`);
     const overtime = await computeApprovedOvertimePay(tx, {
       companyId,
       employeeId,
-      period,
+      period: salaryPeriod,
       monthlyWage: fullGross,
       config: hrConfig,
     });
@@ -221,7 +295,9 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       });
     }
   }
-  const thrDrafts = await peekComponentDrafts(tx, { companyId, period, kind: "thr" });
+  const thrDrafts = supplementOnly
+    ? new Map<string, { amount: Decimal; draftIds: string[] }>()
+    : await peekComponentDrafts(tx, { companyId, period: salaryPeriod, kind: "thr" });
   const thrEntry = thrDrafts.get(employeeId);
   const thrAmount = thrEntry?.amount ?? d(0);
   if (thrAmount.gt(0)) {
@@ -238,12 +314,15 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
   const extraEarnings = overtimeAmount.plus(thrAmount);
 
   let unpaidLeaveAmount = d(0);
-  if (hrParamBool(hrParams, "unpaid_leave_payroll_enabled")) {
-    const unpaidDays = await getApprovedUnpaidLeaveDays(tx, companyId, employeeId, period);
+  if (!supplementOnly && hrParamBool(hrParams, "unpaid_leave_payroll_enabled")) {
+    const unpaidDays = await getApprovedUnpaidLeaveDays(tx, companyId, employeeId, salaryPeriod);
     if (unpaidDays.gt(0)) {
       const workingDays = hrParamNumber(hrParams, "working_days_per_month", 22);
       const dailyRate = workingDays > 0 ? fullGross.div(workingDays) : d(0);
-      unpaidLeaveAmount = dailyRate.mul(unpaidDays).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+      unpaidLeaveAmount = Decimal.min(
+        dailyRate.mul(unpaidDays).toDecimalPlaces(0, Decimal.ROUND_HALF_UP),
+        proratedGross,
+      );
       extraLines.push({
         code: "unpaid_leave",
         label: "Potongan cuti tidak berbayar",
@@ -262,12 +341,80 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
   }
   const allDeductions = regularDeductions.plus(unpaidLeaveAmount);
 
+  /*
+   * PAY-08: komponen terminasi dihitung MANUAL. Nominal dicatat sebagai
+   * baris bernama dan TIDAK masuk dasar PPh 21 otomatis — perlakuan
+   * pajak pesangon/UPMK/UPH harus diputuskan dan dihitung terpisah.
+   * Alasan yang membutuhkan komponen ini wajib disertai penegasan.
+   */
+  const manualBenefitRows: Array<{
+    code: string;
+    label: string;
+    amount: Decimal;
+  }> = [];
+  const manualInput: Array<[string, string, string | number | null | undefined]> = [
+    ["severance_pay", "Pesangon (perhitungan manual)", input.manualBenefits?.severance],
+    ["upmk_pay", "UPMK (perhitungan manual)", input.manualBenefits?.upmk],
+    ["uph_pay", "UPH (perhitungan manual)", input.manualBenefits?.uph],
+    ["leave_payout", "Uang cuti (perhitungan manual)", input.manualBenefits?.leavePayout],
+  ];
+  for (const [code, label, raw] of manualInput) {
+    if (raw === undefined || raw === null || raw === "") continue;
+    const value = d(raw);
+    if (!value.isFinite() || value.lt(0)) {
+      throw new AppError("VALIDATION", `${label} tidak boleh negatif.`);
+    }
+    if (value.gt(0)) manualBenefitRows.push({ code, label, amount: value });
+  }
+  const manualBenefitsTotal = manualBenefitRows.reduce((acc, row) => acc.plus(row.amount), d(0));
+  const manualBenefitReasons = getTerminationManualBenefitReasons(hrParams);
+  const manualGateRequired = Boolean(
+    terminationReason && manualBenefitReasons.includes(terminationReason),
+  );
+  if (manualGateRequired && input.acknowledgeManualBenefits !== true) {
+    throw new AppError(
+      "VALIDATION",
+      `Alasan berhenti "${terminationReason}" membutuhkan penyelesaian pesangon/UPMK/UPH/uang cuti yang belum dihitung otomatis. Hitung komponennya secara manual, masukkan nominalnya (bila ada), dan nyatakan bahwa perhitungan serta perlakuan pajaknya sudah ditinjau.`,
+    );
+  }
+  for (const row of manualBenefitRows) {
+    extraLines.push({
+      code: row.code,
+      label: row.label,
+      category: "earning",
+      amount: row.amount,
+      basisAmount: null,
+      deductibleAnnual: false,
+      basisSnapshot: {
+        manual: true,
+        taxTreatment: "manual",
+        acknowledged: input.acknowledgeManualBenefits === true,
+      },
+    });
+  }
+  if (supplementOnly) {
+    extraLines.push({
+      code: "regular_run_supplement",
+      label: `Pelengkap pembayaran akhir — run reguler ${regularCoverage?.runNumber ?? ""} sudah dibayar`,
+      category: "info",
+      amount: d(0),
+      basisAmount: null,
+      deductibleAnnual: false,
+      basisSnapshot: {
+        regularRunId: regularCoverage?.runId ?? null,
+        regularRunNumber: regularCoverage?.runNumber ?? null,
+        salaryPeriod,
+        salaryPaidByRegularRun: true,
+      },
+    });
+  }
+
   // SIM-2 S2: pembayaran akhir adalah masa pajak terakhir — PPh 21
-  // dihitung ulang setahun (Pasal 17) memakai YTD Jan–bulan ini,
-  // bukan tarif TER bulanan. Iuran pekerja (JHT/JP/BPJS) juga tetap
-  // dipotong dari pembayaran akhir dan menjadi utang BPJS.
-  const periodYear = Number(period.slice(0, 4));
-  const statutoryConfig = await loadStatutoryConfig(tx, companyId, `${period}-01`);
+  // dihitung ulang setahun (Pasal 17) memakai YTD Jan–bulan berhenti,
+  // bukan tarif TER bulanan. PAY-05: tahun mengikuti TANGGAL BERHENTI
+  // walau run final pay dibukukan pada periode berikutnya.
+  const periodYear = Number(stopDate.slice(0, 4));
+  const statutoryConfig = await loadStatutoryConfig(tx, companyId, `${salaryPeriod}-01`);
   let statutory: EmployeeStatutoryResult | null = null;
   if (statutoryConfig) {
     await ensurePayrollIndonesiaAccounts(tx, companyId);
@@ -284,6 +431,7 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       isFinalPeriod: true,
       ytd,
       taxableExtra: extraEarnings,
+      unpaidLeave: unpaidLeaveAmount,
     });
   }
   const statutoryDeductions = statutory
@@ -292,6 +440,7 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
 
   const netBeforeAdvance = proratedGross
     .plus(extraEarnings)
+    .plus(manualBenefitsTotal)
     .minus(allDeductions)
     .minus(statutoryDeductions);
   if (netBeforeAdvance.lt(0)) {
@@ -318,13 +467,13 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
     );
   }
   const net = netBeforeAdvance.minus(advanceCharge).minus(loanCharge);
-  const totalGross = proratedGross.plus(extraEarnings);
+  const totalGross = proratedGross.plus(extraEarnings).plus(manualBenefitsTotal);
 
   const lines: StatutoryLineDraft[] = [
     ...(statutory?.lines ?? []),
     ...extraLines,
   ];
-  if (factor.lt(1)) {
+  if (!supplementOnly && factor.lt(1)) {
     lines.push({
       code: "final_prorata",
       label: "Prorata pembayaran akhir (hari kerja terpakai)",
@@ -352,6 +501,17 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       basisSnapshot: { finalPay: true, remainingBefore: toDb(remainingLoan) },
     });
   }
+  // HR-11: identitas/PTKP disnapshot pada run final juga — slip &
+  // rekap final tidak boleh berubah saat data karyawan diperbarui.
+  lines.push({
+    code: EMPLOYEE_IDENTITY_LINE_CODE,
+    label: "Identitas karyawan (snapshot run)",
+    category: "info",
+    amount: d(0),
+    basisAmount: null,
+    deductibleAnnual: false,
+    basisSnapshot: buildEmployeeIdentitySnapshot(employee, periodEnd),
+  });
 
   const number = await nextDocumentNumber(tx, companyId, "PAYROLL", periodEnd);
   const [run] = await tx
@@ -382,7 +542,9 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       runId: run.id,
       employeeId,
       baseSalary: toDb(proratedBase),
-      allowances: toDb(proratedAllowances.plus(extraEarnings)),
+      // Komponen terminasi manual adalah penghasilan pada item ini;
+      // tanpa memasukkannya, bruto item ≠ totalGross run.
+      allowances: toDb(proratedAllowances.plus(extraEarnings).plus(manualBenefitsTotal)),
       deductions: toDb(allDeductions),
       advanceDeduction: toDb(advanceCharge),
       loanDeduction: toDb(loanCharge),
@@ -478,6 +640,13 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       });
     }
   }
+  const totalJournalDebit = journalLines.reduce((acc, line) => acc.plus(line.debit ?? 0), d(0));
+  if (totalJournalDebit.lte(0)) {
+    throw new AppError(
+      "VALIDATION",
+      `Pembayaran akhir ${employee.name} tidak memiliki komponen bernilai. Untuk karyawan yang sudah dibayar penuh lewat run reguler, isi komponen terminasi manual (pesangon/UPMK/UPH/uang cuti) sebelum memproses.`,
+    );
+  }
   const payrollEntry = await postJournal(tx, {
     companyId,
     date: periodEnd,
@@ -509,7 +678,7 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       deductions: new Map([[employeeId, loanCharge]]),
     });
   }
-  if (thrEntry && thrEntry.draftIds.length > 0) {
+  if (!supplementOnly && thrEntry && thrEntry.draftIds.length > 0) {
     // Hanya draf karyawan ini yang terpakai (berbeda dari run reguler
     // yang mengonsumsi seluruh draf periode).
     await tx
@@ -524,9 +693,7 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       );
   }
 
-  let accessRevocation:
-    | Awaited<ReturnType<typeof revokeEmployeeUserAccess>>
-    | null = null;
+  let accessRevocation: FinalPayResult["accessRevocation"] = null;
   if (input.terminateNow) {
     const updatedEmployee: EmployeeRow = {
       ...employee,
@@ -555,7 +722,12 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       note: `Pembayaran akhir ${number}; kasbon tertagih Rp${advanceCharge.toFixed(0)}; pinjaman tertagih Rp${loanCharge.toFixed(0)}; sisa piutang terbuka Rp${leftover.toFixed(0)}.`,
       drafts,
     });
-    accessRevocation = await revokeEmployeeUserAccess(tx, companyId, employee.name, userId);
+    // PAY-09: relasi `employees.userId` — bukan nama tampilan. Aksi
+    // hanya boleh mencabut akses bila aktor memegang users.manage/owner.
+    accessRevocation =
+      input.canRevokeAccess === false
+        ? { revoked: false, reason: "forbidden" }
+        : await revokeEmployeeUserAccess(tx, companyId, employeeId, userId);
   }
 
   await writeAudit(tx, {
@@ -576,6 +748,16 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
       loanCharged: toDb(loanCharge),
       leftoverReceivable: toDb(leftover),
       acknowledgeShortfall: Boolean(input.acknowledgeShortfall),
+      terminationYear: periodYear,
+      salaryPeriod,
+      supplementOnly,
+      regularRunNumber: regularCoverage?.runNumber ?? null,
+      manualBenefits: Object.fromEntries(
+        manualBenefitRows.map((row) => [row.code, toDb(row.amount)]),
+      ),
+      manualBenefitsTotal: toDb(manualBenefitsTotal),
+      acknowledgeManualBenefits: Boolean(input.acknowledgeManualBenefits),
+      acknowledgePaidRegularRun: Boolean(input.acknowledgePaidRegularRun),
       accessRevocation,
     },
   });
@@ -589,6 +771,10 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
     loanCharged: toDb(loanCharge),
     leftoverReceivable: toDb(leftover),
     prorataFactor: factor.toFixed(6),
+    terminationYear: periodYear,
+    supplementOnly,
+    manualBenefitsTotal: toDb(manualBenefitsTotal),
+    accessRevocation,
   };
 }
 

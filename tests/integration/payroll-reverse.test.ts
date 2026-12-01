@@ -8,6 +8,7 @@ import {
   payPayrollAction,
   runPayrollAction,
   voidPayrollPaymentAction,
+  voidPayrollRunAction,
 } from "@/server/actions/hr/payroll";
 import { todayISO } from "@/lib/format";
 
@@ -36,8 +37,10 @@ const USER_ID = "01900000-0000-7000-8000-000000000010";
 // out of every current report range. Runs/items/employees are cleaned up;
 // journal entries are append-only by design and stay (always balanced).
 const PAYROLL_PERIOD = "2099-11";
+const PARALLEL_PERIOD = "2099-10";
 const NEGATIVE_PERIOD = "2099-12";
 const TEST_EMPLOYEE_CODE = "EMP-TST-AKP103";
+const PARALLEL_EMPLOYEE_CODE = "EMP-TST-PAY01PAR";
 const BAD_EMPLOYEE_CODE = "EMP-TST-AKP103NEG";
 
 let runId: string | undefined;
@@ -49,10 +52,20 @@ async function cleanupFixtures() {
     await ensureFiscalPeriods(tx, ORG_ID, 2099);
     await tx
       .delete(payrollRuns)
-      .where(and(eq(payrollRuns.companyId, ORG_ID), inArray(payrollRuns.period, [PAYROLL_PERIOD, NEGATIVE_PERIOD])));
+      .where(
+        and(
+          eq(payrollRuns.companyId, ORG_ID),
+          inArray(payrollRuns.period, [PAYROLL_PERIOD, PARALLEL_PERIOD, NEGATIVE_PERIOD]),
+        ),
+      );
     await tx
       .delete(employees)
-      .where(and(eq(employees.companyId, ORG_ID), inArray(employees.code, [TEST_EMPLOYEE_CODE, BAD_EMPLOYEE_CODE])));
+      .where(
+        and(
+          eq(employees.companyId, ORG_ID),
+          inArray(employees.code, [TEST_EMPLOYEE_CODE, PARALLEL_EMPLOYEE_CODE, BAD_EMPLOYEE_CODE]),
+        ),
+      );
   });
 }
 
@@ -136,6 +149,14 @@ describe("payroll journal (AK-P1-03)", () => {
 
     const paid = await payPayrollAction({ runId: runId!, accountId: map.cash, date: todayISO() });
     expect(paid.ok).toBe(true);
+    if (!paid.ok) throw new Error(paid.message);
+
+    // PAY-01: retry/double-click dengan data yang sama harus me-replay
+    // jurnal pemenang — bukan membuat kas keluar kedua.
+    const retried = await payPayrollAction({ runId: runId!, accountId: map.cash, date: todayISO() });
+    expect(retried.ok, JSON.stringify(retried)).toBe(true);
+    if (!retried.ok) throw new Error(retried.message);
+    expect(retried.data.entry.id).toBe(paid.data.entry.id);
 
     const remaining = await withCompanyReadOnly(ORG_ID, async (tx) => {
       const entries = await tx
@@ -162,12 +183,26 @@ describe("payroll journal (AK-P1-03)", () => {
         .from(payrollRuns)
         .where(and(eq(payrollRuns.companyId, ORG_ID), eq(payrollRuns.id, runId!)))
         .limit(1);
+      const paymentEntries = await tx
+        .select({ id: journalEntries.id })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.companyId, ORG_ID),
+            eq(journalEntries.sourceType, "payroll_payment"),
+            eq(journalEntries.sourceId, runId!),
+          ),
+        );
       return {
         balance: lines.reduce((acc, line) => acc + Number(line.credit) - Number(line.debit), 0),
         deductions: Number(run.totalDeductions),
+        paymentEntries: paymentEntries.length,
+        paid: run.status,
       };
     });
     expect(remaining.balance).toBeCloseTo(remaining.deductions, 2);
+    expect(remaining.paymentEntries).toBe(1);
+    expect(remaining.paid).toBe("paid");
   });
 
   it("membatalkan pembayaran gaji mengembalikan run ke posted dan membuat jurnal pembalik", async () => {
@@ -208,6 +243,164 @@ describe("payroll journal (AK-P1-03)", () => {
     });
     expect(data.run.status).toBe("posted");
     expect(data.reversalRows.length).toBeGreaterThan(0);
+  });
+
+  it("PAY-01: membayar ulang sesudah void memakai jurnal kas BARU, bukan replay jurnal lama", async () => {
+    const map = await withCompanyReadOnly(ORG_ID, (tx) => getAccountMap(tx, ORG_ID));
+    const before = await withCompanyReadOnly(ORG_ID, async (tx) =>
+      tx
+        .select({ id: journalEntries.id, number: journalEntries.number })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.companyId, ORG_ID),
+            eq(journalEntries.sourceType, "payroll_payment"),
+            eq(journalEntries.sourceId, runId!),
+          ),
+        ),
+    );
+    expect(before).toHaveLength(1);
+
+    // Akun & tanggal BERBEDA dari percobaan pertama: bug lama menghasilkan
+    // CONFLICT karena kunci idempotensi tetap; sekarang percobaan baru.
+    const paidAgain = await payPayrollAction({ runId: runId!, accountId: map.bank, date: todayISO() });
+    expect(paidAgain.ok, JSON.stringify(paidAgain)).toBe(true);
+
+    const after = await withCompanyReadOnly(ORG_ID, async (tx) => {
+      const entries = await tx
+        .select({
+          id: journalEntries.id,
+          number: journalEntries.number,
+          date: journalEntries.date,
+        })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.companyId, ORG_ID),
+            eq(journalEntries.sourceType, "payroll_payment"),
+            eq(journalEntries.sourceId, runId!),
+          ),
+        );
+      const [run] = await tx
+        .select({ status: payrollRuns.status })
+        .from(payrollRuns)
+        .where(and(eq(payrollRuns.companyId, ORG_ID), eq(payrollRuns.id, runId!)));
+      const bankLines = await tx
+        .select({ debit: journalLines.debit, credit: journalLines.credit })
+        .from(journalLines)
+        .where(
+          and(
+            inArray(
+              journalLines.entryId,
+              entries.map((entry) => entry.id),
+            ),
+            eq(journalLines.accountId, map.bank),
+          ),
+        );
+      return { entries, run, bankLines };
+    });
+    expect(after.entries).toHaveLength(2);
+    const newest = after.entries.find((entry) => entry.id !== before[0].id);
+    expect(newest).toBeDefined();
+    expect(after.run.status).toBe("paid");
+    // Percobaan kedua benar-benar mengkredit bank (kas keluar baru).
+    expect(after.bankLines.some((line) => Number(line.credit) > 0)).toBe(true);
+  });
+
+  it("PAY-01: void pembayaran lalu void run berhasil dan jurnal payroll dibalik", async () => {
+    const voidedPayment = await voidPayrollPaymentAction({
+      runId: runId!,
+      reason: "Uji void pembayaran percobaan kedua",
+    });
+    expect(voidedPayment.ok).toBe(true);
+
+    const voidedRun = await voidPayrollRunAction({
+      id: runId!,
+      reason: "Uji void run setelah pembayaran dibatalkan",
+    });
+    expect(voidedRun.ok, JSON.stringify(voidedRun)).toBe(true);
+
+    const data = await withCompanyReadOnly(ORG_ID, async (tx) => {
+      const [run] = await tx
+        .select({ status: payrollRuns.status })
+        .from(payrollRuns)
+        .where(and(eq(payrollRuns.companyId, ORG_ID), eq(payrollRuns.id, runId!)));
+      const payrollReversals = await tx
+        .select({ id: journalEntries.id })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.companyId, ORG_ID),
+            eq(journalEntries.sourceType, "payroll_reversal"),
+            eq(journalEntries.sourceId, runId!),
+          ),
+        );
+      return { run, payrollReversals };
+    });
+    expect(data.run.status).toBe("void");
+    expect(data.payrollReversals.length).toBeGreaterThan(0);
+
+    const again = await voidPayrollRunAction({ id: runId!, reason: "Uji void ganda" });
+    expect(again.ok).toBe(false);
+  });
+
+  it("PAY-01: double-submit paralel memakai attempt yang sama — satu jurnal pembayaran, satu status paid", async () => {
+    const period = PARALLEL_PERIOD;
+    await withCompany(ORG_ID, async (tx) => {
+      await ensureFiscalPeriods(tx, ORG_ID, 2099);
+      await tx.insert(employees).values({
+        companyId: ORG_ID,
+        code: PARALLEL_EMPLOYEE_CODE,
+        name: "Karyawan Double Submit",
+        baseSalary: "3000000",
+        allowances: "0",
+        deductions: "0",
+        isActive: true,
+      });
+    });
+    const created = await runPayrollAction({ period });
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error(created.message);
+    const map = await withCompanyReadOnly(ORG_ID, (tx) => getAccountMap(tx, ORG_ID));
+
+    const [first, second] = await Promise.allSettled([
+      payPayrollAction({ runId: created.data.id, accountId: map.cash, date: todayISO() }),
+      payPayrollAction({ runId: created.data.id, accountId: map.cash, date: todayISO() }),
+    ]);
+    const fulfilled = [first, second].filter(
+      (result) => result.status === "fulfilled" && result.value.ok,
+    );
+    // Satu panggilan bisa menang dan yang lain me-replay pemenang; bila
+    // panggilan kedua sempat melihat status paid, ia juga mengembalikan
+    // jurnal aktif yang sama. Yang dilarang: dua jurnal pembayaran.
+    expect(fulfilled.length).toBeGreaterThanOrEqual(1);
+
+    const data = await withCompanyReadOnly(ORG_ID, async (tx) => {
+      const paymentEntries = await tx
+        .select({ id: journalEntries.id })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.companyId, ORG_ID),
+            eq(journalEntries.sourceType, "payroll_payment"),
+            eq(journalEntries.sourceId, created.data.id),
+          ),
+        );
+      const [run] = await tx
+        .select({ status: payrollRuns.status })
+        .from(payrollRuns)
+        .where(eq(payrollRuns.id, created.data.id));
+      return { paymentEntries, status: run.status };
+    });
+    expect(data.paymentEntries).toHaveLength(1);
+    expect(data.status).toBe("paid");
+
+    await withCompany(ORG_ID, async (tx) => {
+      await tx.delete(payrollRuns).where(and(eq(payrollRuns.companyId, ORG_ID), eq(payrollRuns.id, created.data.id)));
+      await tx
+        .delete(employees)
+        .where(and(eq(employees.companyId, ORG_ID), eq(employees.code, PARALLEL_EMPLOYEE_CODE)));
+    });
   });
 
   it("rejects a run when an employee's deductions exceed their gross pay", async () => {

@@ -23,9 +23,9 @@ export function useTerminalPromotions(params: {
   cart: CartItem[];
   cache: Record<string, ProductOption>;
   quoteLine: QuoteLineFn;
-  setLineDiscount: (key: string, type: "percent" | "nominal" | null, value: number) => void;
+  setLinePromotion: (key: string, promotion: PromotionRule | null) => void;
 }) {
-  const { promotions, cart, cache, quoteLine, setLineDiscount } = params;
+  const { promotions, cart, cache, quoteLine, setLinePromotion } = params;
 
   const availablePromotions = useMemo(() => {
     if (promotions.length === 0 || cart.length === 0) return [];
@@ -35,9 +35,12 @@ export function useTerminalPromotions(params: {
       return {
         productId: line.productId,
         qty: cartLineBaseQty(line, cached),
-        unitPrice: qLine ? qLine.groupUnitPrice : Number(cached?.salePrice ?? 0),
+        // POS-06: minimum promo dinilai dari harga normal (bruto),
+        // sama dengan server — bukan harga kelompok yang sudah diskon.
+        unitPrice: qLine ? qLine.unitPrice : Number(cached?.salePrice ?? 0),
         discountType: line.discountType ?? null,
         discountValue: line.discountValue ?? 0,
+        promotionId: line.promotionId ?? null,
       };
     });
     return eligiblePromotions(promotionLines, promotions);
@@ -53,21 +56,25 @@ export function useTerminalPromotions(params: {
           {
             productId: item.productId,
             qty: cartLineBaseQty(item, cached),
-            unitPrice: qLine ? qLine.groupUnitPrice : Number(cached?.salePrice ?? 0),
+            unitPrice: qLine ? qLine.unitPrice : Number(cached?.salePrice ?? 0),
             discountType: item.discountType ?? null,
             discountValue: item.discountValue ?? 0,
+            promotionId: item.promotionId ?? null,
           },
           promo,
         );
         if (!disc) continue;
-        setLineDiscount(cartLineKey(item), disc.discountType, disc.discountValue);
+        // POS-06: promo dipasang sebagai promoId/versi — server yang
+        // menghitung nominalnya, sehingga promo di atas ambang manual
+        // tidak lagi salah dinilai sebagai diskon kasir.
+        setLinePromotion(cartLineKey(item), promo);
         applied += 1;
       }
       if (applied > 0) {
         toast.success(`Promo "${promo.name}" diterapkan ke ${applied} baris.`);
       }
     },
-    [cart, cache, quoteLine, setLineDiscount],
+    [cart, cache, quoteLine, setLinePromotion],
   );
 
   return { availablePromotions, applyPromotion };

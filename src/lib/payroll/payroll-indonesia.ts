@@ -11,6 +11,7 @@
  * Seluruh uang memakai Decimal (`src/lib/money.ts`); hasil iuran &
  * pajak dibulatkan ke rupiah penuh (praktik pemotongan PPh 21/BPJS).
  */
+import { AppError } from "@/lib/errors";
 import { Decimal, d, type MoneyInput } from "@/lib/money";
 import type {
   OvertimeDayType,
@@ -44,6 +45,9 @@ export interface ProgramRow {
   employeeDeductibleAnnual: boolean;
   countsAsEmployerCost: boolean;
   fundingNote: string | null;
+  /** Tanggal efektif baris konfigurasi — dipakai preflight batas tahunan. */
+  effectiveFrom?: string;
+  effectiveTo?: string | null;
 }
 
 export interface OvertimeRuleRow {
@@ -77,23 +81,236 @@ export function findPtkp(config: StatutoryConfig, code: string | null | undefine
   return config.ptkp.find((row) => row.code === code) ?? null;
 }
 
-/** Tarif TER (persen) untuk kategori & bruto bulanan tertentu. */
+/**
+ * Tarif TER (persen) untuk kategori & bruto bulanan tertentu.
+ *
+ * PAY-10: batas atas tiap lapisan bersifat INKLUSIF dan batas bawah
+ * efektif adalah batas atas lapisan sebelumnya — bukan `lowerBound`
+ * tersimpan. Semai lama memakai `lower = upper + 1` sehingga bruto
+ * pecahan (mis. 5.400.000,50) jatuh di celah 1 rupiah dan dulu
+ * menghasilkan PPh 0%. Urutan berdasarkan `upper` membuat setiap
+ * rupiah positif pasti masuk tepat satu lapisan, baik untuk data lama
+ * maupun semai baru (`lower = upper`). Tabel yang tidak mencakup bruto
+ * adalah konfigurasi rusak: error, bukan diam-diam 0%.
+ */
 export function terRateFor(
   config: StatutoryConfig,
   category: TerCategoryCode,
   monthlyTaxGross: MoneyInput,
 ): Decimal {
   const gross = d(monthlyTaxGross);
-  const rows = [...(config.terBrackets[category] ?? [])].sort((a, b) =>
-    d(a.lower).comparedTo(d(b.lower)),
-  );
-  for (const row of rows) {
+  if (gross.lte(0)) return d(0);
+  const rows = [...(config.terBrackets[category] ?? [])].sort((a, b) => {
+    const aUpper = a.upper === null || a.upper === undefined ? null : d(a.upper);
+    const bUpper = b.upper === null || b.upper === undefined ? null : d(b.upper);
+    if (aUpper === null && bUpper === null) return 0;
+    if (aUpper === null) return 1;
+    if (bUpper === null) return -1;
+    return aUpper.comparedTo(bUpper);
+  });
+  if (rows.length === 0) {
+    throw new AppError(
+      "VALIDATION",
+      `Tabel TER kategori ${category} belum diatur. Periksa Pengaturan → Payroll Indonesia sebelum memproses payroll.`,
+    );
+  }
+  let floor = d(rows[0].lower);
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
     const upper = row.upper === null || row.upper === undefined ? null : d(row.upper);
-    if (gross.gte(d(row.lower)) && (upper === null || gross.lte(upper))) {
-      return d(row.rate);
+    const aboveFloor = index === 0 ? gross.gte(floor) : gross.gt(floor);
+    if (aboveFloor && (upper === null || gross.lte(upper))) return d(row.rate);
+    if (upper !== null) floor = upper;
+  }
+  throw new AppError(
+    "VALIDATION",
+    `Tabel TER kategori ${category} tidak memiliki lapisan untuk bruto ${gross.toFixed(2)}. Lengkapi tabel di Pengaturan → Payroll Indonesia.`,
+  );
+}
+
+export interface StatutoryPreflightIssue {
+  code: string;
+  severity: "blocking" | "warning";
+  message: string;
+}
+
+export interface StatutoryPreflightInput {
+  year: number;
+  /** Tanggal acuan (biasanya awal periode payroll), YYYY-MM-DD. */
+  asOfDate: string;
+}
+
+function validateTerTable(config: StatutoryConfig, category: TerCategoryCode): StatutoryPreflightIssue[] {
+  const issues: StatutoryPreflightIssue[] = [];
+  const rows = [...(config.terBrackets[category] ?? [])].sort((a, b) => {
+    const aUpper = a.upper === null || a.upper === undefined ? null : d(a.upper);
+    const bUpper = b.upper === null || b.upper === undefined ? null : d(b.upper);
+    if (aUpper === null && bUpper === null) return 0;
+    if (aUpper === null) return 1;
+    if (bUpper === null) return -1;
+    return aUpper.comparedTo(bUpper);
+  });
+  if (rows.length === 0) {
+    issues.push({
+      code: `ter_${category}_empty`,
+      severity: "blocking",
+      message: `Tabel TER kategori ${category} kosong — PPh 21 tidak dapat dihitung.`,
+    });
+    return issues;
+  }
+  let previousUpper: Decimal | null = null;
+  let sawUnbounded = false;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    const upper = row.upper === null || row.upper === undefined ? null : d(row.upper);
+    if (sawUnbounded) {
+      issues.push({
+        code: `ter_${category}_row_after_unbounded`,
+        severity: "blocking",
+        message: `Tabel TER kategori ${category} memiliki lapisan setelah lapisan tanpa batas atas.`,
+      });
+      break;
+    }
+    if (upper !== null && previousUpper !== null) {
+      if (upper.lte(previousUpper)) {
+        issues.push({
+          code: `ter_${category}_not_ascending`,
+          severity: "blocking",
+          message: `Batas atas tabel TER kategori ${category} tidak menaik (${previousUpper.toFixed(0)} → ${upper.toFixed(0)}).`,
+        });
+        break;
+      }
+      const lower = d(row.lower);
+      // Data semai lama memakai lower = upper sebelumnya + 1; data baru
+      // memakai lower = upper sebelumnya. Celah lebih dari 1 rupiah
+      // berarti tabel tidak bersambung.
+      if (lower.gt(previousUpper.plus(1))) {
+        issues.push({
+          code: `ter_${category}_gap`,
+          severity: "blocking",
+          message: `Tabel TER kategori ${category} tidak bersambung pada batas ${previousUpper.toFixed(2)} (lapisan berikut mulai ${lower.toFixed(2)}).`,
+        });
+        break;
+      }
+    }
+    if (upper === null) sawUnbounded = true;
+    else previousUpper = upper;
+  }
+  if (!sawUnbounded) {
+    issues.push({
+      code: `ter_${category}_no_top_layer`,
+      severity: "blocking",
+      message: `Tabel TER kategori ${category} tidak memiliki lapisan tanpa batas atas.`,
+    });
+  }
+  return issues;
+}
+
+function validateTaxBrackets(config: StatutoryConfig): StatutoryPreflightIssue[] {
+  const issues: StatutoryPreflightIssue[] = [];
+  const rows = [...config.taxBrackets].sort((a, b) => d(a.lower).comparedTo(d(b.lower)));
+  if (rows.length === 0) {
+    issues.push({
+      code: "tax_brackets_empty",
+      severity: "blocking",
+      message: "Tarif Pasal 17 belum diatur — hitung ulang masa pajak terakhir tidak dapat dilakukan.",
+    });
+    return issues;
+  }
+  if (d(rows[0].lower).gt(0)) {
+    issues.push({
+      code: "tax_brackets_start",
+      severity: "blocking",
+      message: "Tarif Pasal 17 harus dimulai dari batas bawah 0.",
+    });
+  }
+  let previousUpper: Decimal | null = null;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    const lower = d(row.lower);
+    const upper = row.upper === null || row.upper === undefined ? null : d(row.upper);
+    if (index > 0) {
+      if (previousUpper === null) {
+        issues.push({
+          code: "tax_brackets_after_unbounded",
+          severity: "blocking",
+          message: "Tarif Pasal 17 memiliki lapisan setelah lapisan tanpa batas atas.",
+        });
+        break;
+      }
+      if (lower.lt(previousUpper)) {
+        issues.push({
+          code: "tax_brackets_overlap",
+          severity: "blocking",
+          message: `Tarif Pasal 17 tumpang tindih pada batas ${lower.toFixed(2)}.`,
+        });
+        break;
+      }
+      if (lower.gt(previousUpper)) {
+        issues.push({
+          code: "tax_brackets_gap",
+          severity: "blocking",
+          message: `Tarif Pasal 17 memiliki celah antara ${previousUpper.toFixed(2)} dan ${lower.toFixed(2)}.`,
+        });
+        break;
+      }
+    }
+    previousUpper = upper;
+  }
+  if (previousUpper !== null) {
+    issues.push({
+      code: "tax_brackets_no_top_layer",
+      severity: "blocking",
+      message: "Tarif Pasal 17 tidak memiliki lapisan tanpa batas atas.",
+    });
+  }
+  return issues;
+}
+
+/**
+ * PAY-07/PAY-10: preflight konfigurasi statutory sebelum payroll.
+ * Kesalahan tabel (celah/lapisan hilang) memblokir; batas upah JP yang
+ * belum diperbarui untuk tahun berjalan di-flag sebagai peringatan —
+ * angka resmi tidak pernah dikarang, admin menambah baris bertanggal
+ * efektif setelah verifikasi.
+ */
+export function preflightStatutoryConfig(
+  config: StatutoryConfig,
+  input: StatutoryPreflightInput,
+): StatutoryPreflightIssue[] {
+  const issues: StatutoryPreflightIssue[] = [];
+  if (config.pph21Enabled) {
+    if (config.ptkp.length === 0) {
+      issues.push({
+        code: "ptkp_empty",
+        severity: "blocking",
+        message: "Status PTKP belum diatur — PPh 21 tidak dapat dihitung.",
+      });
+    }
+    issues.push(...validateTaxBrackets(config));
+    for (const category of ["A", "B", "C"] as TerCategoryCode[]) {
+      issues.push(...validateTerTable(config, category));
     }
   }
-  return d(0);
+
+  const jpRows = config.programs.filter(
+    (row) => row.program === "jp" && row.isEnabled && row.wageCap !== null && row.wageCap !== undefined,
+  );
+  if (jpRows.length > 0) {
+    const reviewDate = `${input.year}-03-01`;
+    const latest = [...jpRows].sort((a, b) =>
+      (a.effectiveFrom ?? "0000-00-00") < (b.effectiveFrom ?? "0000-00-00") ? 1 : -1,
+    )[0];
+    const latestFrom = latest.effectiveFrom ?? "";
+    if (input.asOfDate >= reviewDate && latestFrom < reviewDate) {
+      issues.push({
+        code: "jp_wage_cap_stale",
+        severity: "warning",
+        message: `Batas upah JP ${input.year} belum dikonfirmasi: konfigurasi terakhir efektif ${latestFrom || "tanpa tanggal"} (batas Rp${d(latest.wageCap as MoneyInput).toFixed(0)}). Tambahkan baris program JP resmi bertanggal efektif ${reviewDate} di Pengaturan → Payroll Indonesia; payroll tetap memakai batas lama sampai diverifikasi.`,
+      });
+    }
+  }
+  return issues;
 }
 
 export interface MonthlyPphResult {

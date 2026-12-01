@@ -68,7 +68,33 @@ export function setCartLineDiscount(
 ): CartItem[] {
   return current.map((line) =>
     cartLineKey(line) === key
-      ? { ...line, discountType: type, discountValue: type ? value : 0 }
+      ? {
+          ...line,
+          discountType: type,
+          discountValue: type ? value : 0,
+          // Diskon manual menggantikan promo pada baris yang sama.
+          promotionId: null,
+          promotionVersion: null,
+        }
+      : line,
+  );
+}
+
+/** POS-06: pasang/lepas promo baris; promo selalu menggantikan diskon manual. */
+export function setCartLinePromotion(
+  current: CartItem[],
+  key: string,
+  promotion: { id: string; version?: string } | null,
+): CartItem[] {
+  return current.map((line) =>
+    cartLineKey(line) === key
+      ? {
+          ...line,
+          promotionId: promotion?.id ?? null,
+          promotionVersion: promotion?.version ?? null,
+          discountType: null,
+          discountValue: 0,
+        }
       : line,
   );
 }

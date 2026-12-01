@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save, UserPlus } from "lucide-react";
+import { Save, Sparkles, UserPlus } from "lucide-react";
+import { AiIntakeDialog } from "@/components/ai/ai-intake-dialog";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-input";
 import { saveEmployeeAction } from "@/server/actions/hr/karyawan";
@@ -35,7 +36,15 @@ export type Employee = {
   branchId?: string | null;
   contractStart?: string | null;
   contractEnd?: string | null;
+  userId?: string | null;
   statutoryEnrollments?: Record<string, boolean>;
+};
+
+export type LinkableUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
 };
 
 export type EmployeeOrgOptions = {
@@ -48,9 +57,13 @@ export type EmployeeOrgOptions = {
 export function EmployeeForm({
   employee,
   orgOptions,
+  userOptions = [],
+  canManageUsers = false,
 }: {
   employee?: Employee;
   orgOptions?: EmployeeOrgOptions;
+  userOptions?: LinkableUser[];
+  canManageUsers?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -74,10 +87,12 @@ export function EmployeeForm({
   const [branchId, setBranchId] = useState(employee?.branchId ?? "");
   const [contractStart, setContractStart] = useState(employee?.contractStart ?? "");
   const [contractEnd, setContractEnd] = useState(employee?.contractEnd ?? "");
+  const [userId, setUserId] = useState(employee?.userId ?? "");
   const [enrollments, setEnrollments] = useState<Record<string, boolean>>(
     employee?.statutoryEnrollments ?? {},
   );
   const [busy, setBusy] = useState(false);
+  const [aiScanOpen, setAiScanOpen] = useState(false);
   // A-28 Tahap 4 (H-PGT-01): komponen gaji memakai MoneyInput
   // bersama; ketikan yang belum terbaca menahan kirim.
   const [invalidMoney, setInvalidMoney] = useState<Record<string, boolean>>({});
@@ -122,6 +137,7 @@ export function EmployeeForm({
       branchId: branchId || undefined,
       contractStart: contractStart || undefined,
       contractEnd: contractEnd || undefined,
+      ...(canManageUsers ? { userId: userId || null } : {}),
       statutoryEnrollments: enrollments,
     });
     setBusy(false);
@@ -156,7 +172,27 @@ export function EmployeeForm({
           onSubmit={() => void submit()}
           busy={busy}
         >
-            <p className="mb-3 text-[11px] text-muted-foreground">Isi data dasar dan nominal bulanan. Perkiraan gaji bersih = pokok + tunjangan − potongan tetap; cicilan kasbon dihitung saat proses gaji.</p>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-muted-foreground">Isi data dasar dan nominal bulanan. Perkiraan gaji bersih = pokok + tunjangan − potongan tetap; cicilan kasbon dihitung saat proses gaji.</p>
+              <button
+                type="button"
+                onClick={() => setAiScanOpen(true)}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium hover:bg-muted"
+              >
+                <Sparkles className="size-3.5 text-primary" /> Scan KTP (AI)
+              </button>
+            </div>
+            <AiIntakeDialog
+              open={aiScanOpen}
+              onOpenChange={setAiScanOpen}
+              docType="hr_employee_id"
+              onApplyResult={(res) => {
+                if (res.docType !== "hr_employee_id") return;
+                setName(res.result.extracted.fullName);
+                if (res.result.extracted.nik) setNik(res.result.extracted.nik);
+                toast.success("Biodata KTP diisi dari AI.");
+              }}
+            />
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="space-y-1">
                 <span className={labelClass}>Kode karyawan <span className="text-destructive">*</span></span>
@@ -287,6 +323,22 @@ export function EmployeeForm({
                   <span className={labelClass}>Akhir kontrak</span>
                   <DateField value={contractEnd} onChange={setContractEnd} aria-label="Akhir kontrak" />
                 </label>
+                {canManageUsers ? (
+                  <label className="space-y-1 sm:col-span-2">
+                    <span className={labelClass}>Akun login tertaut</span>
+                    <select value={userId} onChange={(event) => setUserId(event.target.value)} className={fieldClass}>
+                      <option value="">— Tidak ada akses aplikasi —</option>
+                      {userOptions.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name} · {account.email} ({account.role})
+                        </option>
+                      ))}
+                    </select>
+                    <span className="block text-[11px] text-muted-foreground">
+                      Dipakai saat terminasi: akses akun ini dicabut berdasarkan relasi, bukan nama.
+                    </span>
+                  </label>
+                ) : null}
               </div>
               <div className="mt-3 border-t border-border pt-2">
                 <p className="text-[11px] font-semibold">Kepesertaan program statutory</p>

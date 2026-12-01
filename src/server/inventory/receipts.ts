@@ -27,6 +27,7 @@ import { nextDocumentNumber } from "@/server/sequences";
 import { paymentRequestFingerprint, writeIdempotencyResultRef } from "@/server/idempotency";
 import { claimReceiptIdempotency } from "./receipt-idempotency";
 import { assertSupplierOwned, assertWarehouseOwned } from "./movements";
+import { resolveReceiptDueDate } from "./receipt-due-date";
 
 import { postReceiptJournal, type ReceiptSource } from "./receipt-journal";
 import { applyReceiptSalePrices } from "./receipt-prices";
@@ -54,7 +55,12 @@ type CreateReceiptInput = {
   supplierInvoiceNumber?: string | null;
   /** Tanggal faktur pemasok (bisa berbeda dari tanggal penerimaan). */
   supplierInvoiceDate?: string | null;
-  /** Jatuh tempo eksplisit; kosong = tanggal penerimaan + termin pemasok. */
+  /** GUD-07: nomor faktur pajak masukan (NSFP/referensi e-Faktur). */
+  supplierTaxInvoiceNumber?: string | null;
+  supplierTaxInvoiceDate?: string | null;
+  /** Masa pajak faktur (YYYY-MM). */
+  taxPeriod?: string | null;
+  /** Jatuh tempo eksplisit; kosong = tanggal faktur/penerimaan + termin pemasok. */
   dueDate?: string | null;
   priceVarianceReason?: string | null;
   /** GDG3-06: kunci idempotensi dari klien (pola POS). */
@@ -316,18 +322,24 @@ async function resolveReceiptContext(tx: Tx, input: CreateReceiptInput): Promise
   await assertPeriodOpen(tx, input.companyId, input.date);
 
   const source: ReceiptSource = input.source ?? "purchase";
-  const supplierId = input.supplierId ?? null;
+  // GUD-06: pemasok hanya bermakna untuk pembelian dan bonus barang.
+  // Sumber lain tidak boleh menjadi provenance retur pemasok.
+  const supplierId =
+    source === "purchase" || source === "bonus" ? input.supplierId ?? null : null;
+  if (input.supplierId && !supplierId) {
+    throw new AppError(
+      "VALIDATION",
+      "Pemasok hanya dapat dicatat pada penerimaan pembelian atau bonus barang. " +
+        "Untuk stok awal, retur pelanggan, atau penerimaan lainnya, kosongkan pemasok.",
+    );
+  }
   const paymentAccountId = input.paymentAccountId ?? null;
-
   // GDG3-07: gudang & pemasok harus milik perusahaan ini.
   await assertWarehouseOwned(tx, input.companyId, input.warehouseId);
   if (supplierId) await assertSupplierOwned(tx, input.companyId, supplierId);
 
-  // GDG3-04: nomor faktur pemasok yang sama untuk pemasok yang sama
-  // hampir selalu berarti faktur yang sama diterima dua kali — vektor
-  // klasik utang ganda. Baris pemasok dikunci selama pemeriksaan agar
-  // dua penerimaan bersamaan tidak sama-sama lolos; penerimaan yang
-  // sudah di-void tidak menghalangi (faktur bebas dicatat ulang).
+  // GDG3-04: faktur sama dari pemasok sama = utang ganda; kunci pemasok
+  // selama pemeriksaan agar dua penerimaan bersamaan tidak lolos.
   const invoiceNumber = input.supplierInvoiceNumber?.trim() || null;
   if (supplierId && invoiceNumber) {
     await tx
@@ -681,6 +693,16 @@ async function insertReceiptDocument(
     priceVarianceReason,
   } = args;
   const number = await nextDocumentNumber(tx, input.companyId, "RECEIPT", input.date);
+  // GUD-12: bekukan jatuh tempo saat posting (tanggal faktur + termin).
+  const dueDate = await resolveReceiptDueDate(tx, {
+    companyId: input.companyId,
+    source,
+    supplierId,
+    paymentAccountId,
+    supplierInvoiceDate: input.supplierInvoiceDate,
+    date: input.date,
+    dueDate: input.dueDate,
+  });
   const linesTotal = effectiveLines.reduce((acc, l) => acc.plus(l.lineNet), d(0));
   // Total faktur = DPP + PPN. PPN eksplisit ditambahkan di atas harga
   // baris (yang sudah DPP); jalur inklusif memisahkan dari harga bruto.
@@ -712,7 +734,10 @@ async function insertReceiptDocument(
       paymentAccountId,
       supplierInvoiceNumber: input.supplierInvoiceNumber ?? null,
       supplierInvoiceDate: input.supplierInvoiceDate ?? null,
-      dueDate: input.dueDate ?? null,
+      supplierTaxInvoiceNumber: input.supplierTaxInvoiceNumber ?? null,
+      supplierTaxInvoiceDate: input.supplierTaxInvoiceDate ?? null,
+      taxPeriod: input.taxPeriod ?? null,
+      dueDate,
       priceVarianceReason,
       idempotencyKey: idemKey,
       number,

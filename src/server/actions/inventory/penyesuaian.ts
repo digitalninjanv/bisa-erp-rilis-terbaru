@@ -136,6 +136,7 @@ export async function approveStockAdjustmentAction(input: z.input<typeof approve
       approveStockAdjustment(tx, {
         companyId: ctx.company.id,
         userId: ctx.user.id,
+        userRole: ctx.role,
         documentId: data.id,
       }),
     );

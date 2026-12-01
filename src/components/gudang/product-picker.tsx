@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, Search } from "lucide-react";
 import { formatIDR } from "@/lib/money";
 import {
@@ -27,6 +27,8 @@ export type PickedPackaging = {
   isDefaultPurchase: boolean;
   isDefaultSale: boolean;
 };
+
+export type PickedProduct = Picked;
 
 type Picked = {
   id: string;
@@ -89,6 +91,8 @@ export function ProductPicker({
   const burstRef = useRef<BurstState>(createBurstState());
   const inputRef = useRef<HTMLInputElement | null>(null);
   const flashTimer = useRef<number | null>(null);
+  const listId = `products-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const showList = open && term.trim().length > 0;
 
   useEffect(() => {
     if (!term.trim()) return;
@@ -182,6 +186,13 @@ export function ProductPicker({
     const state = burstRef.current;
     const now = performance.now();
 
+    if (event.key === "Escape") {
+      setOpen(false);
+      setRows([]);
+      setTerm("");
+      return;
+    }
+
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (rows.length === 0) return;
       event.preventDefault();
@@ -224,45 +235,70 @@ export function ProductPicker({
       <input
         ref={inputRef}
         value={term}
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-haspopup="listbox"
+        aria-autocomplete="list"
+        aria-activedescendant={
+          showList && rows[activeIndex] ? `${listId}-${rows[activeIndex].id}` : undefined
+        }
         onChange={(event) => setTerm(event.target.value)}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         aria-label={placeholder}
-        className={`h-9 w-full rounded-md border bg-background pl-8 pr-8 text-[12px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 ${
+        className={`h-11 w-full rounded-md border bg-background pl-8 pr-8 text-[12px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 lg:h-9 ${
           flash ? "border-tone-green ring-2 ring-tone-green/30" : "border-input"
         }`}
       />
+      <span className="sr-only" aria-live="polite">
+        {!term.trim()
+          ? ""
+          : loading
+            ? "Mencari produk…"
+            : showList
+              ? `${rows.length} produk ditemukan. Gunakan panah atas/bawah lalu Enter untuk memilih.`
+              : ""}
+      </span>
       {flash ? (
         <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-tone-green">
           <Check className="size-3.5" />
         </span>
       ) : null}
-      {open && term.trim() ? (
-        <div className="absolute left-0 right-0 top-9 z-30 max-h-64 overflow-y-auto rounded-md border border-border bg-card shadow-lg">
+      {showList ? (
+        <div
+          id={listId}
+          role="listbox"
+          aria-label="Hasil pencarian produk"
+          className="absolute left-0 right-0 top-11 z-30 max-h-64 overflow-y-auto rounded-md border border-border bg-card shadow-lg lg:top-9"
+        >
           {loading ? (
             <p className="px-3 py-3 text-[11px] text-muted-foreground">Mencari…</p>
           ) : rows.length === 0 ? (
             <p className="px-3 py-3 text-[11px] text-muted-foreground">Tidak ada produk.</p>
           ) : (
             rows.map((row, index) => (
-              <button
+              <div
                 key={row.id}
-                type="button"
+                id={`${listId}-${row.id}`}
+                role="option"
+                aria-selected={index === activeIndex}
+                tabIndex={-1}
                 onClick={() => pick(row)}
                 onMouseEnter={() => setActiveIndex(index)}
-                className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left ${
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left ${
                   index === activeIndex ? "bg-muted" : ""
                 }`}
               >
                 <span className="min-w-0">
                   <span className="block truncate text-[12px] font-medium">{row.name}</span>
-                  <span className="num block text-[10px] text-muted-foreground">{row.sku}{row.barcode ? ` · ${row.barcode}` : ""}</span>
+                  <span className="num block text-[11px] text-muted-foreground">{row.sku}{row.barcode ? ` · ${row.barcode}` : ""}</span>
                 </span>
                 {row.costPrice !== null ? (
                   <span className="num shrink-0 text-[11px] text-muted-foreground">{formatIDR(row.costPrice)}</span>
                 ) : null}
-              </button>
+              </div>
             ))
           )}
         </div>

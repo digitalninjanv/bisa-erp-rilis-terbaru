@@ -8,7 +8,7 @@ import { and, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import { bankStatementImports, bankStatementLines, journalEntries, journalLines } from "@/db/schema";
 import { normalizePageParams, pageOffset, pageResult } from "@/lib/pagination";
-import { toDb } from "@/lib/money";
+import { d, toDb } from "@/lib/money";
 import { AppError } from "@/lib/errors";
 import { writeAudit } from "@/server/audit";
 import {
@@ -17,12 +17,30 @@ import {
   type StatementRowError,
 } from "@/lib/statement-csv";
 import { requireReconciliationAccount } from "./accounts";
+import { getBookBalanceAsOf } from "./reads";
 
-function statementFingerprint(accountId: string, row: ParsedStatementRow): string {
+/**
+ * Toleransi sign-off rekonsiliasi: setengah sen (0,005) — cukup untuk
+ * pembulatan numeric(19,4), bukan celah untuk menutupi selisih nyata.
+ */
+const SIGN_OFF_TOLERANCE = "0.005";
+
+/**
+ * ACC-07: fingerprint dasar satu transaksi. Kemunculan pertama memakai
+ * hash dasar persis seperti sebelum perbaikan (kompatibel dengan baris
+ * lama), sedangkan kemunculan identik berikutnya diberi akhiran urutan
+ * (`#2`, `#3`, …). Dengan begitu dua transaksi sah yang tanggal,
+ * nominal, dan deskripsinya sama tetap masuk, tetapi mengimpor ulang
+ * berkas yang sama tetap dikenali sebagai duplikat.
+ */
+function statementFingerprintBase(accountId: string, row: ParsedStatementRow): string {
   const description = row.description.toLowerCase().replace(/\s+/g, " ").trim();
-  return createHash("sha256")
-    .update([accountId, row.date, description, row.debit.toFixed(4), row.credit.toFixed(4)].join("|"))
-    .digest("hex");
+  return [accountId, row.date, description, row.debit.toFixed(4), row.credit.toFixed(4)].join("|");
+}
+
+function statementFingerprint(base: string, occurrence: number): string {
+  const material = occurrence === 0 ? base : `${base}#${occurrence + 1}`;
+  return createHash("sha256").update(material).digest("hex");
 }
 
 /* ------------------------------------------------------------------ */
@@ -72,22 +90,28 @@ export async function importStatement(
 
   let inserted = 0;
   const CHUNK_SIZE = 500;
+  const occurrenceByBase = new Map<string, number>();
   for (let i = 0; i < parsed.rows.length; i += CHUNK_SIZE) {
     const chunk = parsed.rows.slice(i, i + CHUNK_SIZE);
     const createdRows = await tx
       .insert(bankStatementLines)
       .values(
-        chunk.map((row) => ({
-          companyId: input.companyId,
-          importId: batch.id,
-          accountId: input.accountId,
-          date: row.date,
-          description: row.description,
-          debit: toDb(row.debit),
-          credit: toDb(row.credit),
-          fingerprint: statementFingerprint(input.accountId, row),
-          createdBy: input.userId,
-        })),
+        chunk.map((row) => {
+          const base = statementFingerprintBase(input.accountId, row);
+          const occurrence = occurrenceByBase.get(base) ?? 0;
+          occurrenceByBase.set(base, occurrence + 1);
+          return {
+            companyId: input.companyId,
+            importId: batch.id,
+            accountId: input.accountId,
+            date: row.date,
+            description: row.description,
+            debit: toDb(row.debit),
+            credit: toDb(row.credit),
+            fingerprint: statementFingerprint(base, occurrence),
+            createdBy: input.userId,
+          };
+        }),
       )
       .onConflictDoNothing({
         target: [bankStatementLines.companyId, bankStatementLines.fingerprint],
@@ -146,6 +170,7 @@ export async function listStatementLines(
       matchedEntryNumber: journalEntries.number,
       matchedEntryDate: journalEntries.date,
       importFileName: bankStatementImports.fileName,
+      importReconciledAt: bankStatementImports.reconciledAt,
     })
     .from(bankStatementLines)
     .leftJoin(
@@ -245,6 +270,28 @@ export async function markStatementImportReconciled(
       `Masih ada ${unmatched} baris mutasi yang belum tertaut. Tautkan atau buat jurnal untuk baris tersebut sebelum menandai rekonsiliasi selesai.`,
     );
   }
+  // ACC-06: sign-off hanya sah bila saldo akhir koran dibandingkan dengan
+  // saldo buku per tanggal cut-off. Tanpa kedua angka itu tidak ada dasar
+  // verifikasi — tolak, jangan menandai selesai berdasarkan asumsi.
+  if (batch.statementEndingBalance === null || !batch.statementEndDate) {
+    throw new AppError(
+      "VALIDATION",
+      "Saldo akhir rekening koran dan tanggal cut-off wajib diisi sebelum rekonsiliasi dapat ditandai selesai. Impor ulang berkas dengan saldo akhir, atau lengkapi datanya terlebih dahulu.",
+    );
+  }
+  const bookBalance = await getBookBalanceAsOf(
+    tx,
+    input.companyId,
+    batch.accountId,
+    batch.statementEndDate,
+  );
+  const difference = d(bookBalance).minus(d(batch.statementEndingBalance));
+  if (difference.abs().gt(SIGN_OFF_TOLERANCE)) {
+    throw new AppError(
+      "INVALID_STATE",
+      `Saldo buku per ${batch.statementEndDate} (${bookBalance}) tidak sama dengan saldo akhir rekening koran (${batch.statementEndingBalance}); selisih ${difference.toFixed(2)} melebihi toleransi ${SIGN_OFF_TOLERANCE}. Selesaikan selisih dengan jurnal penyesuaian atau periksa mutasi yang belum tercatat sebelum menandai selesai.`,
+    );
+  }
   await tx
     .update(bankStatementImports)
     .set({ reconciledAt: new Date(), reconciledBy: input.userId })
@@ -261,6 +308,76 @@ export async function markStatementImportReconciled(
     entityType: "bank_statement_import",
     entityId: input.importId,
     after: { fileName: batch.fileName, reconciled: true },
+  });
+  return { id: input.importId };
+}
+
+/**
+ * ACC-06: membuka kembali berkas yang sudah ditandai selesai. Hanya owner
+ * yang boleh melakukannya, alasan wajib diisi, dan tindakan ini diaudit.
+ * Setelah dibuka, tautan/jurnal dapat dikoreksi lagi hingga sign-off
+ * berikutnya.
+ */
+export async function reopenStatementImport(
+  tx: Tx,
+  input: {
+    companyId: string;
+    userId: string;
+    importId: string;
+    /** Peran aktor — hanya "owner" yang boleh membuka kunci. */
+    actorRole?: string | null;
+    reason?: string | null;
+  },
+) {
+  const [batch] = await tx
+    .select()
+    .from(bankStatementImports)
+    .where(
+      and(
+        eq(bankStatementImports.companyId, input.companyId),
+        eq(bankStatementImports.id, input.importId),
+      ),
+    )
+    .limit(1)
+    .for("update");
+  if (!batch) throw new AppError("NOT_FOUND", "Berkas impor mutasi tidak ditemukan.");
+  if (!batch.reconciledAt) {
+    throw new AppError("INVALID_STATE", "Berkas impor ini belum ditandai selesai.");
+  }
+  if (input.actorRole !== "owner") {
+    throw new AppError(
+      "FORBIDDEN",
+      "Membuka kunci rekonsiliasi yang sudah selesai hanya dapat dilakukan oleh pemilik (owner).",
+    );
+  }
+  const reason = input.reason?.trim() ?? "";
+  if (reason.length < 3) {
+    throw new AppError(
+      "VALIDATION",
+      "Alasan membuka kunci rekonsiliasi wajib diisi (minimal 3 karakter) agar jejak audit menjelaskan koreksinya.",
+    );
+  }
+  await tx
+    .update(bankStatementImports)
+    .set({ reconciledAt: null, reconciledBy: null })
+    .where(
+      and(
+        eq(bankStatementImports.companyId, input.companyId),
+        eq(bankStatementImports.id, input.importId),
+      ),
+    );
+  await writeAudit(tx, {
+    companyId: input.companyId,
+    userId: input.userId,
+    action: "bank_reconciliation.reopen",
+    entityType: "bank_statement_import",
+    entityId: input.importId,
+    before: {
+      fileName: batch.fileName,
+      reconciledAt: batch.reconciledAt.toISOString(),
+      reconciledBy: batch.reconciledBy,
+    },
+    after: { reconciled: false, reason },
   });
   return { id: input.importId };
 }

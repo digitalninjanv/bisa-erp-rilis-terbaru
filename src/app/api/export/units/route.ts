@@ -6,12 +6,14 @@ import { todayISO } from "@/lib/format";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { xlsxResponse } from "@/lib/xlsx";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Ekspor satuan; kode tetap teks agar singkatan seperti "01" tidak hilang. */
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("inventory.view", "gudang");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.units", request });
   const format = new URL(request.url).searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
   const rows = await withCompanyReadOnly(ctx.company.id, (tx) =>
     listAllUnits(tx, ctx.company.id),

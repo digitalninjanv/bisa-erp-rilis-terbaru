@@ -16,7 +16,7 @@ import { journalSourceLabel, todayISO, monthStartISO, JOURNAL_SOURCE_LABELS } fr
 import { PageHeader } from "@/components/blocks/page-header";
 import { Pagination } from "@/components/blocks/pagination";
 import { DataList, DataListToolbar, dataListFilterClass, dataListFilterWideClass } from "@/components/blocks/data-list";
-import { EmptyState } from "@/components/blocks/empty-state";
+import { FilteredEmptyState } from "@/components/blocks/empty-state";
 import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { JournalHistoryTable } from "@/components/akuntansi/journal-history-table";
 import { DateRangeField } from "@/components/date-field";
@@ -82,6 +82,19 @@ export default async function JournalPage({
   if (params.account) exportParams.set("account", params.account);
   if (params.status) exportParams.set("status", params.status);
   if (params.user) exportParams.set("user", params.user);
+
+  // UX-18: periode default bulan berjalan bukan "filter aktif"; hanya
+  // parameter eksplisit yang dihitung agar daftar kosong normal tetap
+  // dibedakan dari hasil filter yang tidak cocok.
+  const hasFilters = Boolean(
+    params.q ||
+      params.source ||
+      params.account ||
+      params.status ||
+      params.user ||
+      params.from ||
+      params.to,
+  );
 
   return (
     <div>
@@ -183,13 +196,16 @@ export default async function JournalPage({
         }
         isEmpty={data.rows.length === 0}
         empty={
-          <EmptyState
-            title="Belum ada jurnal"
-            description={can(ctx, "accounting.post")
-              ? "Transaksi akan otomatis membentuk jurnal di periode ini. Untuk pencatatan manual, gunakan tombol Jurnal baru di kanan atas."
-              : "Transaksi akan otomatis membentuk jurnal di periode ini. Peran Anda hanya dapat melihat jurnal."}
-            icon={<BookOpen className="size-5" />}
-            action={
+          <FilteredEmptyState
+            hasFilters={hasFilters}
+            resetHref="/app/akuntansi/jurnal/riwayat"
+            emptyTitle="Belum ada jurnal"
+            emptyDescription={
+              can(ctx, "accounting.post")
+                ? "Transaksi akan otomatis membentuk jurnal di periode ini. Untuk pencatatan manual, gunakan tombol Jurnal baru di kanan atas."
+                : "Transaksi akan otomatis membentuk jurnal di periode ini. Peran Anda hanya dapat melihat jurnal."
+            }
+            emptyAction={
               can(ctx, "accounting.post") ? (
                 <Link
                   href="/app/akuntansi/jurnal/baru"
@@ -199,6 +215,9 @@ export default async function JournalPage({
                 </Link>
               ) : undefined
             }
+            filteredTitle="Tidak ada jurnal yang cocok"
+            filteredDescription="Tidak ada jurnal untuk kata kunci, periode, atau filter ini. Atur ulang filter untuk melihat jurnal pada periode berjalan."
+            icon={<BookOpen className="size-5" />}
           />
         }
         pagination={

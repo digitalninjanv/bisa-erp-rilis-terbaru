@@ -7,6 +7,7 @@ import { analyzeImportAction } from "@/server/actions/import/analyze";
 import {
   cancelImportAction,
   listImportRowsAction,
+  resumeImportAction,
   skipImportRowsAction,
 } from "@/server/actions/import/rows";
 import { commitImportBatchAction } from "@/server/actions/import/commit";
@@ -173,20 +174,75 @@ export function useImportWizard<
 
   async function cancelJob(jobId: string) {
     setBusy(true);
-    const result = await cancelImportAction(jobId);
+    // IMP-04: penghentian impor parsial dikonfirmasi lewat dialog yang
+    // sama; baris yang sudah imported tetap tersimpan, sisa pending
+    // dihentikan (tidak ada penghapusan produk/stok).
+    const result = await cancelImportAction(jobId, { allowPartial: true });
     setBusy(false);
     setPendingCancelJob(null);
     if (!result.ok) {
       toast.error(result.message);
       return;
     }
-    toast.success("Impor dibatalkan.");
+    toast.success(
+      result.data.retainedImportedRows > 0
+        ? `Impor parsial dihentikan. ${result.data.retainedImportedRows} baris yang sudah masuk tetap tersimpan.`
+        : "Impor dibatalkan.",
+    );
     if (uploaded?.jobId === jobId) {
       setUploaded(null);
       setAnalysis(null);
       setFile(null);
     }
     router.refresh();
+  }
+
+  /**
+   * IMP-04: buka kembali job preview yang tertinggal (mis. koneksi
+   * terputus saat commit bertahap). Baris pending tetap di staging;
+   * tidak ada berkas yang perlu diunggah ulang dan commit hanya
+   * memproses sisa baris.
+   */
+  async function resumeJob(jobId: string) {
+    setBusy(true);
+    const result = await resumeImportAction(jobId);
+    if (!result.ok) {
+      setBusy(false);
+      toast.error(result.message);
+      return;
+    }
+    const data = result.data;
+    setUploaded({
+      jobId: data.jobId,
+      fileName: data.fileName,
+      headers: data.headers,
+      totalRows: data.totalRows,
+      sheet: data.sheet,
+      mapping: data.mapping,
+    });
+    setMapping(data.mapping);
+    setExcluded(new Set());
+    setDone(false);
+    config.onUploaded?.();
+    setProgress({
+      processed: data.progress.imported + data.progress.skipped + data.progress.failed,
+      imported: data.progress.imported,
+      failed: data.progress.failed,
+      skipped: data.progress.skipped,
+      remaining: data.progress.pending,
+    });
+    const analysisResult = await analyzeImportAction({ jobId, mapping: data.mapping });
+    if (!analysisResult.ok) {
+      setBusy(false);
+      toast.error(analysisResult.message);
+      return;
+    }
+    setAnalysis(analysisResult.data as unknown as AnalysisT);
+    await loadRows(jobId, 1, "all" as FilterT);
+    setBusy(false);
+    toast.success(
+      `Job ${data.fileName} dilanjutkan — ${data.progress.pending.toLocaleString("id-ID")} baris pending siap diproses.`,
+    );
   }
 
   /** Tombol "Ganti file": kembali ke langkah unggah tanpa membatalkan job. */
@@ -239,23 +295,37 @@ export function useImportWizard<
     let imported = 0;
     let failed = 0;
     let remaining = analysis.summary.totalRows;
-    for (let guard = 0; guard < 200; guard += 1) {
-      const result = await commitImportBatchAction(
-        options.buildInput({ jobId: uploaded.jobId, mapping, limit: 250 }),
-      );
-      if (!result.ok) {
-        setBusy(false);
-        toast.error(result.message);
-        return;
+    try {
+      for (let guard = 0; guard < 200; guard += 1) {
+        const result = await commitImportBatchAction(
+          options.buildInput({ jobId: uploaded.jobId, mapping, limit: 250 }),
+        );
+        if (!result.ok) {
+          setBusy(false);
+          toast.error(result.message);
+          return;
+        }
+        processed += result.data.processed;
+        imported += result.data.imported;
+        failed += result.data.failed;
+        skipped += result.data.skipped;
+        remaining = result.data.remaining;
+        options.onBatch?.(result.data as { receiptNumber?: string | null });
+        setProgress({ processed, imported, failed, skipped, remaining });
+        if (result.data.done || result.data.processed === 0) break;
       }
-      processed += result.data.processed;
-      imported += result.data.imported;
-      failed += result.data.failed;
-      skipped += result.data.skipped;
-      remaining = result.data.remaining;
-      options.onBatch?.(result.data as { receiptNumber?: string | null });
+    } catch {
+      // IMP-04: koneksi putus/server error tidak boleh membuat wizard
+      // berpikir impor tuntas. Job tetap "preview" dengan sisa baris
+      // pending dan dapat dilanjutkan dari riwayat.
       setProgress({ processed, imported, failed, skipped, remaining });
-      if (result.data.done || result.data.processed === 0) break;
+      setBusy(false);
+      toast.error(
+        `Impor terhenti setelah ${imported.toLocaleString("id-ID")} baris berhasil. ` +
+          "Job tersimpan sebagai pratinjau — lanjutkan dari Riwayat impor, jangan unggah ulang berkas.",
+      );
+      router.refresh();
+      return;
     }
     setBusy(false);
     setDone(true);
@@ -290,6 +360,7 @@ export function useImportWizard<
     loadRows,
     analyze,
     cancelJob,
+    resumeJob,
     resetFile,
     commit,
   };

@@ -24,11 +24,13 @@ import {
   jobPositions,
   leaveRequests,
   leaveTypes,
+  member,
   overtimeRequests,
   payrollComponentDrafts,
   payrollItemLines,
   payrollItems,
   payrollRuns,
+  user,
   workShifts,
 } from "@/db/schema";
 import { todayISO } from "@/lib/format";
@@ -37,7 +39,11 @@ import {
   proposeAdvanceDeductionsBatch,
 } from "@/server/employee-advances";
 import { getLeaveBalance } from "./leave";
-import { getTerminationReasons } from "./parameters";
+import { getTerminationManualBenefitReasons, getTerminationReasons } from "./parameters";
+import {
+  EMPLOYEE_IDENTITY_LINE_CODE,
+  parseEmployeeIdentitySnapshot,
+} from "./identity";
 
 export async function listEmployeeOptions(
   tx: Tx,
@@ -51,6 +57,25 @@ export async function listEmployeeOptions(
     .from(employees)
     .where(and(...conditions))
     .orderBy(employees.name);
+}
+
+/**
+ * PAY-09: akun login yang dapat ditautkan ke karyawan. Hanya dipanggil
+ * halaman bagi pemegang users.manage; tautan disimpan di
+ * `employees.userId` dan dipakai offboarding, bukan nama tampilan.
+ */
+export async function listCompanyUserOptions(tx: Tx, companyId: string) {
+  return tx
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: member.role,
+    })
+    .from(member)
+    .innerJoin(user, eq(member.userId, user.id))
+    .where(eq(member.organizationId, companyId))
+    .orderBy(user.name);
 }
 
 export async function listEmployees(tx: Tx, companyId: string) {
@@ -79,6 +104,11 @@ export async function listRecentAttendance(
   companyId: string,
   range: { start: string; end: string },
 ) {
+  // HR-15: daftar hadir harian dipakai untuk mengisi status SELURUH
+  // karyawan aktif. Batas 100 membuat karyawan ke-101 tampak "belum
+  // dicatat", lalu bulk-fill menimpa cuti/alpa yang sebenarnya sudah
+  // tersimpan. Ambil semua baris pada rentang; rentang halaman adalah
+  // satu hari sehingga volumenya tetap wajar.
   return tx
     .select({
       id: attendanceRecords.id,
@@ -100,8 +130,7 @@ export async function listRecentAttendance(
         lte(attendanceRecords.date, range.end),
       ),
     )
-    .orderBy(desc(attendanceRecords.date), employees.name)
-    .limit(100);
+    .orderBy(desc(attendanceRecords.date), employees.name);
 }
 
 export async function listLeaveTypes(tx: Tx, companyId: string) {
@@ -294,7 +323,15 @@ export async function getEmployeeDetail(tx: Tx, companyId: string, employeeId: s
     tx
       .select()
       .from(hrParameters)
-      .where(and(eq(hrParameters.companyId, companyId), eq(hrParameters.key, "termination_reasons"))),
+      .where(
+        and(
+          eq(hrParameters.companyId, companyId),
+          inArray(hrParameters.key, [
+            "termination_reasons",
+            "termination_manual_benefits_reasons",
+          ]),
+        ),
+      ),
     tx
       .select({ id: payrollRuns.id, status: payrollRuns.status })
       .from(payrollRuns)
@@ -309,10 +346,11 @@ export async function getEmployeeDetail(tx: Tx, companyId: string, employeeId: s
   ]);
   const paramRecord: Record<string, string> = {};
   const today = todayISO();
-  const effective = [...paramRows]
-    .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))
-    .find((row) => row.effectiveFrom <= today && (row.effectiveTo === null || row.effectiveTo >= today));
-  if (effective) paramRecord[effective.key] = effective.value;
+  for (const row of [...paramRows].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))) {
+    if (row.effectiveFrom > today) continue;
+    if (row.effectiveTo !== null && row.effectiveTo < today) continue;
+    if (!(row.key in paramRecord)) paramRecord[row.key] = row.value;
+  }
   return {
     person,
     department: dept[0]?.name ?? null,
@@ -322,6 +360,7 @@ export async function getEmployeeDetail(tx: Tx, companyId: string, employeeId: s
     history,
     items,
     terminationReasons: getTerminationReasons(paramRecord),
+    manualBenefitReasons: getTerminationManualBenefitReasons(paramRecord),
     hasFinalRun: finalRuns.some((run) => run.status !== "void"),
     openAdvance: openAdvance.toFixed(2),
   };
@@ -391,6 +430,21 @@ export async function getPayrollPageData(tx: Tx, companyId: string) {
   return { staff, runs, items, advanceProposals, enrollmentsByEmployee, orgOptions };
 }
 
+/**
+ * HR-11: peta snapshot identitas per item run. Run lama tanpa baris
+ * snapshot tetap memakai join karyawan live sebagai fallback.
+ */
+function identitySnapshotsByItem(
+  lines: Array<{ itemId: string; code: string; basisSnapshot: Record<string, unknown> | null }>,
+) {
+  const result = new Map<string, ReturnType<typeof parseEmployeeIdentitySnapshot>>();
+  for (const line of lines) {
+    if (line.code !== EMPLOYEE_IDENTITY_LINE_CODE) continue;
+    result.set(line.itemId, parseEmployeeIdentitySnapshot(line.basisSnapshot));
+  }
+  return result;
+}
+
 export async function getPayrollRunDetail(tx: Tx, companyId: string, runId: string) {
   const [run] = await tx
     .select()
@@ -398,7 +452,7 @@ export async function getPayrollRunDetail(tx: Tx, companyId: string, runId: stri
     .where(and(eq(payrollRuns.companyId, companyId), eq(payrollRuns.id, runId)))
     .limit(1);
   if (!run) return null;
-  const items = await tx
+  const rawItems = await tx
     .select({
       id: payrollItems.id,
       employeeId: payrollItems.employeeId,
@@ -408,6 +462,7 @@ export async function getPayrollRunDetail(tx: Tx, companyId: string, runId: stri
       allowances: payrollItems.allowances,
       deductions: payrollItems.deductions,
       advanceDeduction: payrollItems.advanceDeduction,
+      loanDeduction: payrollItems.loanDeduction,
       net: payrollItems.net,
     })
     .from(payrollItems)
@@ -420,6 +475,15 @@ export async function getPayrollRunDetail(tx: Tx, companyId: string, runId: stri
     .select()
     .from(payrollItemLines)
     .where(and(eq(payrollItemLines.companyId, companyId), eq(payrollItemLines.runId, run.id)));
+  const identities = identitySnapshotsByItem(lines);
+  const items = rawItems.map((item) => {
+    const identity = identities.get(item.id);
+    return {
+      ...item,
+      employeeName: identity?.name ?? item.employeeName,
+      employeeCode: identity?.code ?? item.employeeCode,
+    };
+  }).sort((a, b) => (a.employeeName ?? "").localeCompare(b.employeeName ?? ""));
   return { run, items, lines };
 }
 
@@ -430,7 +494,7 @@ export async function getPayrollSlipData(tx: Tx, companyId: string, runId: strin
     .where(and(eq(payrollRuns.companyId, companyId), eq(payrollRuns.id, runId)))
     .limit(1);
   if (!run) return null;
-  const items = await tx
+  const rawItems = await tx
     .select({
       itemId: payrollItems.id,
       employeeId: payrollItems.employeeId,
@@ -442,6 +506,7 @@ export async function getPayrollSlipData(tx: Tx, companyId: string, runId: strin
       allowances: payrollItems.allowances,
       deductions: payrollItems.deductions,
       advanceDeduction: payrollItems.advanceDeduction,
+      loanDeduction: payrollItems.loanDeduction,
       net: payrollItems.net,
     })
     .from(payrollItems)
@@ -452,6 +517,17 @@ export async function getPayrollSlipData(tx: Tx, companyId: string, runId: strin
     .select()
     .from(payrollItemLines)
     .where(and(eq(payrollItemLines.companyId, companyId), eq(payrollItemLines.runId, run.id)));
+  const identities = identitySnapshotsByItem(lines);
+  const items = rawItems.map((item) => {
+    const identity = identities.get(item.itemId);
+    return {
+      ...item,
+      employeeName: identity?.name ?? item.employeeName,
+      employeeCode: identity?.code ?? item.employeeCode,
+      position: identity?.position !== undefined ? identity.position : item.position,
+      ptkpStatus: identity?.ptkpStatus !== undefined ? identity.ptkpStatus : item.ptkpStatus,
+    };
+  }).sort((a, b) => (a.employeeName ?? "").localeCompare(b.employeeName ?? ""));
   return { run, items, lines };
 }
 

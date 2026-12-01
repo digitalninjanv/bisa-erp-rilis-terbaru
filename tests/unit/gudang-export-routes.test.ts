@@ -63,6 +63,11 @@ vi.mock("@/server/inventory", () => ({
   },
 }));
 
+// SEC-09: setiap ekspor menulis audit; unit test route tidak memakai DB.
+vi.mock("@/server/audit-export", () => ({
+  auditDataExport: async () => undefined,
+}));
+
 import { GET as movementsRoute } from "@/app/api/export/movements/route";
 import { GET as purchaseOrdersRoute } from "@/app/api/export/purchase-orders/route";
 import { GET as receiptsRoute } from "@/app/api/export/receipts/route";

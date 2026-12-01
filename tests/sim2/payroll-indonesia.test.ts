@@ -24,7 +24,6 @@ import {
 import { withCompany, withCompanyReadOnly } from "@/db/tenant";
 import { createEmployeeAdvance } from "@/server/employee-advances";
 import {
-  getPayrollRecap,
   getYearToDateFigures,
   loadStatutoryConfig,
   seedPayrollIndonesiaDefaults,
@@ -35,6 +34,7 @@ import {
 } from "@/server/actions/hr/payroll";
 import { ensureFiscalPeriods } from "@/server/accounting";
 import { d } from "@/lib/money";
+import { EMPLOYEE_IDENTITY_LINE_CODE, getPayrollRecap } from "@/server/hr";
 import { wipeCompanyFixture } from "../helpers/wipe-company";
 
 /**
@@ -253,7 +253,12 @@ describe("S2 Payroll Indonesia — integrasi dd01", () => {
     const item = await itemFor(runId, F.emp["EMP-G"]);
     expectMoney(item.net, 3_900_000);
     const lines = await linesFor(runId, F.emp["EMP-G"]);
-    expect(lines.size).toBe(0);
+    // HR-11: snapshot identitas selalu ada; yang tidak boleh ada adalah
+    // baris statutory/PPh pada payroll generik.
+    expect(lines.has(EMPLOYEE_IDENTITY_LINE_CODE)).toBe(true);
+    expect(
+      [...lines.values()].filter((line) => line.code !== EMPLOYEE_IDENTITY_LINE_CODE),
+    ).toHaveLength(0);
     const { lines: journal } = await journalLinesFor(runId);
     const totalDebit = journal.reduce((acc, line) => acc.plus(d(line.debit)), d(0));
     expectMoney(totalDebit.toFixed(4), 4_000_000);

@@ -5,7 +5,6 @@ import { withCompanyReadOnly } from "@/db/tenant";
 import { fiscalPeriods } from "@/db/schema";
 import { getAccountMap, listPostableAccounts } from "@/server/accounting";
 import { getJournalDetail } from "@/server/reports";
-import { listCustomers, listSuppliers } from "@/server/catalog";
 import { requirePermissionPage } from "@/lib/session";
 import { todayISO } from "@/lib/format";
 import { PageHeader } from "@/components/blocks/page-header";
@@ -26,13 +25,10 @@ export default async function NewJournalPage({
     typeof params.from === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.from)
       ? params.from
       : null;
-  const { accounts, mappedAccounts, periods, customers, suppliers, copied } = await withCompanyReadOnly(ctx.company.id, async (tx) => {
-    const [postable, mappings, customerRows, supplierRows, periodRows, copiedJournal] = await Promise.all([
+  const { accounts, mappedAccounts, periods, copied } = await withCompanyReadOnly(ctx.company.id, async (tx) => {
+    const [postable, mappings, periodRows, copiedJournal] = await Promise.all([
       listPostableAccounts(tx, ctx.company.id),
       getAccountMap(tx, ctx.company.id),
-      // A-21 (R3-09): daftar pihak untuk pemilih tag baris jurnal.
-      listCustomers(tx, ctx.company.id),
-      listSuppliers(tx, ctx.company.id),
       // FIX-P1 Tahap 5 (AK5-03): status periode dimuat dari server agar
       // formulir bisa memperingatkan SEBELUM submit, bukan sesudahnya
       // lewat toast error PERIOD_CLOSED.
@@ -47,8 +43,6 @@ export default async function NewJournalPage({
       accounts: postable,
       mappedAccounts: mappings,
       periods: periodRows,
-      customers: customerRows,
-      suppliers: supplierRows,
       copied: copiedJournal,
     };
   });
@@ -77,8 +71,6 @@ export default async function NewJournalPage({
         mappedAccounts={mappedAccounts}
         periods={periods}
         currentYear={new Date().getFullYear()}
-        customers={customers}
-        suppliers={suppliers}
         copyFrom={copied?.entry.number}
         initialDescription={copied?.entry.description ?? ""}
         initialLines={copied ? copyJournalLines(copied.lines) : undefined}

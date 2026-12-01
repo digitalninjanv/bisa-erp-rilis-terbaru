@@ -16,8 +16,13 @@ import {
   rejectStockAdjustmentAction,
 } from "@/server/actions/inventory/penyesuaian";
 import { approveOpnameAction, rejectOpnameAction } from "@/server/actions/inventory/opname";
+import {
+  approvePurchaseOrderAction,
+  rejectPurchaseOrderAction,
+} from "@/server/actions/purchasing";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { EmptyState } from "@/components/blocks/empty-state";
+import { formatIDR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /**
@@ -43,7 +48,14 @@ import { cn } from "@/lib/utils";
  * ≥3 karakter). Baris yang sudah diputuskan hilang dari daftar lokal
  * dan halaman disegarkan.
  */
-export type ApprovalKind = "leave" | "overtime" | "claim" | "purchase_request" | "stock_adjustment" | "opname";
+export type ApprovalKind =
+  | "leave"
+  | "overtime"
+  | "claim"
+  | "purchase_request"
+  | "purchase_order"
+  | "stock_adjustment"
+  | "opname";
 
 export type ApprovalItem = {
   /** Id entitas sumber (uuid) — diteruskan apa adanya ke aksinya. */
@@ -66,13 +78,19 @@ export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   overtime: "Lembur",
   claim: "Klaim",
   purchase_request: "Permintaan pembelian",
+  purchase_order: "Pesanan pembelian",
   stock_adjustment: "Penyesuaian stok",
   opname: "Stok opname",
 };
 
 type ActionResult = { ok: boolean; message?: string };
 
-async function decideApproval(item: ApprovalItem, approve: boolean, note: string): Promise<ActionResult> {
+async function decideApproval(
+  item: ApprovalItem,
+  approve: boolean,
+  note: string,
+  opts?: { reconcileDrift?: boolean },
+): Promise<ActionResult> {
   const trimmed = note.trim();
   switch (item.kind) {
     case "leave":
@@ -83,13 +101,17 @@ async function decideApproval(item: ApprovalItem, approve: boolean, note: string
       return decideReimbursementClaimAction({ id: item.id, approve, note: trimmed || undefined });
     case "purchase_request":
       return decidePurchaseRequestAction({ requestId: item.id, approve, note: trimmed || undefined });
+    case "purchase_order":
+      return approve
+        ? approvePurchaseOrderAction({ id: item.id })
+        : rejectPurchaseOrderAction({ id: item.id, reason: trimmed });
     case "stock_adjustment":
       return approve
         ? approveStockAdjustmentAction({ id: item.id })
         : rejectStockAdjustmentAction({ id: item.id, reason: trimmed });
     case "opname":
       return approve
-        ? approveOpnameAction({ id: item.id })
+        ? approveOpnameAction({ id: item.id, reconcileDrift: opts?.reconcileDrift })
         : rejectOpnameAction({ id: item.id, reason: trimmed });
   }
 }
@@ -111,8 +133,18 @@ export function ApprovalInbox({
   const [rows, setRows] = useState(items);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<ApprovalItem | null>(null);
+  const [driftConfirm, setDriftConfirm] = useState<{ item: ApprovalItem; message: string } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+
+  const selectedRows = rows.filter((row) => selectedIds.has(row.id));
+  const selectedTotal = selectedRows.reduce((total, row) => {
+    if (!row.amount) return total;
+    const value = Number(row.amount.replace(/[^\d,-]/g, "").replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(value) ? total + value : total;
+  }, 0);
+  const hasAmount = selectedRows.some((row) => row.amount);
 
   function toggleAll() {
     if (selectedIds.size === rows.length) {
@@ -157,12 +189,27 @@ export function ApprovalInbox({
     }
   }
 
-  async function run(item: ApprovalItem, approve: boolean, note: string) {
+  async function run(
+    item: ApprovalItem,
+    approve: boolean,
+    note: string,
+    opts?: { reconcileDrift?: boolean },
+  ) {
     setBusyId(item.id);
-    const result = await decideApproval(item, approve, note);
+    const result = await decideApproval(item, approve, note, opts);
     setBusyId(null);
     setRejecting(null);
+    setDriftConfirm(null);
     if (!result.ok) {
+      if (
+        approve &&
+        item.kind === "opname" &&
+        !opts?.reconcileDrift &&
+        result.message?.includes("Stok berubah setelah hitung opname")
+      ) {
+        setDriftConfirm({ item, message: result.message });
+        return;
+      }
       toast.error(result.message ?? "Keputusan gagal disimpan.");
       return;
     }
@@ -203,15 +250,15 @@ export function ApprovalInbox({
                 type="button"
                 onClick={() => setSelectedIds(new Set())}
                 disabled={bulkBusy}
-                className="inline-flex h-8 items-center rounded-md border border-border px-2.5 text-[11px] font-medium transition-colors hover:bg-muted"
+                className="inline-flex h-11 items-center rounded-md border border-border px-2.5 text-[11px] font-medium transition-colors hover:bg-muted lg:h-9"
               >
                 Batal pilihan
               </button>
               <button
                 type="button"
-                onClick={() => void bulkApprove()}
+                onClick={() => setBulkConfirmOpen(true)}
                 disabled={bulkBusy}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                className="inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 lg:h-9"
               >
                 <Check className="size-3.5" />
                 {bulkBusy ? "Memproses…" : `Setujui terpilih (${selectedIds.size})`}
@@ -279,7 +326,7 @@ export function ApprovalInbox({
                   type="button"
                   disabled={busyId === item.id}
                   onClick={() => void run(item, true, "")}
-                  className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                  className="inline-flex h-11 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 lg:h-9"
                 >
                   {busyId === item.id ? "…" : "Setujui"}
                 </button>
@@ -287,7 +334,7 @@ export function ApprovalInbox({
                   type="button"
                   disabled={busyId === item.id}
                   onClick={() => setRejecting(item)}
-                  className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[12px] font-medium transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                  className="inline-flex h-11 items-center rounded-md border border-border px-3 text-[12px] font-medium transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50 lg:h-9"
                 >
                   Tolak
                 </button>
@@ -296,6 +343,45 @@ export function ApprovalInbox({
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={bulkConfirmOpen}
+        title={`Setujui ${selectedRows.length} pengajuan sekaligus?`}
+        description={
+          <div className="space-y-2">
+            <p>
+              {selectedRows.length} pengajuan akan disetujui dalam satu klik
+              {hasAmount ? (
+                <>
+                  {" "}dengan total nilai{" "}
+                  <strong className="num text-foreground">{formatIDR(selectedTotal)}</strong>
+                </>
+              ) : null}
+              . Periksa daftar berikut sebelum melanjutkan.
+            </p>
+            <ul className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-border bg-muted/30 p-2 text-[11px]">
+              {selectedRows.map((item) => (
+                <li key={`${item.kind}-${item.id}`} className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+                  <span className="min-w-0">
+                    <span className="font-medium text-foreground">{APPROVAL_KIND_LABELS[item.kind]}</span>
+                    {" · "}
+                    {item.requester}
+                  </span>
+                  <span className="num shrink-0 font-medium text-foreground">
+                    {item.amount ?? "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        }
+        confirmLabel={`Setujui ${selectedRows.length} pengajuan`}
+        busy={bulkBusy}
+        onConfirm={() => {
+          setBulkConfirmOpen(false);
+          void bulkApprove();
+        }}
+        onCancel={() => setBulkConfirmOpen(false)}
+      />
       <ConfirmDialog
         open={rejecting !== null}
         title={
@@ -317,6 +403,21 @@ export function ApprovalInbox({
           if (rejecting) void run(rejecting, false, reason);
         }}
         onCancel={() => setRejecting(null)}
+      />
+      <ConfirmDialog
+        open={driftConfirm !== null}
+        title="Stok berubah saat toko tetap buka"
+        description={
+          driftConfirm
+            ? `${driftConfirm.message} Jika transaksi kasir/penerimaan baru saja berjalan, Anda tetap dapat menyetujui agar selisih fisik diterapkan di atas mutasi terbaru.`
+            : ""
+        }
+        confirmLabel="Setujui & terapkan selisih"
+        busy={driftConfirm ? busyId === driftConfirm.item.id : false}
+        onConfirm={() => {
+          if (driftConfirm) void run(driftConfirm.item, true, "", { reconcileDrift: true });
+        }}
+        onCancel={() => setDriftConfirm(null)}
       />
     </section>
   );

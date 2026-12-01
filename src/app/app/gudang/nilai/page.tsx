@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/blocks/page-header";
 import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { Pagination } from "@/components/blocks/pagination";
 import { DataList, DataListToolbar, dataListFilterClass } from "@/components/blocks/data-list";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { EmptyState } from "@/components/blocks/empty-state";
 
 export const metadata = { title: "Nilai persediaan" };
@@ -161,7 +162,28 @@ export default async function InventoryValuePage({
           />
         }
       >
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-border/70 lg:hidden">
+          {visibleItems.map((row) => (
+            <div key={row.productId} className="space-y-1.5 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Link href={`/app/gudang/produk/${row.productId}`} className="block truncate text-[13px] font-semibold hover:underline">
+                    {row.name}
+                  </Link>
+                  <p className="num text-[11px] text-muted-foreground">{row.sku} · {row.category}</p>
+                </div>
+                <span className={`num shrink-0 text-[13px] font-semibold ${d(row.qty).lte(row.minStock) ? "text-destructive" : ""}`}>
+                  {formatQty(row.qty)} {row.unit}
+                </span>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                {canSeeCost ? <span className="num">Nilai {formatIDR(row.value)}</span> : null}
+                <span className="num">Potensi {formatIDR(row.potential)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <TableScroll label="Tabel nilai persediaan" className="hidden lg:block">
           <table className="data-table">
             <thead>
               <tr>
@@ -207,7 +229,7 @@ export default async function InventoryValuePage({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </DataList>
     </div>
   );

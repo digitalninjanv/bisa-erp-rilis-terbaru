@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { and, eq, ilike, or } from "drizzle-orm";
 import { z } from "zod";
+import { customers, suppliers } from "@/db/schema";
 import { withCompany, withCompanyReadOnly } from "@/db/tenant";
 import { getSettings, listWarehouses, pickDefaultWarehouseId } from "@/server/catalog";
 import {
@@ -14,7 +16,7 @@ import {
   type BulkProductSelection,
   type PartyKind,
 } from "@/server/master-data";
-import { requirePermissionInModule } from "@/lib/session";
+import { requireAuth, requirePermissionInModule } from "@/lib/session";
 import { AppError, guard } from "@/lib/errors";
 import { can } from "@/lib/permissions";
 import { parseInput } from "@/lib/action-validation";
@@ -27,6 +29,78 @@ import type { Tx } from "@/db";
  * Operasi massal WAJIB dua langkah: pratinjau (tanpa menulis) lalu
  * terapkan dengan konfirmasi eksplisit.
  */
+
+const partySearchSchema = z.object({
+  kind: z.enum(["supplier", "customer"]),
+  q: z.string().trim().max(80).optional(),
+  /** Ambil satu pihak berdasarkan id (label pilihan yang sudah tersimpan). */
+  id: z.string().uuid().optional(),
+});
+
+/**
+ * UX-01 (audit 2026-11-30): pencarian pihak server-side untuk
+ * combobox — maksimal 20 baris, tidak pernah mengirim seluruh master
+ * pemasok/pelanggan ke browser.
+ */
+export async function searchPartiesAction(input: z.input<typeof partySearchSchema>) {
+  return guard(async () => {
+    const data = parseInput(partySearchSchema, input);
+    const ctx = await requireAuth();
+    const allowed =
+      can(ctx, "inventory.view") ||
+      can(ctx, "accounting.view") ||
+      can(ctx, "accounting.post");
+    if (!allowed) {
+      throw new AppError(
+        "FORBIDDEN",
+        "Pencarian pemasok/pelanggan memerlukan akses Gudang atau Akuntansi.",
+      );
+    }
+    const term = data.q?.trim();
+    return withCompanyReadOnly(ctx.company.id, async (tx) => {
+      if (data.kind === "supplier") {
+        return tx
+          .select({ id: suppliers.id, code: suppliers.code, name: suppliers.name })
+          .from(suppliers)
+          .where(
+            and(
+              eq(suppliers.companyId, ctx.company.id),
+              eq(suppliers.isActive, true),
+              data.id ? eq(suppliers.id, data.id) : undefined,
+              term
+                ? or(
+                    ilike(suppliers.name, `%${term}%`),
+                    ilike(suppliers.code, `%${term}%`),
+                    ilike(suppliers.phone, `%${term}%`),
+                  )
+                : undefined,
+            ),
+          )
+          .orderBy(suppliers.name)
+          .limit(20);
+      }
+      return tx
+        .select({ id: customers.id, code: customers.code, name: customers.name })
+        .from(customers)
+        .where(
+          and(
+            eq(customers.companyId, ctx.company.id),
+            eq(customers.isActive, true),
+            data.id ? eq(customers.id, data.id) : undefined,
+            term
+              ? or(
+                  ilike(customers.name, `%${term}%`),
+                  ilike(customers.code, `%${term}%`),
+                  ilike(customers.phone, `%${term}%`),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(customers.name)
+        .limit(20);
+    });
+  });
+}
 
 async function resolveWarehouseId(
   tx: Tx,

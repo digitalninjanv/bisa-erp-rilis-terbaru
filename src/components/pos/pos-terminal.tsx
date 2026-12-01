@@ -27,9 +27,7 @@ import { defaultDueDate, useTerminalCheckout } from "@/components/pos/terminal/u
 import { ProductCatalog } from "@/components/pos/terminal/product-catalog";
 import type { CompletedSaleInfo } from "@/components/pos/terminal/checkout-success-modal";
 import { PosPrintQueue } from "@/components/pos/terminal/pos-print-queue";
-import {
-  addCartLine, changeCartLinePackaging, setCartLineDiscount, setCartLineQty, setCartLineSerial,
-} from "@/components/pos/terminal/cart-lines";
+import { addCartLine, changeCartLinePackaging, setCartLineDiscount, setCartLinePromotion, setCartLineQty, setCartLineSerial } from "@/components/pos/terminal/cart-lines";
 import { PosCheckoutWorkspace } from "@/components/pos/terminal/pos-checkout-workspace";
 import { TerminalMobileSurfaces } from "@/components/pos/terminal/terminal-mobile-surfaces";
 import { PaymentDialog } from "@/components/pos/terminal/payment-dialog";
@@ -46,6 +44,7 @@ export function PosTerminal({
   debtMethod, initialProducts, qrisImage, groups, sessionOpen, sessionId = null,
   heldCount, resumeId, prefillCreditNumber = null, posOfflineEnabled = false, offlineTaxRate = 0,
   offlineRoundingMode = "none", receivableDefaultTermDays = 7, reservations = [], promotions = [],
+  canDiscount = false, posDiscountThresholdPercent = 10,
   allowNegativeStock = false, receiptProfile,
 }: PosTerminalProps) {
   const storageKey = cartStorageKey(companyId, userId);
@@ -135,6 +134,8 @@ export function PosTerminal({
       JSON.stringify({
         warehouseId: selectedWarehouse,
         groupId,
+        // POS-05: ikatan kelompok harga bergantung pada pelanggan.
+        customerId: customer?.id ?? null,
         // FIX-GDG Tahap 4 (butir b): reservasi mengubah hasil quote
         // (domain mengecualikan stok tereservasi ini dari pengurangan
         // stok bebas) — wajib masuk sidik agar quote diperbarui.
@@ -147,10 +148,12 @@ export function PosTerminal({
           qty: line.qty,
           discountType: line.discountType ?? null,
           discountValue: line.discountValue ?? 0,
+          promotionId: line.promotionId ?? null,
+          promotionVersion: line.promotionVersion ?? null,
           serialNumbers: (line.serialNumbers ?? []).map((value) => value.trim()),
         })),
       }),
-    [cart, selectedWarehouse, groupId, reservationId],
+    [cart, selectedWarehouse, groupId, customer?.id, reservationId],
   );
 
   // ARS2-01: hook stabil (persistensi, quote, tahanan, offline); urutan efek dipertahankan.
@@ -204,14 +207,15 @@ export function PosTerminal({
         : null,
       priceRules: g?.priceRules, taxRate: offlineTaxRate,
       companyRoundingMode: offlineRoundingMode,
+      promotions,
     };
-  }, [posOfflineEnabled, groups, groupId, cache, offlineTaxRate, offlineRoundingMode]);
+  }, [posOfflineEnabled, groups, groupId, cache, offlineTaxRate, offlineRoundingMode, promotions]);
 
   const {
     quote, quoting, quoteError, quoteBusy, quoteLine, setQuoteResult, setQuoteNonce,
   } = useQuote({
-    cart, selectedWarehouse, groupId, reservationId, cartSignature,
-    serialIncomplete, setCache, offlineQuote: offlineQuotePayload,
+    cart, selectedWarehouse, groupId, customerId: customer?.id ?? null,
+    reservationId, cartSignature, serialIncomplete, setCache, offlineQuote: offlineQuotePayload,
   });
   const total = quote?.total ?? 0;
   const clearQuoteForResume = useCallback(() => setQuoteResult(null), [setQuoteResult]);
@@ -440,6 +444,7 @@ export function PosTerminal({
   const setSerial = (key: string, idx: number, val: string) => setCart((c) => setCartLineSerial(c, key, idx, val));
   const setLinePackaging = (key: string, packId: string | null) => setCart((c) => changeCartLinePackaging(c, key, packId));
   const setLineDiscount = (key: string, t: "percent" | "nominal" | null, v: number) => setCart((c) => setCartLineDiscount(c, key, t, v));
+  const setLinePromotion = (key: string, promotion: import("@/lib/pos/promotions").PromotionRule | null) => setCart((c) => setCartLinePromotion(c, key, promotion));
 
   const {
     mixedPlan,
@@ -480,7 +485,8 @@ export function PosTerminal({
     cart, cartSignature, cartLoaded, sessionOpen, mode, singleMethod, single, cashTendered, entries, methodById,
     outstanding, debtActive, debtAmount, customer, dueDate, total, quote, cache, posOfflineEnabled,
     reservationId, selectedWarehouse, groupId, storageKey, sessionId, userId, companyId, receiptProfile,
-    receivableDefaultTermDays, appliedCredit, setCart, setCustomer,
+    receivableDefaultTermDays, canDiscount, discountThresholdPercent: posDiscountThresholdPercent,
+    allowNegativeStock, appliedCredit, setCart, setCustomer,
     setCustomerQuery, setCustomerResults, setDueDate, resetCredit, resetPaymentInputs, setGroupId,
     setQuoteResult,
     heldSaleId, setHeldSaleId, setHeldTotal, setLastSale, setReservationId, setQueuedCount,
@@ -625,7 +631,7 @@ export function PosTerminal({
 
   const selectedGroup = groups.find((g) => g.id === groupId);
   const { availablePromotions, applyPromotion } = useTerminalPromotions({
-    promotions, cart, cache, quoteLine, setLineDiscount,
+    promotions, cart, cache, quoteLine, setLinePromotion,
   });
 
   const actionTheme = POS_ACTION_THEMES[display.actionTheme] ?? POS_ACTION_THEMES.accurate;

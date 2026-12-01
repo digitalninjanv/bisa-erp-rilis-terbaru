@@ -51,9 +51,26 @@ export async function applyStockMovement(
   }
   // All stock writers use product -> on-hand lock order. Checkout takes
   // this same product lock before reading the cost snapshot.
-  const [costProduct] = await tx.select({ costPrice: products.costPrice }).from(products)
-    .where(and(eq(products.companyId, input.companyId), eq(products.id, input.productId))).for("update");
+  const [costProduct] = await tx
+    .select({
+      costPrice: products.costPrice,
+      name: products.name,
+      trackStock: products.trackStock,
+    })
+    .from(products)
+    .where(and(eq(products.companyId, input.companyId), eq(products.id, input.productId)))
+    .for("update");
   if (!costProduct) throw new AppError("NOT_FOUND", "Produk mutasi stok tidak ditemukan.");
+  // GUD-01: dokumen stok tidak boleh membuat saldo untuk jasa/non-persediaan.
+  // Jalur POS sudah melewati produk ini; guard di sini menutup penerimaan,
+  // penyesuaian, transfer, opname, retur, dan pemanggil domain lain.
+  if (!costProduct.trackStock) {
+    throw new AppError(
+      "VALIDATION",
+      `${costProduct.name} adalah produk non-persediaan/jasa dan tidak dapat mengubah stok. ` +
+        "Gunakan pembelian jasa/beban atau ubah jenis produk menjadi produk persediaan bila memang dilacak.",
+    );
+  }
 
   await tx
     .insert(stockOnHand)
@@ -385,13 +402,24 @@ export async function assertWarehouseOwned(
   companyId: string,
   warehouseId: string,
   label = "Gudang",
+  options: { requireActive?: boolean } = {},
 ): Promise<void> {
   const [row] = await tx
-    .select({ id: warehouses.id })
+    .select({ id: warehouses.id, isActive: warehouses.isActive, name: warehouses.name })
     .from(warehouses)
     .where(and(eq(warehouses.companyId, companyId), eq(warehouses.id, warehouseId)))
     .limit(1);
   if (!row) throw new AppError("VALIDATION", `${label} tidak ditemukan di perusahaan ini.`);
+  // GUD-22: gudang nonaktif tidak boleh menerima dokumen baru. Transfer
+  // keluar tetap diizinkan (requireActive=false di sisi asal) agar stok
+  // yang tersisa di gudang lama masih bisa dikuras ke gudang aktif.
+  if (options.requireActive !== false && !row.isActive) {
+    throw new AppError(
+      "VALIDATION",
+      `${label} ${row.name} sedang nonaktif dan tidak dapat dipakai untuk dokumen baru. ` +
+        "Aktifkan kembali gudang atau pilih gudang aktif lain.",
+    );
+  }
 }
 
 

@@ -246,7 +246,10 @@ export async function reverseYearEndClosingAction(input: {
     const data = parseInput(
       z.object({
         year: z.number().int().min(2000).max(2100),
-        reason: z.string().trim().max(200).optional(),
+        // ACC-05: alasan wajib untuk tahun terkunci — ditegakkan domain
+        // bersama peran owner, karena hanya domain yang tahu status
+        // periode tahun itu.
+        reason: z.string().trim().min(3).max(200).optional(),
       }),
       input,
     );
@@ -256,6 +259,7 @@ export async function reverseYearEndClosingAction(input: {
         year: data.year,
         userId: ctx.user.id,
         reason: data.reason,
+        actorRole: ctx.role,
       }),
     );
     revalidatePath("/app/akuntansi");

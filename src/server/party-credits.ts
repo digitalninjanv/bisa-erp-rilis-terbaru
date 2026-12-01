@@ -5,6 +5,7 @@ import {
   partyCredits,
   suppliers,
 } from "@/db/schema";
+import { syncSupplierReturnClaimFromCredit } from "@/server/supplier-returns/claim-sync";
 import { AppError } from "@/lib/errors";
 import { d, toDb, type Decimal, type MoneyInput } from "@/lib/money";
 import { getAccountId } from "@/server/accounting";
@@ -47,6 +48,8 @@ export function partyCreditMappingKey(partyType: PartyCreditPartyType): string {
 export function partyCreditRemaining(credit: Pick<PartyCreditRow, "amount" | "usedAmount">): Decimal {
   return d(credit.amount).minus(d(credit.usedAmount));
 }
+
+
 
 /**
  * Terbitkan dokumen kredit pihak. Jurnalnya diposting pemanggil
@@ -189,6 +192,7 @@ export async function consumePartyCredit(
     .update(partyCredits)
     .set({ usedAmount: toDb(used), status: settled ? "settled" : "open" })
     .where(and(eq(partyCredits.companyId, input.companyId), eq(partyCredits.id, input.credit.id)));
+  await syncSupplierReturnClaimFromCredit(tx, input.credit, d(input.amount), "consume");
   await writeAudit(tx, {
     companyId: input.companyId,
     userId: input.userId,
@@ -231,6 +235,12 @@ export async function restorePartyCreditUsage(
       status: nextUsed.gte(d(credit.amount)) ? "settled" : "open",
     })
     .where(and(eq(partyCredits.companyId, input.companyId), eq(partyCredits.id, credit.id)));
+  await syncSupplierReturnClaimFromCredit(
+    tx,
+    credit,
+    d(input.payment.amount),
+    "restore",
+  );
   await writeAudit(tx, {
     companyId: input.companyId,
     userId: input.userId,

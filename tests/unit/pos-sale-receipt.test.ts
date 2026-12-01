@@ -130,3 +130,27 @@ it("menandai nota retur dan void pada HTML/ESC/POS", () => {
   expect(renderReceiptHtml({ ...base, saleStatus: "voided", voidReason: "Salah input" })).toContain("VOID");
   expect(Buffer.from(formatReceiptToEscPos({ ...base, saleStatus: "voided", voidReason: "Salah input" })).toString("latin1")).toContain("VOID");
 });
+
+it("merender QR code pada HTML nota instan bila showQr aktif dan qrDataUrl valid", () => {
+  const base: ReceiptData = {
+    companyName: "Bisa Minimarket",
+    saleNumber: "INV-2026-00099",
+    date: "1 Des 2026",
+    lines: [],
+    subtotal: 0,
+    total: 0,
+    payments: [],
+    change: 0,
+    paperWidth: "58mm",
+  };
+  const withQr = renderReceiptHtml({
+    ...base,
+    showQr: true,
+    qrDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==",
+  });
+  expect(withQr).toContain('<div class="qr"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="');
+  expect(withQr).toContain("INV-2026-00099");
+
+  expect(renderReceiptHtml({ ...base, showQr: false, qrDataUrl: "data:image/png;base64,ABC" })).not.toContain('<div class="qr">');
+  expect(renderReceiptHtml({ ...base, showQr: true, qrDataUrl: "javascript:alert(1)" })).not.toContain('<div class="qr">');
+});

@@ -14,6 +14,8 @@ export function offlinePayloadLines(item: OfflineSalePayload) {
     qty: line.qty,
     discountType: line.discountType ?? null,
     discountValue: line.discountValue ?? 0,
+    promotionId: line.promotionId ?? null,
+    promotionVersion: line.promotionVersion ?? null,
     serialNumbers: line.serialNumbers,
     unitPrice: line.unitPrice,
     packagingId: line.packagingId ?? null,

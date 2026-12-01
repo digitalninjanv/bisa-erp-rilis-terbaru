@@ -147,9 +147,12 @@ export async function opnameCountPreviewAction(
   });
 }
 
-const opnameDecisionSchema = z.object({ id: z.string().uuid() });
+const opnameDecisionSchema = z.object({
+  id: z.string().uuid(),
+  reconcileDrift: z.boolean().optional(),
+});
 
-/** Batch 1 Gudang (F-02): setujui opname pending (maker ≠ checker). */
+/** Batch 1 Gudang (F-02): setujui opname pending (maker ≠ checker, kecuali owner/admin). */
 export async function approveOpnameAction(input: z.input<typeof opnameDecisionSchema>) {
   return guard(async () => {
     const ctx = await requirePermissionInModule("inventory.manage", "gudang");
@@ -158,7 +161,9 @@ export async function approveOpnameAction(input: z.input<typeof opnameDecisionSc
       approveOpname(tx, {
         companyId: ctx.company.id,
         userId: ctx.user.id,
+        userRole: ctx.role,
         documentId: data.id,
+        reconcileDrift: data.reconcileDrift,
       }),
     );
     revalidatePath("/app/gudang/opname");

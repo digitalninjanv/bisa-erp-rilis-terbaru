@@ -328,7 +328,17 @@ export async function postOfflineReviewItem(
 
   const dates = await resolvePostingDates(tx, input.companyId, item);
   const snapshotTotal = snapshotTotalOf(item);
+  // POS-08 (audit 2026-11-30): penyelesaian pada harga struk offline
+  // hanya sah bila SETIAP baris membawa snapshot harga satuan. Satu
+  // baris tanpa snapshot berarti total pembanding tidak lengkap — item
+  // ditolak, bukan diposting pada harga master yang berbeda.
   const hasFrozenPrices = item.lines.every((line) => line.unitPrice != null);
+  if (!hasFrozenPrices) {
+    throw new AppError(
+      "VALIDATION",
+      "Snapshot harga struk offline tidak lengkap (ada baris tanpa harga satuan). Penyelesaian pada harga struk tidak dapat dilakukan untuk item ini; tangani manual atau buang dengan catatan.",
+    );
+  }
 
   const sale = await tx.transaction(async (sp) => {
     const posted = await createSale(sp as Tx, {
@@ -347,11 +357,13 @@ export async function postOfflineReviewItem(
       canDiscount: originCanDiscount,
       sessionId: targetSession.id,
       offlineSettlement: closedSettlement ? { overageLimit } : undefined,
-      frozenPrices: hasFrozenPrices || undefined,
+      frozenPrices: true,
+      // POS-08: selalu bandingkan total posted dengan total struk.
+      expectedTotal: snapshotTotal,
       allowInactiveProducts: true,
       notes: `Penyelesaian offline dari peninjauan: transaksi asli ${item.date} oleh kasir asal; diposting ${dates.postingDate} oleh peninjau.`,
     });
-    if (hasFrozenPrices && !d(posted.total).eq(d(snapshotTotal))) {
+    if (!d(posted.total).eq(d(snapshotTotal))) {
       throw new AppError(
         "VALIDATION",
         `Total penyelesaian ${formatIDR(posted.total)} tidak sama dengan total struk offline ${formatIDR(snapshotTotal)} — kemungkinan tarif pajak atau aturan pembulatan berubah sejak transaksi. Item tetap di peninjauan.`,

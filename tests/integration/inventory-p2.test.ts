@@ -544,6 +544,12 @@ describe("GD-P2-10 / D-4 canonical low-stock definition", () => {
         q: product.sku,
         lowStock: true,
       });
+      const listAll = await listProducts(tx, {
+        companyId: ORG_ID,
+        warehouseId: "__all__",
+        q: product.sku,
+        lowStock: true,
+      });
       const valuationDefault = await getInventoryValuation(tx, ORG_ID, warehouse.id);
       const valuationOther = await getInventoryValuation(tx, ORG_ID, other.id);
       const valuationPage = await getInventoryValuation(tx, ORG_ID, warehouse.id, {
@@ -559,7 +565,15 @@ describe("GD-P2-10 / D-4 canonical low-stock definition", () => {
       expect(valuationPage.totalQty).toBe(valuationDefault.totalQty);
       expect(valuationPage.totalValue).toBe(valuationDefault.totalValue);
       expect(valuationPage.totalPotential).toBe(valuationDefault.totalPotential);
-      return { product, listDefault, listOther, valuationDefault, valuationOther, valuationPage };
+      return {
+        product,
+        listDefault,
+        listOther,
+        listAll,
+        valuationDefault,
+        valuationOther,
+        valuationPage,
+      };
     });
 
     // Default warehouse displays 3 <= minStock 10: low there.
@@ -570,6 +584,9 @@ describe("GD-P2-10 / D-4 canonical low-stock definition", () => {
     // The other warehouse displays 20 > 10: not low there, even though the
     // product is low elsewhere. One canonical rule, applied per page figure.
     expect(outcome.listOther.rows.map((r) => r.id)).not.toContain(outcome.product.id);
+    // GUD-15: scope "Semua gudang" memakai agregat 23 > 10 — sama dengan
+    // angka kartu dashboard, bukan angka gudang default.
+    expect(outcome.listAll.rows.map((r) => r.id)).not.toContain(outcome.product.id);
     expect(
       outcome.valuationOther.lowStock.map((r) => r.productId),
     ).not.toContain(outcome.product.id);

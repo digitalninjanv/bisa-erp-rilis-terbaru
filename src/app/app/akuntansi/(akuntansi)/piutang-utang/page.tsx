@@ -327,6 +327,7 @@ export default async function ReceivablePayablePage({
                         </div>
                         <p className="text-[10px] text-muted-foreground">
                           {formatDate(row.date)}
+                          {!isReceivable && row.reference ? ` · faktur ${row.reference}` : null}
                           {journalHref ? (
                             <>
                               {" · "}
@@ -362,6 +363,7 @@ export default async function ReceivablePayablePage({
                                 withholdingEnabled={Boolean(data.settings?.withholdingEnabled)}
                                 canWriteOff={canWriteOff}
                                 writeOffMaxAmount={data.settings?.writeoffMaxAmount ?? "0"}
+                                preferenceScope={`${ctx.company.id}:${ctx.user.id}`}
                               />
                             ) : (
                               <Link
@@ -461,7 +463,10 @@ export default async function ReceivablePayablePage({
                 </span>
                 <span className="num ml-auto text-[12px] font-semibold">{formatIDR(row.amount)}</span>
                 <StatusBadge status={row.status} />
-                {canWriteOff && row.status !== "void" ? (
+                {canWriteOff &&
+                row.status !== "void" &&
+                (row.type !== "receivable" ||
+                  (row.saleStatus === "completed" && !row.hasPostedReturn)) ? (
                   <PartyPaymentVoidButton
                     paymentId={row.id}
                     number={row.number}

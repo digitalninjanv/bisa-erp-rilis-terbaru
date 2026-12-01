@@ -220,8 +220,8 @@ export function ProductForm({
         onClick={() => setOpen(true)}
         className={
           product
-            ? "inline-flex h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted lg:h-8"
-            : "inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-8"
+            ? "inline-flex h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted lg:h-9"
+            : "inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-9"
         }
       >
         {product ? <Save className="size-3.5" /> : <Plus className="size-3.5" />}
@@ -308,7 +308,7 @@ export function ProductForm({
                     aria-label="Harga beli (HPP)"
                     className="h-9 px-2.5 text-[12px]"
                   />
-                  <span className="block text-[10px] leading-4 text-muted-foreground">
+                  <span className="block text-[11px] leading-4 text-muted-foreground">
                     {product?.id
                       ? "Dihitung otomatis oleh mutasi stok Moving Average (AVCO). Nilai historis dijaga oleh sistem."
                       : "Harga pokok awal produk sebelum ada mutasi penerimaan."}
@@ -325,7 +325,7 @@ export function ProductForm({
                   className="h-9 px-2.5 text-[12px]"
                 />
                 {priceLocked ? (
-                  <span className="block text-[10px] leading-4 text-muted-foreground">
+                  <span className="block text-[11px] leading-4 text-muted-foreground">
                     Harga terkunci: mengubah harga jual &amp; harga pokok memerlukan izin &ldquo;Ubah harga produk&rdquo; (manajer ke atas). Field lain tetap dapat diubah.
                   </span>
                 ) : null}
@@ -366,7 +366,7 @@ export function ProductForm({
                     >
                       Hitung harga jual
                     </button>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-[11px] text-muted-foreground">
                       Harga jual = HPP ÷ (1 − target%).
                     </span>
                   </div>
@@ -418,7 +418,7 @@ export function ProductForm({
                 />
                 <span>
                   Lacak batch & kedaluwarsa
-                  <span className="block text-[10px] font-normal text-muted-foreground">
+                  <span className="block text-[11px] font-normal text-muted-foreground">
                     Penerimaan wajib nomor batch; penjualan mengambil batch kedaluwarsa paling awal (FEFO) dan batch kedaluwarsa tidak bisa dijual. Stok lama otomatis masuk kelompok “Tanpa batch”.
                   </span>
                 </span>
@@ -432,7 +432,7 @@ export function ProductForm({
                 />
                 <span>
                   Lacak nomor seri
-                  <span className="block text-[10px] font-normal text-muted-foreground">
+                  <span className="block text-[11px] font-normal text-muted-foreground">
                     Penerimaan wajib daftar nomor seri unik per unit; penjualan memilih seri yang tersedia dan seri yang sama tidak bisa keluar dua kali. Stok lama tanpa seri tidak bisa dijual per seri sampai diterima ulang dengan seri.
                   </span>
                 </span>
@@ -446,7 +446,7 @@ export function ProductForm({
                 />
                 <span>
                   Bebas PPN (Non-BKP)
-                  <span className="block text-[10px] font-normal text-muted-foreground">
+                  <span className="block text-[11px] font-normal text-muted-foreground">
                     Tarif PPN otomatis 0% di kasir untuk produk sembako/bebas pajak meskipun PPN perusahaan aktif.
                   </span>
                 </span>
@@ -469,7 +469,7 @@ export function ProductForm({
                   if (isDirty) setCancelConfirmOpen(true);
                   else setOpen(false);
                 }}
-                className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+                className="inline-flex h-11 items-center rounded-md border border-border px-3 text-[12px] font-medium transition-colors hover:bg-muted lg:h-9"
               >
                 Batal
               </button>
@@ -477,7 +477,7 @@ export function ProductForm({
                 type="button"
                 onClick={() => void submit()}
                 disabled={busy}
-                className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                className="inline-flex h-11 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 lg:h-9"
               >
                 {busy ? "Menyimpan…" : product ? "Simpan perubahan" : "Simpan produk"}
               </button>

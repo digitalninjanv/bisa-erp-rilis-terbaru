@@ -1,4 +1,10 @@
+import dotenv from "dotenv";
 import { defineConfig, devices } from "@playwright/test";
+
+// E2E lokal memakai build standalone yang tidak membaca .env.local sendiri.
+// Muat env di sini agar `pnpm test:e2e` tidak memerlukan ekspor manual;
+// env CI yang sudah ada tetap menang karena dotenv tidak menimpa process.env.
+dotenv.config({ path: ".env.local", quiet: true });
 
 // E2E gate: runs against the production build (`pnpm build` first, the
 // webServer below only starts `pnpm start`) and the local dev database
@@ -49,6 +55,9 @@ export default defineConfig({
     // that harness only — never set it on a real deployment.
     env: {
       BISA_ALLOW_LOCALHOST_AUTH_URL: "1",
+      // Harness E2E sengaja HTTP di loopback; env validator production
+      // menuntut flag eksplisit kedua untuk cookie non-Secure.
+      BISA_ALLOW_INSECURE_AUTH_URL: "1",
       // Standalone Next binds to the machine hostname by default; pin it
       // to loopback so the baseURL health check and Playwright reach it.
       HOSTNAME: "127.0.0.1",

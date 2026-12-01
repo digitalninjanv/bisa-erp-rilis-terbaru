@@ -14,6 +14,8 @@ export function useQuote(params: {
   cart: CartItem[];
   selectedWarehouse: string;
   groupId: string;
+  /** POS-05: pelanggan membuktikan ikatan kelompok harga. */
+  customerId?: string | null;
   reservationId: string | null;
   cartSignature: string;
   serialIncomplete: boolean;
@@ -37,12 +39,14 @@ export function useQuote(params: {
     priceRules?: Record<string, { type: "percent" | "fixed"; value: string | number }>;
     taxRate: number;
     companyRoundingMode: string;
+    promotions?: import("@/lib/pos/promotions").PromotionRule[];
   } | null;
 }) {
   const {
     cart,
     selectedWarehouse,
     groupId,
+    customerId,
     reservationId,
     cartSignature,
     serialIncomplete,
@@ -87,6 +91,7 @@ export function useQuote(params: {
           result = await quoteAction({
             warehouseId: selectedWarehouse,
             groupId: groupId || null,
+            customerId: customerId ?? null,
             reservationId: reservationId ?? undefined,
             lines: cart.map((line) => ({
               productId: line.productId,
@@ -95,6 +100,8 @@ export function useQuote(params: {
               qty: line.qty,
               discountType: line.discountType ?? null,
               discountValue: line.discountValue ?? 0,
+              promotionId: line.promotionId ?? null,
+              promotionVersion: line.promotionVersion ?? null,
               serialNumbers: line.serialNumbers?.filter((value) => value.trim()),
             })),
           });
@@ -116,6 +123,8 @@ export function useQuote(params: {
                   qty: line.qty,
                   discountType: line.discountType ?? null,
                   discountValue: line.discountValue ?? 0,
+                  promotionId: line.promotionId ?? null,
+                  promotionVersion: line.promotionVersion ?? null,
                   serialNumbers: line.serialNumbers?.filter((value) => value.trim()),
                 })),
                 catalog: Object.fromEntries(
@@ -143,6 +152,7 @@ export function useQuote(params: {
                 priceRules: offlineQuote.priceRules,
                 taxRate: offlineQuote.taxRate,
                 companyRoundingMode: offlineQuote.companyRoundingMode,
+                promotions: offlineQuote.promotions,
               })
             : null;
           if (fallback) {
@@ -201,6 +211,7 @@ export function useQuote(params: {
     cart,
     selectedWarehouse,
     groupId,
+    customerId,
     cartSignature,
     quoteNonce,
     serialIncomplete,

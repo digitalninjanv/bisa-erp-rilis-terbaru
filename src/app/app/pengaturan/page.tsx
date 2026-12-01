@@ -7,6 +7,7 @@ import { parsePageParam } from "@/lib/pagination";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/blocks/page-header";
 import {
+  AiSettingsForm,
   BranchForm,
   CustomFieldsForm,
   DocumentNumberingForm,
@@ -25,8 +26,10 @@ import { SettingsPageFrame } from "@/components/pengaturan/settings-page-frame";
 import {
   AdjustmentReasonsEditor,
   OpnameApprovalThresholdEditor,
+  PoApprovalThresholdEditor,
   OpnameCycleEditor,
 } from "@/components/pengaturan/warehouse-ops-config";
+import { getAiSettingsPublic } from "@/server/ai/config";
 import { resolveAdjustmentReasons } from "@/lib/adjustment-reasons";
 import { sanitizeOpnameCycleConfig } from "@/lib/opname-cycle";
 
@@ -46,6 +49,7 @@ const TABS = [
   { key: "akun", label: "Pemetaan akun" },
   { key: "modul", label: "Modul" },
   { key: "kolom", label: "Kolom kustom" },
+  { key: "ai", label: "AI & OCR" },
 ];
 
 export default async function SettingsPage({
@@ -87,6 +91,7 @@ export default async function SettingsPage({
       priceData,
       // A-24 T3: kategori untuk editor frekuensi opname (tab lokasi).
       categories: tab === "lokasi" ? await listCategories(tx, ctx.company.id) : [],
+      aiSettings: tab === "ai" ? await getAiSettingsPublic(tx, ctx.company.id) : null,
     };
   });
 
@@ -146,6 +151,7 @@ export default async function SettingsPage({
               journalApprovalThreshold: settings.journalApprovalThreshold ?? "",
               adjustmentApprovalThreshold: settings.adjustmentApprovalThreshold ?? "",
               posOfflineEnabled: settings.posOfflineEnabled,
+              requireTwoFactor: settings.requireTwoFactor,
               transferTwoStepEnabled: settings.transferTwoStepEnabled,
               prApprovalThreshold: settings.prApprovalThreshold ?? "",
               reportNotes: settings.reportNotes ?? "",
@@ -196,6 +202,10 @@ export default async function SettingsPage({
 
       {tab === "kolom" ? (
         <CustomFieldsForm initial={settings.customFields ?? null} />
+      ) : null}
+
+      {tab === "ai" && data.aiSettings ? (
+        <AiSettingsForm initial={data.aiSettings} />
       ) : null}
 
       {tab === "pembayaran" ? (
@@ -439,6 +449,9 @@ export default async function SettingsPage({
           />
           <OpnameApprovalThresholdEditor
             initialThreshold={settings.opnameApprovalThreshold ?? null}
+          />
+          <PoApprovalThresholdEditor
+            initialThreshold={settings.poApprovalThreshold ?? null}
           />
         </div>
 

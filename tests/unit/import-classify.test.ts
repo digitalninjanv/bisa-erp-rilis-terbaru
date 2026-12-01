@@ -21,12 +21,22 @@ function value(partial: Partial<MappedProduct>): MappedProduct {
     salePrice: 2000,
     minStock: 0,
     stock: 0,
+    stockProvided: true,
+    costPriceProvided: true,
+    salePriceProvided: true,
+    minStockProvided: true,
+    notesProvided: true,
+    isActiveProvided: true,
     notes: null,
     trackStock: true,
     isActive: true,
     trackSerial: false,
     trackBatch: false,
     packagings: [],
+    openingWarehouse: null,
+    openingUnit: null,
+    openingCost: null,
+    openingDate: null,
     ...partial,
   };
 }
@@ -54,6 +64,88 @@ const EMPTY_CATALOG: ProductCatalogIndex = {
   skuKeys: new Set<string>(),
   barcodeToSkuKey: new Map<string, string>(),
 };
+
+describe("klasifikasi SKU berulang multi-gudang Accurate", () => {
+  it("baris stok per gudang bukan duplikat/bermasalah", () => {
+    const rows = [
+      row({
+        rowNumber: 1,
+        rawSku: "ACC-1",
+        mapped: {
+          value: value({
+            sku: "ACC-1",
+            barcode: "8990000001",
+            stock: 10,
+            stockProvided: true,
+            openingWarehouse: "Gudang Utama",
+            openingUnit: "PCS",
+            openingCost: 35000,
+            openingDate: "2026-10-30",
+          }),
+        },
+      }),
+      row({
+        rowNumber: 2,
+        rawSku: "ACC-1",
+        mapped: {
+          value: value({
+            sku: "ACC-1",
+            barcode: "8990000001",
+            stock: 15,
+            stockProvided: true,
+            openingWarehouse: "Gudang Besar",
+            openingUnit: "PCS",
+            openingCost: 40000,
+            openingDate: "2026-10-30",
+          }),
+        },
+        barcodeRaw: "8990000001",
+      }),
+    ];
+    const flags = classifyProductImportRows(rows, EMPTY_CATALOG);
+    for (const rowNumber of [1, 2]) {
+      expect(flags.get(rowNumber)).toMatchObject({
+        bermasalah: false,
+        siap: true,
+        duplikatDalamBerkas: false,
+      });
+    }
+  });
+});
+
+describe("klasifikasi grup campuran multi-gudang", () => {
+  it("baris lanjutan valid tidak dihukum oleh satu duplikat biasa", () => {
+    const base = (rowNumber: number, openingWarehouse: string | null, stock: number) =>
+      row({
+        rowNumber,
+        rawSku: "ACC-MIX",
+        mapped: {
+          value: value({
+            sku: "ACC-MIX",
+            barcode: "8990000009",
+            stock,
+            stockProvided: true,
+            openingWarehouse,
+            openingUnit: "PCS",
+            openingCost: 1000,
+            openingDate: "2026-10-30",
+          }),
+        },
+        barcodeRaw: "8990000009",
+      });
+    const flags = classifyProductImportRows(
+      [
+        base(1, "Gudang Utama", 10),
+        base(2, "Gudang Besar", 5),
+        base(3, null, 1),
+      ],
+      EMPTY_CATALOG,
+    );
+    expect(flags.get(1)).toMatchObject({ bermasalah: false, siap: true });
+    expect(flags.get(2)).toMatchObject({ bermasalah: false, siap: true });
+    expect(flags.get(3)).toMatchObject({ bermasalah: true });
+  });
+});
 
 describe("kunci lookup katalog impor", () => {
   it("menghasilkan SKU efektif dan barcode unik sesuai pemetaan/fallback", () => {

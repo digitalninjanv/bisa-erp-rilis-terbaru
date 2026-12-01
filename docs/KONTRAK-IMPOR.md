@@ -122,6 +122,10 @@ Impor produk menerjemahkan bentuk ekspor Accurate secara otomatis:
 | `Def. Hrg. Jual Satuan #1` | harga jual |
 | `Batas Minimum Stok` | stok minimum |
 | `Kuantitas Saldo Awal` | stok awal (bila impor stok aktif) |
+| `Gudang Saldo Awal` | gudang tujuan baris; kosong = gudang default wizard |
+| `Satuan Saldo Awal` | satuan qty baris; qty dikonversi ke satuan dasar memakai `Rasio Satuan #n` |
+| `Nilai Satuan` | biaya per `Satuan Saldo Awal`; dikonversi ke biaya satuan dasar |
+| `Per Tanggal` | tanggal movement baris; kosong = tanggal wizard |
 | `Satuan #2..#5`, `Rasio Satuan #2..#5`, `Def. Hrg. Jual/Beli Satuan #2..#5` | kemasan ERP (`PackagingInput`), `Rasio` = isi ke satuan dasar; `Satuan Beli` menentukan kemasan bawaan pembelian |
 | `Jenis Barang` (INV/Non Persediaan/Jasa) | `trackStock` |
 | `Non Aktif` (YA/TIDAK) | `isActive` (dibalik) |
@@ -132,7 +136,24 @@ Impor produk menerjemahkan bentuk ekspor Accurate secara otomatis:
 
 Batas:
 
-- Rasio kemasan harus bilangan bulat ≥ 2; rasio pecahan ditolak per baris.
+- **Multi-gudang Accurate:** SKU yang sama boleh muncul di beberapa baris,
+  satu baris per gudang, dengan `Gudang Saldo Awal`, `Satuan Saldo Awal`,
+  `Nilai Satuan`, dan `Per Tanggal` masing-masing. Baris pertama membuat/
+  memperbarui master; baris berikutnya hanya menambah stok ke gudang baris.
+  `Satuan Saldo Awal` kemasan dikonversi memakai `Rasio Satuan #2..#5`
+  (qty × rasio, biaya ÷ rasio). `Gudang Saldo Awal` harus sudah ada.
+- Mode **setel** tidak didukung untuk file dengan `Gudang Saldo Awal`
+  karena beberapa baris harus dijumlahkan; gunakan mode **tambah**.
+- Biaya 0 pada saldo non-nol hanya diterima dengan konfirmasi eksplisit
+  **“Izinkan biaya 0”**.
+- AVCO ERP bersifat **global per produk**, bukan per gudang. Biaya per
+  baris tersimpan di `stock_movements.unit_cost`, tetapi laporan nilai
+  persediaan per gudang memakai AVCO global. Ini berbeda dari Accurate
+  yang dapat menyimpan cost per gudang; perubahan model biaya per gudang
+  adalah pekerjaan domain terpisah.
+- **Accurate Desktop** memakai wizard/template berbeda (`Import From File`,
+  `Total Cost`); yang didukung saat ini adalah format **Accurate Online**
+  (template resmi 2026). Petakan berdasarkan nama header, bukan indeks kolom.
 - Produk non-persediaan/jasa, ber-seri, atau ber-batch tidak boleh menerima stok lewat jalur impor produk. Stoknya lewat Penerimaan (seri/batch) atau tab Stok Awal.
 - Bagan akun diimpor datar; akun induk/hierarki dan pemetaan akun tidak diubah. Untuk perusahaan berjalan, petakan ke COA ERP yang ada.
 - Riwayat transaksi tidak diimpor; wizard ini hanya master data + saldo awal.
@@ -141,12 +162,12 @@ Untuk stok awal, tab **Stok Awal** menerima `Gudang Saldo Awal`, `Kuantitas Sald
 
 Aturan stok awal (2026-11-25):
 
-- `Kuantitas Saldo Awal` selalu dalam **satuan dasar** produk (PCS/kg/...), bukan jumlah dus/kemasan.
+- Pada tab **Stok Awal**, `Kuantitas Saldo Awal` dianggap dalam **satuan dasar** produk (PCS/kg/...) karena tab itu tidak memetakan `Satuan Saldo Awal`. Untuk file Accurate yang qty-nya dalam dus/kemasan, gunakan tab **Produk** yang mengonversi otomatis.
 - `Nilai Satuan` wajib untuk qty selain 0. Baris dengan biaya 0 hanya diterima bila pengguna mencentang **“Izinkan biaya 0”** di wizard; tanpa konfirmasi, baris ditolak agar harga pokok/AVCO tidak turun ke 0 tanpa disadari.
 - Template XLSX/CSV memakai contoh produk nyata yang aktif, stok-tracked, bukan serial/batch, dan berbiaya > 0. Bila belum ada produk yang layak, sheet Data hanya berisi header.
 - Baris penerimaan di-insert dalam potongan 500 baris untuk menghindari batas 65.534 parameter PostgreSQL; satu job tetap menjadi satu penerimaan per grup gudang+tanggal.
 
-Penjaga duplikat T4R-5 bekerja per **produk antar-job**: stok awal satu produk hanya diterima dari satu job impor. Karena itu, masukkan seluruh gudang untuk produk yang sama dalam satu file (format “saldo awal per gudang” Accurate memang mendukung baris produk berulang per gudang). Memecah per gudang ke beberapa job akan membuat job kedua melewati produk yang sudah diterima job pertama.
+Penjaga duplikat T4R-5 bekerja per **produk + gudang**: stok awal satu produk di satu gudang hanya diterima dari satu job impor. Karena itu, masukkan seluruh gudang untuk produk yang sama dalam satu file (format “saldo awal per gudang” Accurate memang mendukung baris produk berulang per gudang). Memecah per gudang ke beberapa job akan membuat job kedua melewati produk+gudang yang sudah diterima job pertama.
 
 ## Bukti
 
@@ -167,3 +188,7 @@ Penjaga duplikat T4R-5 bekerja per **produk antar-job**: stok awal satu produk h
   pelanggan/pemasok, dan stok awal bertanggal.
 - `tests/integration/accurate-import.test.ts` — commit produk Accurate
   (harga, atribut, kemasan) dan stok awal per gudang/tanggal.
+- `tests/unit/accurate-stock-import.test.ts` + `tests/integration/accurate-stock-multigudang.test.ts`
+  — file Barang & Jasa dengan saldo awal per gudang: SKU berulang,
+  konversi `Satuan Saldo Awal`, `Nilai Satuan`, tanggal per baris,
+  batch boundary, dan jurnal multi-tanggal.

@@ -55,6 +55,11 @@ function readStoredCart(storageKey: string): StoredCart | null {
             ? line.discountType
             : null,
         discountValue: typeof line.discountValue === "number" ? line.discountValue : undefined,
+        // POS-06: promo tetap terpasang sesudah reload; server tetap
+        // memvalidasi ulang promoId/versinya saat quote & checkout.
+        promotionId: typeof line.promotionId === "string" ? line.promotionId : null,
+        promotionVersion:
+          typeof line.promotionVersion === "string" ? line.promotionVersion : null,
         serialNumbers: Array.isArray(line.serialNumbers)
           ? line.serialNumbers.filter((value): value is string => typeof value === "string")
           : undefined,

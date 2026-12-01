@@ -88,9 +88,7 @@ export function formatPercentText(canonical: string): string {
   return `${negative ? "-" : ""}${grouped}${frac ? `,${frac}` : ""}`;
 }
 
-function groupThousands(intDigits: string): string {
-  return intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-}
+import { groupThousands } from "@/lib/money-input";
 
 /**
  * Teks tampilan SELAMA mengetik — kontrak yang sama dengan

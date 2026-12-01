@@ -18,6 +18,7 @@ import { DocumentJournals } from "@/components/blocks/document-journals";
 import { ReceiptVoidButton } from "@/components/gudang/void-buttons";
 import { ReceiptInvoiceNumberForm } from "@/components/gudang/receipt-invoice-number-form";
 import { DocumentAttachments } from "@/components/akuntansi/document-attachments";
+import { ReceiptPrimaryAction } from "@/components/gudang/receipt-primary-action";
 import { listAttachments } from "@/server/attachments";
 
 export const metadata = { title: "Detail Penerimaan Barang" };
@@ -54,6 +55,7 @@ export default async function ReceiptDetailPage({
   const anyLineReturned = lines.some((line) => d(line.returnedQty).gt(0));
   const hasDiscount = lines.some((line) => d(line.discountAmount).gt(0));
   const isCreditPurchase = receipt.source === "purchase" && !receipt.paymentAccountCode;
+  const primaryJournal = journals.find((journal) => !journal.reversalOfId) ?? journals[0];
   const sourceLabel =
     RECEIPT_SOURCE_LABELS[receipt.source as keyof typeof RECEIPT_SOURCE_LABELS] ?? receipt.source;
 
@@ -68,6 +70,19 @@ export default async function ReceiptDetailPage({
       label: "No. faktur pemasok",
       value: receipt.supplierInvoiceNumber ?? "Belum dicatat",
     });
+    metaRows.push({
+      label: "No. faktur pajak",
+      value: receipt.supplierTaxInvoiceNumber ?? "Belum dicatat",
+    });
+    if (receipt.supplierTaxInvoiceDate) {
+      metaRows.push({
+        label: "Tanggal faktur pajak",
+        value: formatDate(receipt.supplierTaxInvoiceDate),
+      });
+    }
+    if (receipt.taxPeriod) {
+      metaRows.push({ label: "Masa pajak", value: receipt.taxPeriod });
+    }
   }
   if (receipt.priceVarianceReason) {
     metaRows.push({ label: "Alasan selisih harga PO", value: receipt.priceVarianceReason });
@@ -159,17 +174,15 @@ export default async function ReceiptDetailPage({
       label: "Status retur",
       value: (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+          <StatusBadge
+            status={
               returnStatus === "full"
-                ? "bg-tone-red-soft text-tone-red"
+                ? "return_full"
                 : returnStatus === "has_draft"
-                  ? "bg-primary/10 text-primary"
-                  : "bg-tone-amber-soft text-tone-amber"
-            }`}
-          >
-            {returnStatus === "full" ? "Diretur Penuh" : returnStatus === "has_draft" ? "Ada Draf Retur" : "Diretur Sebagian"}
-          </span>
+                  ? "return_draft"
+                  : "return_partial"
+            }
+          />
           {linkedReturns.map((ret) => (
             <Link
               key={ret.id}
@@ -199,9 +212,10 @@ export default async function ReceiptDetailPage({
       )}
       actions={
         <>
+          <ReceiptPrimaryAction status={receipt.status} journalId={primaryJournal?.id} />
           <Link
             href={`/app/gudang/penerimaan/${receipt.id}/cetak`}
-            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
           >
             Cetak GRN
           </Link>
@@ -238,17 +252,15 @@ export default async function ReceiptDetailPage({
         linkedReturns.length > 0 ? (
           <div className="border-t border-border bg-muted/40 px-5 py-2 text-[12px]">
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+              <StatusBadge
+                status={
                   returnStatus === "full"
-                    ? "bg-tone-red-soft text-tone-red"
+                    ? "return_full"
                     : returnStatus === "has_draft"
-                      ? "bg-primary/10 text-primary"
-                      : "bg-tone-amber-soft text-tone-amber"
-                }`}
-              >
-                {returnStatus === "full" ? "Diretur Penuh" : returnStatus === "has_draft" ? "Ada Draf Retur" : "Diretur Sebagian"}
-              </span>
+                      ? "return_draft"
+                      : "return_partial"
+                }
+              />
               <span className="text-muted-foreground">
                 Penerimaan ini terhubung dengan dokumen retur:
               </span>
@@ -275,6 +287,9 @@ export default async function ReceiptDetailPage({
           receiptId={receipt.id}
           initialValue={receipt.supplierInvoiceNumber}
           initialInvoiceDate={receipt.supplierInvoiceDate}
+          initialTaxInvoiceNumber={receipt.supplierTaxInvoiceNumber}
+          initialTaxInvoiceDate={receipt.supplierTaxInvoiceDate}
+          initialTaxPeriod={receipt.taxPeriod}
           initialDueDate={receipt.dueDate}
         />
       ) : null}

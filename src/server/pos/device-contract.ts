@@ -33,6 +33,8 @@ export const posSyncItemSchema = z.object({
         qty: z.number().positive(),
         discountType: z.enum(["percent", "nominal"]).nullish(),
         discountValue: z.number().optional(),
+        promotionId: z.string().uuid().nullish(),
+        promotionVersion: z.string().max(160).nullish(),
         serialNumbers: z.array(z.string().min(1).max(80)).max(500).optional(),
         unitPrice: z.number().nonnegative().optional(),
         packagingId: z.string().uuid().nullish(),
@@ -51,7 +53,8 @@ export const posSyncItemSchema = z.object({
         fee: z.number().nonnegative().optional(),
       }),
     )
-    .min(1),
+    .min(1)
+    .max(10),
   queuedAt: z.string().max(40),
 });
 

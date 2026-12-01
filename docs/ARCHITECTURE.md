@@ -1,5 +1,10 @@
 # Arsitektur — Bisa ERP
 
+> **Snapshot A-24 (2026-11-06); skema sudah dipecah per domain.**
+> `src/db/schema.ts` bukan lagi satu berkas ±2.915 baris — schema hidup di
+> `src/db/schema/*.ts` dengan barrel. Status remediasi terkini:
+> `audit/remediation/2026-11-30-full-system-remediation-status.md`.
+
 **Dokumen resmi program A-24 (ditulis di T8, 2026-11-06).** Dikonsolidasikan
 dari `docs/CODEBASE_AUDIT.md` (audit Graphify Fase 1), `AGENTS.md` proyek
 (aturan yang ditegakkan test), dan hasil tahap FIX-ARS (A-19), A-24 T2

@@ -20,7 +20,7 @@ export type RecommendationRow = {
   suggestedQty: string;
   /** S6: petunjuk "≈ X Dus" dari kemasan bawaan beli (display-only). */
   suggestedPackaging: string | null;
-  costPrice: string;
+  costPrice: string | null;
   supplierId: string | null;
   supplierName: string | null;
 };
@@ -28,7 +28,13 @@ export type RecommendationRow = {
 type CreatedOrder = { id: string; number: string; supplierName: string | null };
 type SkippedRow = { productId: string; sku: string; name: string };
 
-export function PurchaseRecommendations({ rows }: { rows: RecommendationRow[] }) {
+export function PurchaseRecommendations({
+  rows,
+  canSeeCost,
+}: {
+  rows: RecommendationRow[];
+  canSeeCost: boolean;
+}) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(rows.filter((row) => row.supplierId).map((row) => row.productId)),
@@ -147,7 +153,7 @@ export function PurchaseRecommendations({ rows }: { rows: RecommendationRow[] })
                 <th className="text-right">Dalam PO</th>
                 <th className="text-right">Stok minimum</th>
                 <th className="text-right">Saran pesan</th>
-                <th className="text-right">Harga pokok</th>
+                {canSeeCost ? <th className="text-right">Harga pokok</th> : null}
                 <th>Pemasok utama</th>
               </tr>
             </thead>
@@ -177,7 +183,11 @@ export function PurchaseRecommendations({ rows }: { rows: RecommendationRow[] })
                       <span className="block text-[10px] font-normal text-muted-foreground">{row.suggestedPackaging}</span>
                     ) : null}
                   </td>
-                  <td className="num text-right text-muted-foreground">{formatIDR(row.costPrice)}</td>
+                  {canSeeCost ? (
+                    <td className="num text-right text-muted-foreground">
+                      {row.costPrice === null ? "—" : formatIDR(row.costPrice)}
+                    </td>
+                  ) : null}
                   <td className="text-[12px]">
                     {row.supplierName ?? (
                       <span className="text-destructive">Belum ada — tetapkan di data produk</span>

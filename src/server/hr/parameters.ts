@@ -25,6 +25,14 @@ export const DEFAULT_TERMINATION_REASONS: TerminationReason[] = [
   { code: "lainnya", label: "Lainnya" },
 ];
 
+/** PAY-08: alasan yang wajib melalui perhitungan komponen akhir manual. */
+export const DEFAULT_MANUAL_BENEFIT_REASONS = [
+  "phk",
+  "pensiun",
+  "kontrak_selesai",
+  "meninggal",
+];
+
 export const HR_PARAMETER_DEFAULTS: Array<{ key: string; value: string }> = [
   // Hari kerja per bulan untuk tarif harian (cuti tak berbayar, dll.) —
   // kebijakan perusahaan, bukan angka regulasi.
@@ -40,6 +48,13 @@ export const HR_PARAMETER_DEFAULTS: Array<{ key: string; value: string }> = [
   // Ambang peringatan kontrak PKWT akan berakhir (§6A acceptance).
   { key: "contract_expiry_warning_days", value: "30" },
   { key: "termination_reasons", value: JSON.stringify(DEFAULT_TERMINATION_REASONS) },
+  // PAY-08: alasan berhenti yang secara hukum membutuhkan pesangon/
+  // UPMK/UPH/uang cuti. Perhitungannya belum otomatis — final pay wajib
+  // disertai penegasan & komponen manual tercatat sebelum diproses.
+  {
+    key: "termination_manual_benefits_reasons",
+    value: JSON.stringify(DEFAULT_MANUAL_BENEFIT_REASONS),
+  },
 ];
 
 /** Menanam parameter bawaan untuk perusahaan yang belum memilikinya (idempoten). */
@@ -102,6 +117,21 @@ export function getTerminationReasons(params: Record<string, string>): Terminati
     /* konfigurasi rusak → bawaan */
   }
   return DEFAULT_TERMINATION_REASONS;
+}
+
+/** PAY-08: daftar kode alasan yang wajib melalui komponen akhir manual. */
+export function getTerminationManualBenefitReasons(params: Record<string, string>): string[] {
+  const raw = params.termination_manual_benefits_reasons;
+  if (!raw) return DEFAULT_MANUAL_BENEFIT_REASONS;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed) && parsed.every((code) => typeof code === "string")) {
+      return parsed as string[];
+    }
+  } catch {
+    /* konfigurasi rusak → bawaan */
+  }
+  return DEFAULT_MANUAL_BENEFIT_REASONS;
 }
 
 /** Menulis nilai parameter baru sebagai baris efektif mulai hari ini (riwayat konfigurasi terjaga). */

@@ -332,13 +332,13 @@ export async function voidExpense(
     description: `Pembatalan beban ${expense.number} — ${input.reason}`,
     createdBy: input.userId,
   });
-  const reversalDate = reversal ? (originalDate) : originalDate;
   if (!reversal) {
     throw new AppError(
       "VALIDATION",
       `Jurnal asal beban ${expense.number} tidak ditemukan, sehingga jurnal pembalik tidak dapat dibuat. Pembatalan beban dibatalkan agar daftar beban dan buku besar tetap selaras; periksa jurnal beban ini terlebih dahulu.`,
     );
   }
+  const reversalDate = reversal.date;
   await tx
     .update(expenses)
     .set({ status: "void" })

@@ -31,7 +31,7 @@ import {
   journalEntries,
   journalLines,
 } from "@/db/schema";
-import { listCashBankAccounts, signedBalance } from "@/server/accounting";
+import { listCashBankReportAccounts, signedBalance } from "@/server/accounting";
 import {
   accountTotalsInRange,
   accountTotalsInRangeExcludingSources,
@@ -311,14 +311,14 @@ export async function getBalanceSheet(tx: Tx, companyId: string, asOf: string) {
 
 export async function getCashFlow(tx: Tx, companyId: string, range: Range) {
   // A-28 Tahap 3 (H-AKT-02): subjek kas laporan ini adalah himpunan
-  // KELAS kas/bank (listCashBankAccounts — cash|bank|clearing,
-  // postable, aktif), definisi yang sama dengan dashboard, kartu
-  // ringkasan akuntansi, dan halaman Kas & bank. Sebelumnya subjeknya
-  // hanya akun yang ditunjuk pemetaan cash/bank/qris, sehingga mutasi
-  // bank kedua dst. tidak pernah muncul di arus kas walau saldonya
-  // masuk neraca. Pemetaan tetap penunjuk akun bawaan operasional
-  // (kas sesi POS dsb.), bukan definisi kas laporan.
-  const cashBankAccounts = await listCashBankAccounts(tx, companyId);
+  // KELAS kas/bank (cash|bank|clearing, postable), definisi yang sama
+  // dengan dashboard dan kartu ringkasan akuntansi. ACC-11 memakai
+  // `listCashBankReportAccounts` yang TETAP memuat akun nonaktif:
+  // rekening lama yang dinonaktifkan masih ada di neraca, jadi saldo
+  // dan mutasinya harus tetap muncul di arus kas. Pemetaan tetap
+  // penunjuk akun bawaan operasional (kas sesi POS dsb.), bukan
+  // definisi kas laporan.
+  const cashBankAccounts = await listCashBankReportAccounts(tx, companyId);
   const cashAccountIds = new Set(cashBankAccounts.map((row) => row.id));
   const openingTotals = await cumulativeAccountTotals(tx, companyId, previousDay(range.from));
   const opening = cashBankAccounts

@@ -1,8 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Loader2, Sparkles, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { AiIntakeDialog } from "@/components/ai/ai-intake-dialog";
 import { formatNumber } from "@/lib/money";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import type { ImportProgress, ImportUploaded } from "./use-import-wizard";
@@ -38,8 +40,21 @@ export function ImportUploadCard(props: {
   onFileChange: (file: File | null) => void;
   onUpload: () => void;
 }) {
+  const [aiScanOpen, setAiScanOpen] = useState(false);
+
   return (
     <div className="rounded-lg border border-border bg-card p-5">
+      <AiIntakeDialog
+        open={aiScanOpen}
+        onOpenChange={setAiScanOpen}
+        docType="gudang_catalog"
+        onApplyResult={(res) => {
+          if (res.docType !== "gudang_catalog") return;
+          const csvFile = new File([res.result.csvText], "katalog-ai.csv", { type: "text/csv" });
+          props.onFileChange(csvFile);
+          toast.success(`${res.result.extracted.items.length} item katalog siap diunggah.`);
+        }}
+      />
       <div className="flex items-center gap-2">
         <span className="grid size-9 place-items-center rounded-lg bg-tone-amber-soft text-tone-amber">
           <FileSpreadsheet className="size-4" />
@@ -80,6 +95,13 @@ export function ImportUploadCard(props: {
         >
           <Download className="size-3.5" /> Unduh template Excel
         </Link>
+        <button
+          type="button"
+          onClick={() => setAiScanOpen(true)}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] font-medium hover:bg-muted"
+        >
+          <Sparkles className="size-3.5 text-primary" /> Scan Daftar Harga (AI)
+        </button>
       </div>
       <p className="mt-3 text-[11px] text-muted-foreground">{props.hint}</p>
     </div>
@@ -274,6 +296,8 @@ export function ImportHistoryTable(props: {
   history: ImportHistoryJob[];
   busy: boolean;
   onCancelRequest: (jobId: string) => void;
+  /** IMP-04: buka kembali job preview yang tertinggal tanpa unggah ulang. */
+  onResume?: (jobId: string) => void;
   renderAction?: (job: ImportHistoryJob) => ReactNode;
 }) {
   if (props.history.length === 0) return null;
@@ -308,14 +332,26 @@ export function ImportHistoryTable(props: {
                   {props.renderAction ? (
                     props.renderAction(job)
                   ) : job.status === "preview" ? (
-                    <button
-                      type="button"
-                      onClick={() => props.onCancelRequest(job.id)}
-                      disabled={props.busy}
-                      className="text-destructive underline disabled:opacity-50"
-                    >
-                      Batalkan
-                    </button>
+                    <span className="inline-flex items-center gap-2">
+                      {props.onResume ? (
+                        <button
+                          type="button"
+                          onClick={() => props.onResume?.(job.id)}
+                          disabled={props.busy}
+                          className="font-medium text-primary underline disabled:opacity-50"
+                        >
+                          Lanjutkan
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => props.onCancelRequest(job.id)}
+                        disabled={props.busy}
+                        className="text-destructive underline disabled:opacity-50"
+                      >
+                        Batalkan
+                      </button>
+                    </span>
                   ) : (
                     "—"
                   )}
@@ -340,7 +376,7 @@ export function ImportCancelDialog(props: {
     <ConfirmDialog
       open={props.open}
       title="Batalkan impor ini?"
-      description="Job dan barisnya tetap tersimpan sebagai riwayat berstatus dibatalkan; tidak ada data yang terlanjur dibuat dari job ini."
+      description="Job dan barisnya tetap tersimpan sebagai riwayat berstatus dibatalkan. Baris yang sudah terlanjur diimpor beserta produk/stoknya TIDAK dihapus; hanya sisa baris pending yang dihentikan. Untuk melanjutkan sisa baris, gunakan Lanjutkan."
       confirmLabel="Batalkan impor"
       danger
       busy={props.busy}

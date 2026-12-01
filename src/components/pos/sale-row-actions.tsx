@@ -90,7 +90,7 @@ export function SaleRowActions({
         <a
           href={`/app/pos/nota/${saleId}?salinan=1&autoprint=1`}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="inline-flex h-11 items-center gap-1.5 rounded border border-border bg-card px-3 text-[11px] font-medium text-foreground transition-colors hover:bg-muted lg:h-8 lg:px-2.5"
           aria-label={`Cetak nota ${number}`}
           onClick={(event) => {

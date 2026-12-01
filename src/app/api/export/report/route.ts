@@ -10,6 +10,7 @@ import {
   xlsxResponse,
 } from "@/server/reports";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export const dynamic = "force-dynamic";
 
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("accounting.view", "akuntansi");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.report", request });
   const url = new URL(request.url);
   const type = url.searchParams.get("type") ?? "laba-rugi";
   // AK-P3-05(d): "catatan" is free text (reportNotes), not a table — never

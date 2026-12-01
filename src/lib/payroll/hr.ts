@@ -7,6 +7,8 @@
  * Konvensi weekday mengikuti Date.getUTCDay(): 0=Minggu … 6=Sabtu.
  */
 
+import { d, type Decimal } from "@/lib/money";
+
 /** Weekday (0=Minggu … 6=Sabtu) dari tanggal ISO YYYY-MM-DD. */
 export function weekdayOf(isoDate: string): number {
   return new Date(`${isoDate}T00:00:00Z`).getUTCDay();
@@ -61,5 +63,37 @@ export function periodRange(period: string): { start: string; end: string } {
   return {
     start: `${period}-01`,
     end: `${period}-${String(lastDay).padStart(2, "0")}`,
+  };
+}
+
+export interface JoinProrata {
+  factor: Decimal;
+  workedDays: number;
+  totalWorkdays: number;
+}
+
+/**
+ * PAY-06: faktor prorata karyawan yang bergabung di tengah periode.
+ * Tanpa `joinedAt` (data lama) faktor 1 — perilaku lama tidak berubah.
+ * Dipakai run reguler dan final pay agar definisi prorata satu.
+ */
+export function computeJoinProrata(input: {
+  joinedAt: string | null | undefined;
+  periodStart: string;
+  periodEnd: string;
+  workDays: number[];
+}): JoinProrata {
+  if (!input.joinedAt || input.joinedAt <= input.periodStart) {
+    return { factor: d(1), workedDays: 0, totalWorkdays: 0 };
+  }
+  const totalWorkdays = countWorkdays(input.periodStart, input.periodEnd, input.workDays);
+  const workedDays =
+    input.periodEnd >= input.joinedAt
+      ? countWorkdays(input.joinedAt, input.periodEnd, input.workDays)
+      : 0;
+  return {
+    factor: totalWorkdays > 0 ? d(workedDays).div(totalWorkdays) : d(1),
+    workedDays,
+    totalWorkdays,
   };
 }

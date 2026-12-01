@@ -40,6 +40,9 @@ export function DateField({
   placeholder = DATE_DISPLAY_PLACEHOLDER,
   disabled,
   "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
+  "aria-required": ariaRequired,
 }: {
   value?: string;
   defaultValue?: string;
@@ -51,6 +54,10 @@ export function DateField({
   placeholder?: string;
   disabled?: boolean;
   "aria-label"?: string;
+  /** UX-22: atribut dari `Field` diteruskan ke input teks internal. */
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  "aria-required"?: boolean;
 }) {
   const autoId = useId();
   const inputId = id ?? autoId;
@@ -62,6 +69,8 @@ export function DateField({
     /^\d{4}-\d{2}-\d{2}/.test(initialIso) ? initialIso.slice(0, 10) : "",
   );
   const [error, setError] = useState<string | null>(null);
+  const describedBy =
+    [ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(" ") || undefined;
   const nativeRef = useRef<HTMLInputElement>(null);
   const lastEmitted = useRef(value ?? defaultValue ?? "");
 
@@ -151,8 +160,9 @@ export function DateField({
           placeholder={placeholder}
           disabled={disabled}
           aria-label={ariaLabel}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-invalid={error || ariaInvalid ? true : undefined}
+          aria-describedby={describedBy}
+          aria-required={ariaRequired}
           className={cn(
             "field-control num h-11 w-full rounded-md border border-input bg-background px-2.5 pr-11 text-[13px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 disabled:opacity-60 lg:h-9",
             error && "border-destructive",

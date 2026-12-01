@@ -15,25 +15,29 @@ import { RowMenu } from "@/components/blocks/row-menu";
 import { Modal } from "@/components/blocks/modal";
 import { DateField } from "@/components/date-field";
 import { QtyInput } from "@/components/qty-input";
+import { ProductPicker, type PickedProduct } from "@/components/gudang/product-picker";
 
-export type ReservationProductOption = { id: string; sku: string; name: string };
 export type ReservationWarehouseOption = { id: string; name: string };
 
 export function ReservationForm({
-  products,
   warehouses,
 }: {
-  products: ReservationProductOption[];
   warehouses: ReservationWarehouseOption[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? "");
-  const [productId, setProductId] = useState(products[0]?.id ?? "");
+  const [productId, setProductId] = useState("");
+  const [productLabel, setProductLabel] = useState("");
   const [qty, setQty] = useState("1");
   const [expiresDate, setExpiresDate] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+
+  function pickProduct(product: PickedProduct) {
+    setProductId(product.id);
+    setProductLabel(`${product.sku} · ${product.name}`);
+  }
 
   async function submit() {
     if (!warehouseId || !productId) return toast.error("Pilih gudang dan produk.");
@@ -63,8 +67,8 @@ export function ReservationForm({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        disabled={products.length === 0 || warehouses.length === 0}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        disabled={warehouses.length === 0}
+        className="inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 lg:h-9"
       >
         <BookmarkPlus className="size-3.5" /> Reservasi Baru
       </button>
@@ -91,18 +95,18 @@ export function ReservationForm({
               <label className="space-y-1">
                 <span className={labelClass}>Qty</span>
                 {/* G2 (FRM-03): QtyInput bersama menggantikan type="number" mentah. */}
-                <QtyInput value={qty} onChange={setQty} min="0" aria-label="Qty reservasi" className="h-9 px-2.5 text-[12px]" />
+                <QtyInput value={qty} onChange={setQty} min="0" aria-label="Qty reservasi" className="h-11 px-2.5 text-[12px] lg:h-9" />
               </label>
-              <label className="space-y-1 sm:col-span-2">
+              <div className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Produk</span>
-                <select value={productId} onChange={(event) => setProductId(event.target.value)} className={fieldClass}>
-                  {products.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.sku} · {product.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <ProductPicker
+                  onPick={pickProduct}
+                  placeholder={productLabel || "Cari produk…"}
+                />
+                {productLabel ? (
+                  <p className="truncate text-[11px] text-muted-foreground">Dipilih: {productLabel}</p>
+                ) : null}
+              </div>
               <label className="space-y-1">
                 <span className={labelClass}>Berlaku sampai (opsional)</span>
                 {/* A-25 U3: tanggal form memakai DateField bersama

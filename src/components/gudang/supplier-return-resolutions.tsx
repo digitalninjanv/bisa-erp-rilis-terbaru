@@ -17,6 +17,7 @@ import { QtyInput } from "@/components/qty-input";
 import { DateField } from "@/components/date-field";
 import { d, formatIDR, formatQty } from "@/lib/money";
 import { formatDate } from "@/lib/format";
+import { newUuid } from "@/lib/uuid";
 import { labelClass, fieldClass } from "@/components/blocks/field-classes";
 
 export type OpenPayableOption = {
@@ -102,6 +103,8 @@ function ConvertToAdvanceForm({
   const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
+  // INV-04: kunci per percobaan agar retry tidak menggandakan uang muka.
+  const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
 
   async function submit() {
     setBusy(true);
@@ -109,12 +112,14 @@ function ConvertToAdvanceForm({
       returnId,
       date,
       notes: notes.trim() || undefined,
+      idempotencyKey,
     });
     setBusy(false);
     if (!result.ok) {
       toast.error(result.message);
       return;
     }
+    setIdempotencyKey(newUuid());
     toast.success(
       `Kredit retur menjadi uang muka ${result.data.advanceNumber}. Sisa klaim ${formatIDR(result.data.remainingClaim)}.`,
     );
@@ -166,6 +171,8 @@ function ApplyCreditForm({
   const [amount, setAmount] = useState(remainingClaim);
   const [date, setDate] = useState(today);
   const [busy, setBusy] = useState(false);
+  // INV-04: kunci per percobaan agar retry tidak menggandakan alokasi.
+  const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
 
   async function submit() {
     if (!(Number(amount) > 0)) {
@@ -180,12 +187,14 @@ function ApplyCreditForm({
       date,
       targetReceiptId: kind === "receipt" ? targetId : null,
       targetOpeningId: kind === "opening" ? targetId : null,
+      idempotencyKey,
     });
     setBusy(false);
     if (!result.ok) {
       toast.error(result.message);
       return;
     }
+    setIdempotencyKey(newUuid());
     toast.success(`Kredit diterapkan ke utang pemasok. Sisa klaim sekarang ${formatIDR(result.data.remainingClaim)}.`);
     router.refresh();
   }
@@ -280,6 +289,9 @@ function RefundForm({
   const [amount, setAmount] = useState(remainingClaim);
   const [date, setDate] = useState(today);
   const [busy, setBusy] = useState(false);
+  // INV-04: kunci per percobaan agar klik/retry kedua tidak mencatat
+  // refund dua kali.
+  const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
 
   async function submit() {
     if (!accountId) {
@@ -291,12 +303,19 @@ function RefundForm({
       return;
     }
     setBusy(true);
-    const result = await refundSupplierReturnAction({ returnId, accountId, amount, date });
+    const result = await refundSupplierReturnAction({
+      returnId,
+      accountId,
+      amount,
+      date,
+      idempotencyKey,
+    });
     setBusy(false);
     if (!result.ok) {
       toast.error(result.message);
       return;
     }
+    setIdempotencyKey(newUuid());
     toast.success(`Refund dari pemasok tercatat. Sisa klaim sekarang ${formatIDR(result.data.remainingClaim)}.`);
     router.refresh();
   }
@@ -353,6 +372,8 @@ function ReplacementForm({
   const [date, setDate] = useState(today);
   const [busy, setBusy] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, { qty: string; batchNumber: string; expiryDate: string }>>({});
+  // INV-04: retry penerimaan pengganti tidak boleh menggandakan stok.
+  const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
 
   function draftOf(line: ReplaceableLine) {
     return drafts[line.returnLineId] ?? { qty: "", batchNumber: "", expiryDate: "" };
@@ -381,6 +402,7 @@ function ReplacementForm({
     const result = await receiveReplacementAction({
       returnId,
       date,
+      idempotencyKey,
       lines: picked.map(({ line, draft }) => ({
         returnLineId: line.returnLineId,
         qty: draft.qty,
@@ -393,6 +415,8 @@ function ReplacementForm({
       toast.error(result.message);
       return;
     }
+    setIdempotencyKey(newUuid());
+    setDrafts({});
     toast.success(
       `Barang pengganti ${number} diterima — klaim terpakai ${formatIDR(result.data.consumedAmount)}, sisa klaim ${formatIDR(result.data.remainingClaim)}.`,
     );
@@ -490,6 +514,8 @@ function OtherCloseForm({ returnId, remainingClaim }: { returnId: string; remain
   const [note, setNote] = useState("");
   const [confirmRemainder, setConfirmRemainder] = useState(false);
   const [busy, setBusy] = useState(false);
+  // INV-04: retry penutupan tidak membuat resolusi ganda.
+  const [idempotencyKey, setIdempotencyKey] = useState(() => newUuid());
   const hasRemainder = d(remainingClaim).gt(0);
 
   async function submit() {
@@ -506,12 +532,14 @@ function OtherCloseForm({ returnId, remainingClaim }: { returnId: string; remain
       returnId,
       note: note.trim(),
       writeOffRemainder: hasRemainder ? confirmRemainder : false,
+      idempotencyKey,
     });
     setBusy(false);
     if (!result.ok) {
       toast.error(result.message);
       return;
     }
+    setIdempotencyKey(newUuid());
     toast.success("Retur ditutup dengan penyelesaian cara lain sesuai catatan.");
     router.refresh();
   }

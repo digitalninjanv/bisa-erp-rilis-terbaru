@@ -103,6 +103,9 @@ export default async function ProductDetailPage({
     const audit = await listEntityAuditTrail(tx, ctx.company.id, "product", id, {
       page: Number(query.auditPage ?? 1),
       pageSize: 20,
+      // SEC-05: snapshot audit lama memuat costPrice; jangan kirim ke
+      // pembaca tanpa inventory.cost.
+      redact: { cost: !can(ctx, "inventory.cost") },
     });
     // Satuan Kemasan S1: daftar kemasan produk untuk seksi Kemasan &
     // formulir ubah (domain catalog/packaging, satu sumber).
@@ -153,7 +156,8 @@ export default async function ProductDetailPage({
                   categoryId: product.categoryId,
                   unitId: product.unitId,
                   supplierId: product.supplierId,
-                  costPrice: product.costPrice,
+                  // GUD-13: jangan kirim HPP ke client tanpa izin biaya.
+                  costPrice: can(ctx, "inventory.cost") ? product.costPrice : "",
                   salePrice: product.salePrice,
                   minStock: product.minStock,
                   trackStock: product.trackStock,

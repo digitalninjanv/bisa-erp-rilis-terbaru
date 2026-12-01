@@ -247,8 +247,9 @@ describe("A-26 Q1b (P-05) — paritas quote server vs quote lokal offline", () =
         })
         .returning({ id: customerGroups.id });
       const lines = [{ productId: ids.get("PC")!, qty: 1 }];
+      // POS-05: walk-in memakai kelompok harga lewat izin diskon.
       const server = await quoteCart(tx, {
-        companyId: ORG_ID, warehouseId: warehouse.id, groupId: group.id, lines,
+        companyId: ORG_ID, warehouseId: warehouse.id, groupId: group.id, lines, canDiscount: true,
       });
       const local = computeLocalOfflineQuote({
         lines,
@@ -317,7 +318,7 @@ describe("A-26 Q1b (P-05) — paritas quote server vs quote lokal offline", () =
       ];
       const catalog = localCatalog(ids);
       const serverGroup = await quoteCart(tx, {
-        companyId: ORG_ID, warehouseId: warehouse.id, groupId: group.id, lines,
+        companyId: ORG_ID, warehouseId: warehouse.id, groupId: group.id, lines, canDiscount: true,
       });
       const serverPlain = await quoteCart(tx, { companyId: ORG_ID, warehouseId: warehouse.id, lines });
       const local = computeLocalOfflineQuote({

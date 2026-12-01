@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import { formatIDRReport, formatQty } from "@/lib/money";
+import { ErrorSummary } from "@/components/blocks/error-summary";
 import type { OpnameCountSummary } from "@/lib/gudang/opname-count";
 
 export type OpnameReviewFilter = "all" | "diff" | "match";
@@ -127,13 +128,11 @@ export function OpnameReviewPanel({
       ) : null}
 
       {reasonError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 border-b border-destructive/30 bg-destructive/5 px-4 py-2.5 text-[11px] leading-5 text-destructive"
-        >
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          <p>{reasonError}</p>
-        </div>
+        <ErrorSummary
+          title="Alasan selisih belum lengkap"
+          errors={[reasonError]}
+          className="rounded-none border-x-0 border-t-0"
+        />
       ) : null}
 
       {movementExceptions.length > 0 ? (
@@ -145,8 +144,9 @@ export function OpnameReviewPanel({
                 {movementExceptions.length} pergerakan stok terjadi setelah hitung dimulai.
               </p>
               <p className="mt-0.5">
-                Selisih tetap memakai snapshot saat hitung dimulai, jadi pergerakan ini tidak
-                dihitung ulang. Periksa ringkasannya sebelum melanjutkan:
+                Selisih dihitung terhadap stok terkini saat dokumen disimpan — bukan snapshot saat
+                hitung dimulai. Pergerakan setelah hitung dimulai tetap ditampilkan agar Anda dapat
+                memastikan angka fisik masih berlaku; bila tidak, hitung ulang sebelum menyimpan.
               </p>
               <ul className="mt-1.5 max-h-32 space-y-0.5 overflow-auto font-mono text-[10px]">
                 {movementExceptions.slice(0, 12).map((movement, index) => (

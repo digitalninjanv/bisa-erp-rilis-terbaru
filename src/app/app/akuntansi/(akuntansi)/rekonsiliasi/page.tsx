@@ -507,6 +507,7 @@ export default async function RekonsiliasiPage({
                           reconciled={Boolean(row.reconciledAt)}
                           matchedCount={Number(row.matchedCount)}
                           unmatchedCount={Number(row.unmatchedCount)}
+                          canReopen={ctx.role === "owner"}
                         />
                       </td>
                     </tr>

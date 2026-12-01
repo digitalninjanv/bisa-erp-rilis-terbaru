@@ -204,6 +204,8 @@ export default async function EmployeeDetailPage({
           isTerminated={person.employmentStatus === "terminated"}
           hasFinalRun={data.hasFinalRun}
           openAdvance={data.openAdvance}
+          manualBenefitReasons={data.manualBenefitReasons}
+          recordedTerminationReason={person.terminationReason}
         />
       ) : null}
     </div>

@@ -260,6 +260,8 @@ export default async function PosPage({
       offlineTaxRate={data.settings?.taxEnabled ? Number(data.settings?.taxRate ?? 0) : 0}
       offlineRoundingMode={data.settings?.roundingMode ?? "none"}
       receivableDefaultTermDays={data.settings?.receivableDefaultTermDays ?? 7}
+      canDiscount={can(ctx, "pos.discount")}
+      posDiscountThresholdPercent={Number(data.settings?.posDiscountThresholdPercent ?? 10)}
       allowNegativeStock={data.settings?.allowNegativeStock ?? false}
       receiptProfile={receiptProfile}
       />

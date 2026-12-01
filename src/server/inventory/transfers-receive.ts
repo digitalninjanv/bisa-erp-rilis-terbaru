@@ -14,10 +14,11 @@ import {
   postJournal,
 } from "@/server/accounting";
 import { writeAudit } from "@/server/audit";
+import { claimIdempotencyKey } from "@/server/idempotency";
 import { addToBatch, isBatchTracked } from "@/server/batches";
 import { closeSerialsForTransferDifference, isSerialTracked, receiveSerialsForTransfer } from "@/server/serials";
 import type { StockDocumentLineRow, StockDocumentRow } from "./documents";
-import { applyStockMovement } from "./movements";
+import { applyStockMovement, recomputeCostFromLedger } from "./movements";
 
 type ReceiveTransferInput = {
   companyId: string;
@@ -28,6 +29,8 @@ type ReceiveTransferInput = {
   lines?: { productId: string; receivedQty: MoneyInput; serialNumbers?: string[] }[];
   closeRemainder?: boolean;
   differenceReason?: string | null;
+  /** GUD-18: kunci idempotensi per aksi terima untuk mencegah double receive. */
+  idempotencyKey?: string | null;
 };
 
 /**
@@ -70,6 +73,25 @@ export async function receiveTransfer(tx: Tx, input: ReceiveTransferInput) {
     .for("update");
   if (!doc) throw new AppError("NOT_FOUND", "Dokumen transfer tidak ditemukan.");
   if (doc.type !== "transfer") throw new AppError("VALIDATION", "Dokumen ini bukan transfer.");
+  if (input.idempotencyKey) {
+    const claimed = await claimIdempotencyKey(tx, {
+      companyId: input.companyId,
+      key: input.idempotencyKey,
+      scope: `inventory.transfer.receive:${doc.id}`,
+    });
+    if (!claimed) {
+      // Replay: transaksi pertama sudah menulis penerimaan ini. Kembalikan
+      // dokumen terkini apa adanya tanpa menambah stok/jurnal kedua kali.
+      const [existing] = await tx
+        .select()
+        .from(stockDocuments)
+        .where(
+          and(eq(stockDocuments.companyId, input.companyId), eq(stockDocuments.id, doc.id)),
+        )
+        .limit(1);
+      return existing ?? doc;
+    }
+  }
   if (doc.status !== "in_transit") {
     throw new AppError("INVALID_STATE", "Hanya transfer berstatus Dalam Perjalanan yang bisa diterima.");
   }
@@ -114,6 +136,23 @@ export async function receiveTransfer(tx: Tx, input: ReceiveTransferInput) {
   );
 
   await settleTransferSerials(tx, input, doc, toWarehouseId, plans, closing, differenceReason);
+
+  // INV-03: transfer_in/transfer_difference tidak ikut blend inkremental.
+  // AVCO bisa berubah selama barang di perjalanan (pembelian lain di
+  // gudang asal/tujuan), sehingga setelah leg masuk dan selisih
+  // diterapkan biaya rata-rata harus dihitung ulang dari ledger agar
+  // nilai persediaan tetap sama dengan GL.
+  const affectedProducts = new Set(
+    plans
+      .filter(
+        (plan) =>
+          plan.requested.gt(0) || (closing && plan.leftoverAfter.gt(0)),
+      )
+      .map((plan) => plan.line.productId),
+  );
+  for (const productId of affectedProducts) {
+    await recomputeCostFromLedger(tx, input.companyId, productId);
+  }
 
   if (closing && differenceValue.gt(0)) {
     const map = await getAccountMap(tx, input.companyId);

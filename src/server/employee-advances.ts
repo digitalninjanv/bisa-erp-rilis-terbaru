@@ -220,9 +220,21 @@ export type AdvanceProposal = {
  * hidup: jalur per-karyawan dan jalur batch memanggil fungsi ini agar
  * angka usulan keduanya tidak pernah bisa berbeda.
  */
-export function computeAdvanceProposal(open: AdvanceRow[], person: EmployeeRow): AdvanceProposal {
+export function computeAdvanceProposal(
+  open: AdvanceRow[],
+  person: EmployeeRow,
+  /**
+   * PAY-02: plafon gaji bersih yang SUDAH memperhitungkan PPh/BPJS
+   * (netBeforeAdvance dari engine payroll). Tanpa plafon ini fungsi
+   * tetap memakai taksiran lama (gaji − potongan tetap) untuk pratinjau.
+   */
+  netCap?: MoneyInput,
+): AdvanceProposal {
   const baseSalary = d(person.baseSalary);
-  const netBefore = baseSalary.plus(d(person.allowances)).minus(d(person.deductions));
+  const netBefore =
+    netCap === undefined
+      ? baseSalary.plus(d(person.allowances)).minus(d(person.deductions))
+      : d(netCap);
   let capLeft = Decimal.max(netBefore, 0);
   const allocations: Array<{ advanceId: string; amount: Decimal }> = [];
   let total = d(0);
@@ -248,9 +260,10 @@ export async function proposeAdvanceDeductions(
   tx: Tx,
   companyId: string,
   person: EmployeeRow,
+  netCap?: MoneyInput,
 ): Promise<AdvanceProposal> {
   const open = await listOpenAdvances(tx, companyId, person.id);
-  return computeAdvanceProposal(open, person);
+  return computeAdvanceProposal(open, person, netCap);
 }
 
 export type AdvanceProposalBatchRow = {

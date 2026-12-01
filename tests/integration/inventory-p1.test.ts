@@ -422,6 +422,7 @@ describe("GD-P1-7 warehouse action validation", () => {
     const result = await receiveStockAction({
       warehouseId: fixture.warehouseId,
       supplierId: fixture.supplierId,
+      supplierInvoiceNumber: "SJ-P1-NEG",
       date: todayISO(),
       lines: [{ productId: fixture.productId, qty: -5, unitCost: 5000 }],
     });
@@ -440,6 +441,7 @@ describe("GD-P1-7 warehouse action validation", () => {
     const result = await receiveStockAction({
       warehouseId: fixture.warehouseId,
       supplierId: fixture.supplierId,
+      supplierInvoiceNumber: "SJ-P1-ABC",
       date: todayISO(),
       lines: [{ productId: fixture.productId, qty: "abc", unitCost: 5000 }],
     });
@@ -458,6 +460,7 @@ describe("GD-P1-7 warehouse action validation", () => {
     const result = await receiveStockAction({
       warehouseId: fixture.warehouseId,
       supplierId: fixture.supplierId,
+      supplierInvoiceNumber: "SJ-P1-TGL",
       date: "2026-13-45",
       lines: [{ productId: fixture.productId, qty: 1, unitCost: 5000 }],
     });

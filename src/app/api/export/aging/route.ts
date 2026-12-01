@@ -9,6 +9,7 @@ import {
   xlsxResponse,
 } from "@/server/reports";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export const dynamic = "force-dynamic";
 
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("accounting.view", "akuntansi");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.aging", request });
   const url = new URL(request.url);
   const kind = url.searchParams.get("kind") === "utang" ? "utang" : "piutang";
   const format = url.searchParams.get("format") === "xlsx" ? "xlsx" : "csv";

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
+  accounts,
   cashMovements,
   companySettings,
   customers,
+  employees,
   journalEntries,
+  journalLines,
   member,
   organization,
   paymentMethods,
@@ -23,7 +26,7 @@ import { createReceipt, voidReceipt } from "@/server/inventory";
 import { cashDrawerMovement, createSale, createSaleReturn, openCashSession } from "@/server/pos";
 import { getSalesSummary, getTopProducts } from "@/server/reports";
 import { payPayrollRun } from "@/server/hr/payroll-runs";
-import { lockYearPeriods, postYearEndClosing } from "@/server/year-end-closing";
+import { lockYearPeriods, postYearEndClosing, previewYearEndClosing } from "@/server/year-end-closing";
 import { AppError } from "@/lib/errors";
 import { todayISO } from "@/lib/format";
 import { CASH_MOVEMENT_TYPE_BY_INTENT } from "@/lib/pos/cash-movement";
@@ -215,6 +218,102 @@ describe("remediasi audit — P0 data integrity", () => {
         .where(eq(journalEntries.id, entry.id));
       expect(closing).toBeTruthy();
     });
+  });
+
+  it("ACC-08: tutup buku memakai Laba Ditahan (retained_earnings/300002), bukan Equitas Saldo Awal", async () => {
+    const companyId = companyIdFor();
+    await rollbackTransaction(companyId, async (tx) => {
+      const seeded = await seedCompany(tx, companyId);
+      const year = 2025;
+      const [retained] = await tx
+        .select({ id: accounts.id, code: accounts.code })
+        .from(accounts)
+        .where(and(eq(accounts.companyId, companyId), eq(accounts.code, "300002")))
+        .limit(1);
+      expect(retained).toBeDefined();
+      expect(seeded.map.retained_earnings).toBe(retained.id);
+      expect(seeded.map.equity).not.toBe(retained.id);
+
+      await ensureFiscalPeriods(tx, companyId, year);
+      await postJournal(tx, {
+        companyId,
+        date: `${year}-12-15`,
+        description: "Pendapatan uji laba ditahan",
+        sourceType: "remediation_test",
+        createdBy: seeded.userId,
+        lines: [
+          { accountId: seeded.map.cash, debit: 2500 },
+          { accountId: seeded.map.revenue, credit: 2500 },
+        ],
+      });
+      await lockYearPeriods(tx, { companyId, year, userId: seeded.userId });
+
+      const preview = await previewYearEndClosing(tx, companyId, year);
+      expect(preview.retainedEarningsAccountId).toBe(retained.id);
+      const entry = await postYearEndClosing(tx, {
+        companyId,
+        year,
+        retainedEarningsAccountId: retained.id,
+        createdBy: seeded.userId,
+      });
+      const closingLines = await tx
+        .select({
+          accountId: journalLines.accountId,
+          debit: journalLines.debit,
+          credit: journalLines.credit,
+        })
+        .from(journalLines)
+        .where(eq(journalLines.entryId, entry.id));
+      const retainedLine = closingLines.find((line) => line.accountId === retained.id);
+      expect(retainedLine).toBeDefined();
+      expect(Number(retainedLine!.credit)).toBe(2500);
+      expect(closingLines.some((line) => line.accountId === seeded.map.equity)).toBe(false);
+    });
+  });
+
+  it("ACC-14: DB menolak baris jurnal bernilai negatif (debit maupun kredit)", async () => {
+    const dbErrorCode = (error: unknown): string | undefined => {
+      let current: unknown = error;
+      for (let depth = 0; depth < 5 && current !== null && typeof current === "object"; depth += 1) {
+        const candidate = current as { code?: unknown; cause?: unknown };
+        if (typeof candidate.code === "string") return candidate.code;
+        current = candidate.cause;
+      }
+      return undefined;
+    };
+    for (const side of ["debit", "credit"] as const) {
+      const companyId = companyIdFor();
+      await rollbackTransaction(companyId, async (tx) => {
+        const seeded = await seedCompany(tx, companyId);
+        const [entry] = await tx
+          .insert(journalEntries)
+          .values({
+            companyId,
+            number: `NEG-${side}-${crypto.randomUUID().slice(0, 8)}`,
+            date: todayISO(),
+            description: `Uji guard negatif ${side}`,
+            sourceType: "remediation_test",
+            status: "draft",
+            createdBy: seeded.userId,
+          })
+          .returning({ id: journalEntries.id });
+        let thrown: unknown;
+        try {
+          await tx.insert(journalLines).values({
+            companyId,
+            entryId: entry.id,
+            accountId: seeded.map.cash,
+            debit: side === "debit" ? "-1" : "0",
+            credit: side === "credit" ? "-1" : "0",
+            description: "Baris negatif harus ditolak",
+            lineNo: 1,
+          });
+        } catch (error) {
+          thrown = error;
+        }
+        expect(dbErrorCode(thrown)).toBe("23514");
+      });
+    }
   });
 
   it("POS-01/POS-06: arah kas benar dan key yang dipakai ulang dengan payload berbeda ditolak", async () => {
@@ -433,7 +532,7 @@ describe("remediasi audit — P0 data integrity", () => {
     });
   });
 
-  it("HR-01: nama ambigu tidak mencabut semua akun; nama unik dicabut", async () => {
+  it("PAY-09/HR-01: nama kembar tidak menentukan pencabutan — relasi employees.userId yang dipakai", async () => {
     const companyId = companyIdFor();
     await rollbackTransaction(companyId, async (tx) => {
       await tx.insert(organization).values({
@@ -458,16 +557,51 @@ describe("remediasi audit — P0 data integrity", () => {
         });
         return id;
       };
-      await addMember("Budi");
-      await addMember("Budi");
-      const ambiguous = await revokeEmployeeUserAccess(tx, companyId, "Budi");
-      expect(ambiguous.revoked).toBe(false);
-      expect(ambiguous.reason).toBe("ambiguous");
+      // Dua akun dengan nama tampilan sama; hanya satu yang tertaut ke
+      // karyawan yang di-offboard.
+      const linkedUser = await addMember("Budi");
+      const twinUser = await addMember("Budi");
+      const [linkedEmployee, twinEmployee] = await tx
+        .insert(employees)
+        .values([
+          {
+            companyId,
+            code: "OFF-1",
+            name: "Budi",
+            baseSalary: "1000000",
+            userId: linkedUser,
+            isActive: false,
+            employmentStatus: "terminated",
+          },
+          {
+            companyId,
+            code: "OFF-2",
+            name: "Budi",
+            baseSalary: "1000000",
+            isActive: true,
+          },
+        ])
+        .returning({ id: employees.id });
 
-      const sole = await addMember("Siti");
-      const revoked = await revokeEmployeeUserAccess(tx, companyId, "Siti");
+      const revoked = await revokeEmployeeUserAccess(tx, companyId, linkedEmployee.id);
       expect(revoked.revoked).toBe(true);
-      expect(revoked.userId).toBe(sole);
+      expect(revoked.userId).toBe(linkedUser);
+
+      const linkedMembership = await tx
+        .select({ id: member.id })
+        .from(member)
+        .where(eq(member.userId, linkedUser));
+      expect(linkedMembership).toHaveLength(0);
+      // Kembaran nama tetap menjadi anggota: pencabutan berbasis relasi.
+      const twinMembership = await tx
+        .select({ id: member.id })
+        .from(member)
+        .where(eq(member.userId, twinUser));
+      expect(twinMembership).toHaveLength(1);
+
+      const unlinked = await revokeEmployeeUserAccess(tx, companyId, twinEmployee.id);
+      expect(unlinked.revoked).toBe(false);
+      expect(unlinked.reason).toBe("not_linked");
     });
   });
 });

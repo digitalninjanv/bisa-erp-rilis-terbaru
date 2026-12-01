@@ -293,11 +293,13 @@ describe("POS sale flow", () => {
       });
 
       const lines = [{ productId: product.id, qty: 3 }];
+      // POS-05: walk-in memakai kelompok harga lewat izin diskon.
       const quote = await quoteCart(tx, {
         companyId: ORG_ID,
         warehouseId: warehouse.id,
         groupId: group.id,
         lines,
+        canDiscount: true,
       });
 
       expect(quote.customerGroupId).toBe(group.id);
@@ -317,6 +319,7 @@ describe("POS sale flow", () => {
         date: todayISO(),
         lines,
         payments: [{ methodId: method.id, amount: quote.total, tendered: quote.total }],
+        canDiscount: true,
         idempotencyKey: crypto.randomUUID(),
       });
 

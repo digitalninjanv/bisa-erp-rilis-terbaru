@@ -232,12 +232,23 @@ describe("POS-DISC-01 ambang diskon manual (rollback)", () => {
         value: "50",
       });
 
-      // Diskon grup 50% tanpa diskon manual & tanpa izin → tetap lolos.
+      // POS-05 (audit 2026-11-30): kelompok harga walk-in wajib izin
+      // `pos.discount`; sesudah izin diberikan diskon grup tetap TIDAK
+      // dihitung ke ambang diskon manual.
+      await expect(
+        quoteCart(tx, {
+          companyId: ORG_ID,
+          warehouseId: warehouse.id,
+          groupId: group.id,
+          lines: [{ productId: product.productId, qty: 1 }],
+        }),
+      ).rejects.toMatchObject({ code: "VALIDATION" });
       const quote = await quoteCart(tx, {
         companyId: ORG_ID,
         warehouseId: warehouse.id,
         groupId: group.id,
         lines: [{ productId: product.productId, qty: 1 }],
+        canDiscount: true,
       });
       expect(quote.lines[0].groupDiscountAmount).toBeCloseTo(5000, 2);
       expect(quote.lines[0].manualDiscountAmount).toBe(0);
@@ -330,11 +341,13 @@ describe("SET-RND-01 pembulatan perusahaan (rollback)", () => {
           roundCashTotal: true,
         })
         .returning({ id: customerGroups.id });
+      // POS-05: walk-in memakai kelompok harga lewat izin diskon.
       const grouped = await quoteCart(tx, {
         companyId: ORG_ID,
         warehouseId: warehouse.id,
         groupId: group.id,
         lines,
+        canDiscount: true,
       });
       expect(grouped.roundingMode).toBe("down_500");
       expect(grouped.total).toBeCloseTo(3000, 2);

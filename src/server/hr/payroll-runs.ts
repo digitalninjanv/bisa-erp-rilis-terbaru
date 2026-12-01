@@ -5,13 +5,14 @@
 // Run payroll itu sendiri (runPayrollAction) belum berpindah —
 // lihat catatan sisa terukur tahap Q4.
 
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, notExists } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db";
 import { journalEntries, payrollRuns } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { todayISO } from "@/lib/format";
 import { d, toDb } from "@/lib/money";
-import { getAccountMap, listCashBankIds, postJournal } from "@/server/accounting";
+import { getAccountMap, listCashBankIds, postJournal, reverseJournalEntry } from "@/server/accounting";
 import { reverseSourceJournalPreferringDate } from "@/server/accounting-reversal";
 import { writeAudit } from "@/server/audit";
 import {
@@ -22,6 +23,78 @@ import {
 } from "@/server/employee-loans";
 import { periodEndDate } from "@/lib/format";
 import { restoreComponentDrafts } from "./drafts";
+
+/**
+ * PAY-01: jurnal pembayaran yang masih AKTIF — posted dan belum punya
+ * jurnal pembalik. Jurnal asal yang sudah dibalik tetap `posted`
+ * (append-only), jadi filter status saja tidak cukup.
+ */
+async function findActivePaymentEntry(
+  tx: Tx,
+  companyId: string,
+  runId: string,
+): Promise<{ id: string; number: string; date: string } | null> {
+  const reversal = alias(journalEntries, "payroll_payment_reversal");
+  const [entry] = await tx
+    .select({ id: journalEntries.id, number: journalEntries.number, date: journalEntries.date })
+    .from(journalEntries)
+    .where(
+      and(
+        eq(journalEntries.companyId, companyId),
+        eq(journalEntries.sourceType, "payroll_payment"),
+        eq(journalEntries.sourceId, runId),
+        eq(journalEntries.status, "posted"),
+        notExists(
+          tx
+            .select({ id: reversal.id })
+            .from(reversal)
+            .where(
+              and(
+                eq(reversal.companyId, companyId),
+                eq(reversal.reversalOfId, journalEntries.id),
+              ),
+            ),
+        ),
+      ),
+    )
+    .limit(1);
+  return entry ?? null;
+}
+
+/** Balik jurnal pembayaran tertentu; periode tertutup jatuh ke hari ini. */
+async function reversePaymentEntry(
+  tx: Tx,
+  input: {
+    companyId: string;
+    entryId: string;
+    date: string;
+    description: string;
+    createdBy: string;
+  },
+): Promise<{ id: string; number: string }> {
+  try {
+    const reversed = await reverseJournalEntry(tx, {
+      companyId: input.companyId,
+      entryId: input.entryId,
+      date: input.date,
+      description: input.description,
+      createdBy: input.createdBy,
+    });
+    return reversed.reversal;
+  } catch (error) {
+    if (error instanceof AppError && error.code === "PERIOD_CLOSED") {
+      const reversed = await reverseJournalEntry(tx, {
+        companyId: input.companyId,
+        entryId: input.entryId,
+        date: todayISO(),
+        description: `${input.description} (periode asal tertutup)`,
+        createdBy: input.createdBy,
+      });
+      return reversed.reversal;
+    }
+    throw error;
+  }
+}
 
 export async function payPayrollRun(
   tx: Tx,
@@ -40,7 +113,18 @@ export async function payPayrollRun(
     .where(and(eq(payrollRuns.companyId, input.companyId), eq(payrollRuns.id, input.runId)))
     .limit(1);
   if (!run) throw new AppError("NOT_FOUND", "Payroll tidak ditemukan.");
-  if (run.status === "paid") throw new AppError("INVALID_STATE", "Payroll sudah dibayar.");
+  if (run.status === "paid") {
+    // Retry/double-click setelah pembayaran commit: kembalikan jurnal
+    // pembayaran yang masih AKTIF, jangan membuat pembayaran kedua.
+    const existing = await findActivePaymentEntry(tx, input.companyId, run.id);
+    if (!existing) {
+      throw new AppError(
+        "INVALID_STATE",
+        `Payroll ${run.number} berstatus paid tetapi jurnal pembayaran aktif tidak ditemukan. Periksa buku besar sebelum membayar ulang.`,
+      );
+    }
+    return { entry: { ...existing, warnings: [] }, amount: d(run.totalNet) };
+  }
   if (run.status !== "posted") throw new AppError("INVALID_STATE", "Payroll belum berstatus posted.");
 
   // WF-022: Maker-checker — pembuat payroll run tidak dapat melakukan pembayaran gaji sendiri (Four-Eyes Principle)
@@ -70,6 +154,23 @@ export async function payPayrollRun(
     );
   }
   const amount = d(run.totalNet);
+  // PAY-01: nomor percobaan deterministik — jumlah jurnal pembayaran
+  // yang sudah pernah dibuat untuk run ini (termasuk yang sudah
+  // dibalik) + 1. Dua klik/retry sebelum ada entri memakai attempt yang
+  // sama sehingga `postJournal` me-replay pemenang (bukan dua kas
+  // keluar); setelah void, jumlah entri bertambah dan percobaan berikut
+  // memakai kunci baru (bukan replay jurnal yang sudah dibalik).
+  const [paymentCount] = await tx
+    .select({ value: count() })
+    .from(journalEntries)
+    .where(
+      and(
+        eq(journalEntries.companyId, input.companyId),
+        eq(journalEntries.sourceType, "payroll_payment"),
+        eq(journalEntries.sourceId, run.id),
+      ),
+    );
+  const attempt = Number(paymentCount?.value ?? 0) + 1;
   const entry = await postJournal(tx, {
     companyId: input.companyId,
     date: input.date,
@@ -77,7 +178,7 @@ export async function payPayrollRun(
     sourceType: "payroll_payment",
     sourceId: run.id,
     createdBy: input.userId,
-    idempotencyKey: `payroll_payment:${run.id}`,
+    idempotencyKey: `payroll_payment:${run.id}:${attempt}`,
     lines: [
       { accountId: map.salary_payable, debit: amount, description: "Utang gaji berkurang" },
       { accountId: input.accountId, credit: amount, description: "Kas/bank keluar" },
@@ -117,38 +218,20 @@ export async function voidPayrollPayment(
   if (run.status !== "paid") {
     throw new AppError("INVALID_STATE", "Hanya pembayaran gaji berstatus paid yang dapat dibatalkan.");
   }
-  const [paymentEntry] = await tx
-    .select({ id: journalEntries.id, number: journalEntries.number, date: journalEntries.date })
-    .from(journalEntries)
-    .where(
-      and(
-        eq(journalEntries.companyId, input.companyId),
-        eq(journalEntries.sourceType, "payroll_payment"),
-        eq(journalEntries.sourceId, run.id),
-        eq(journalEntries.status, "posted"),
-      ),
-    )
-    .limit(1);
+  const paymentEntry = await findActivePaymentEntry(tx, input.companyId, run.id);
   if (!paymentEntry) {
     throw new AppError(
       "INVALID_STATE",
-      `Jurnal pembayaran gaji ${run.number} tidak ditemukan; status run tidak dapat dikembalikan dengan aman.`,
+      `Jurnal pembayaran gaji ${run.number} yang masih aktif tidak ditemukan; status run tidak dapat dikembalikan dengan aman.`,
     );
   }
-  const reversal = await reverseSourceJournalPreferringDate(tx, {
+  const reversal = await reversePaymentEntry(tx, {
     companyId: input.companyId,
-    sourceType: "payroll_payment",
-    sourceId: run.id,
-    originalDate: paymentEntry.date,
+    entryId: paymentEntry.id,
+    date: paymentEntry.date,
     description: `Pembatalan pembayaran gaji ${run.number} — ${input.reason}`,
     createdBy: input.userId,
   });
-  if (!reversal) {
-    throw new AppError(
-      "VALIDATION",
-      `Jurnal pembayaran gaji ${run.number} tidak dapat dibalik. Periksa jurnal ${paymentEntry.number} terlebih dahulu.`,
-    );
-  }
   await tx
     .update(payrollRuns)
     .set({ status: "posted" })
@@ -203,20 +286,12 @@ export async function voidPayrollRun(
       "Prinsip Maker-Checker (Four-Eyes Principle): Pembatalan (void) payroll harus disahkan oleh pengguna selain pembuat draft run payroll.",
     );
   }
-  // Penjaga kedua: jurnal pembayaran gaji yang masih posted juga menolak,
-  // seandainya status run tidak sinkron dengan buku besar.
-  const [paymentEntry] = await tx
-    .select({ id: journalEntries.id })
-    .from(journalEntries)
-    .where(
-      and(
-        eq(journalEntries.companyId, input.companyId),
-        eq(journalEntries.sourceType, "payroll_payment"),
-        eq(journalEntries.sourceId, run.id),
-        eq(journalEntries.status, "posted"),
-      ),
-    )
-    .limit(1);
+  // Penjaga kedua: jurnal pembayaran gaji yang masih AKTIF (belum
+  // dibalik) juga menolak, seandainya status run tidak sinkron dengan
+  // buku besar. PAY-01: jurnal pembayaran yang sudah dibalik tetap
+  // `posted` di ledger append-only, tetapi bukan lagi pembayaran aktif
+  // — setelah void pembayaran, void run harus dapat dijalankan.
+  const paymentEntry = await findActivePaymentEntry(tx, input.companyId, run.id);
   if (paymentEntry) {
     throw new AppError(
       "INVALID_STATE",

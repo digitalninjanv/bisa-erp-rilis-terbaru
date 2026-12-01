@@ -14,11 +14,71 @@ import {
 } from "@/server/actions/hr/karyawan";
 import { formatIDR } from "@/lib/money";
 import { DateField } from "@/components/date-field";
+import { MoneyInput } from "@/components/money-input";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 
 /* Terminasi & pembayaran akhir (§6G)                                  */
 /* ------------------------------------------------------------------ */
 
+type ManualBenefitValues = {
+  severance: string;
+  upmk: string;
+  uph: string;
+  leavePayout: string;
+};
+
+function ManualBenefitsFields({
+  values,
+  onChange,
+  acknowledged,
+  onAcknowledgedChange,
+  required,
+}: {
+  values: ManualBenefitValues;
+  onChange: (next: ManualBenefitValues) => void;
+  acknowledged: boolean;
+  onAcknowledgedChange: (value: boolean) => void;
+  required: boolean;
+}) {
+  const input = (key: keyof ManualBenefitValues, label: string) => (
+    <label className="space-y-1">
+      <span className={labelClass}>{label}</span>
+      <MoneyInput
+        value={values[key]}
+        onChange={(value) => onChange({ ...values, [key]: value })}
+        aria-label={label}
+        className="h-9 px-2.5 text-[12px]"
+      />
+    </label>
+  );
+  return (
+    <div className="w-full rounded-md border border-border bg-muted/30 p-3">
+      <p className="text-[11px] font-semibold">Kompensasi akhir (manual)</p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">
+        Pesangon/UPMK/UPH/uang cuti belum dihitung otomatis oleh sistem. Isi nominal hasil
+        perhitungan manual; komponen dicatat sebagai baris tersendiri dan perlakuan pajaknya
+        ditinjau terpisah.
+      </p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {input("severance", "Pesangon")}
+        {input("upmk", "UPMK")}
+        {input("uph", "UPH")}
+        {input("leavePayout", "Uang cuti")}
+      </div>
+      <label className="mt-2 flex items-start gap-1.5 text-[11px] text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={acknowledged}
+          onChange={(event) => onAcknowledgedChange(event.target.checked)}
+          className="mt-0.5"
+        />
+        Saya menyatakan komponen akhir di atas sudah dihitung manual sesuai ketentuan yang
+        berlaku dan perlakuan pajaknya sudah ditinjau (tercatat di audit).
+        {required ? " Wajib untuk alasan berhenti ini." : ""}
+      </label>
+    </div>
+  );
+}
 
 export function TerminationPanel({
   employeeId,
@@ -26,12 +86,16 @@ export function TerminationPanel({
   isTerminated,
   hasFinalRun,
   openAdvance,
+  manualBenefitReasons = [],
+  recordedTerminationReason,
 }: {
   employeeId: string;
   reasons: Array<{ code: string; label: string }>;
   isTerminated: boolean;
   hasFinalRun: boolean;
   openAdvance: string;
+  manualBenefitReasons?: string[];
+  recordedTerminationReason?: string | null;
 }) {
   const router = useRouter();
   const [terminationDate, setTerminationDate] = useState("");
@@ -39,6 +103,14 @@ export function TerminationPanel({
   const [terminationNote, setTerminationNote] = useState("");
   const [period, setPeriod] = useState("");
   const [acknowledgeShortfall, setAcknowledgeShortfall] = useState(false);
+  const [manualBenefits, setManualBenefits] = useState<ManualBenefitValues>({
+    severance: "",
+    upmk: "",
+    uph: "",
+    leavePayout: "",
+  });
+  const [acknowledgeManualBenefits, setAcknowledgeManualBenefits] = useState(false);
+  const [acknowledgePaidRegularRun, setAcknowledgePaidRegularRun] = useState(false);
   const [busy, setBusy] = useState(false);
   // A-25 U5 (HR-01): formulir berhenti adalah aksi paling
   // destruktif di HR — ia tidak lagi terbuka permanen di profil
@@ -50,21 +122,42 @@ export function TerminationPanel({
       toast.error("Tanggal dan alasan berhenti wajib diisi.");
       return;
     }
+    if (manualBenefitReasons.includes(terminationReason) && !acknowledgeManualBenefits) {
+      toast.error(
+        "Alasan berhenti ini membutuhkan perhitungan komponen akhir manual dan penegasannya.",
+      );
+      return;
+    }
     setBusy(true);
     const result = await terminateEmployeeAction({
       employeeId, terminationDate, terminationReason,
       terminationNote: terminationNote || null, acknowledgeShortfall,
+      manualBenefits,
+      acknowledgeManualBenefits,
+      acknowledgePaidRegularRun,
     });
     setBusy(false);
     if (!result.ok) {
       toast.error(result.message);
       return;
     }
+    const access = result.data.accessRevocation;
     toast.success(
       `Pembayaran akhir ${result.data.number} dibuat: bersih ${formatIDR(result.data.net)}` +
         (Number(result.data.leftoverReceivable) > 0
           ? `; sisa piutang tetap terbuka ${formatIDR(result.data.leftoverReceivable)}.`
-          : "."),
+          : ".") +
+        (!access
+          ? ""
+          : access.revoked
+            ? " Akses login karyawan dicabut."
+            : access.reason === "forbidden"
+              ? " Akses login TIDAK dicabut — butuh izin users.manage."
+              : access.reason === "not_linked"
+                ? " Karyawan belum tertaut ke akun login."
+                : access.reason === "owner_only"
+                  ? " Akun tertaut adalah owner — akses tidak dicabut."
+                  : " Akun tertaut bukan anggota perusahaan ini."),
     );
     router.refresh();
   }
@@ -74,8 +167,25 @@ export function TerminationPanel({
       toast.error("Periode pembayaran akhir harus YYYY-MM.");
       return;
     }
+    if (
+      recordedTerminationReason &&
+      manualBenefitReasons.includes(recordedTerminationReason) &&
+      !acknowledgeManualBenefits
+    ) {
+      toast.error(
+        "Alasan berhenti ini membutuhkan perhitungan komponen akhir manual dan penegasannya.",
+      );
+      return;
+    }
     setBusy(true);
-    const result = await createFinalPayAction({ employeeId, period, acknowledgeShortfall });
+    const result = await createFinalPayAction({
+      employeeId,
+      period,
+      acknowledgeShortfall,
+      manualBenefits,
+      acknowledgeManualBenefits,
+      acknowledgePaidRegularRun,
+    });
     setBusy(false);
     if (!result.ok) {
       toast.error(result.message);
@@ -104,6 +214,10 @@ export function TerminationPanel({
             <input type="checkbox" checked={acknowledgeShortfall} onChange={(event) => setAcknowledgeShortfall(event.target.checked)} className="mt-0.5" />
             Saya menegaskan sisa kasbon/pinjaman yang melebihi pembayaran akhir tetap menjadi piutang terbuka (tercatat di audit).
           </label>
+          <label className="flex max-w-md items-start gap-1.5 pb-1 text-[11px] text-muted-foreground">
+            <input type="checkbox" checked={acknowledgePaidRegularRun} onChange={(event) => setAcknowledgePaidRegularRun(event.target.checked)} className="mt-0.5" />
+            Gaji bulan berhenti sudah dibayar penuh lewat run reguler; buat pembayaran akhir sebagai pelengkap komponen terminasi.
+          </label>
           <button
             type="button"
             onClick={recreateFinalPay}
@@ -112,6 +226,18 @@ export function TerminationPanel({
           >
             Buat pembayaran akhir
           </button>
+        </div>
+        <div className="border-t border-border p-4">
+          <ManualBenefitsFields
+            values={manualBenefits}
+            onChange={setManualBenefits}
+            acknowledged={acknowledgeManualBenefits}
+            onAcknowledgedChange={setAcknowledgeManualBenefits}
+            required={Boolean(
+              recordedTerminationReason &&
+                manualBenefitReasons.includes(recordedTerminationReason),
+            )}
+          />
         </div>
       </section>
     );
@@ -180,6 +306,10 @@ export function TerminationPanel({
           <input type="checkbox" checked={acknowledgeShortfall} onChange={(event) => setAcknowledgeShortfall(event.target.checked)} className="mt-0.5" />
           Bila sisa kasbon melebihi pembayaran akhir, saya menegaskan sisanya tetap menjadi piutang terbuka (tercatat di audit).
         </label>
+        <label className="flex max-w-md items-start gap-1.5 pb-1 text-[11px] text-muted-foreground">
+          <input type="checkbox" checked={acknowledgePaidRegularRun} onChange={(event) => setAcknowledgePaidRegularRun(event.target.checked)} className="mt-0.5" />
+          Gaji bulan berhenti sudah dibayar penuh lewat run reguler; buat pembayaran akhir sebagai pelengkap komponen terminasi.
+        </label>
         <button
           type="button"
           onClick={terminate}
@@ -188,6 +318,15 @@ export function TerminationPanel({
         >
           Proses berhenti & pembayaran akhir
         </button>
+      </div>
+      <div className="border-t border-border p-4">
+        <ManualBenefitsFields
+          values={manualBenefits}
+          onChange={setManualBenefits}
+          acknowledged={acknowledgeManualBenefits}
+          onAcknowledgedChange={setAcknowledgeManualBenefits}
+          required={manualBenefitReasons.includes(terminationReason)}
+        />
       </div>
     </section>
   );

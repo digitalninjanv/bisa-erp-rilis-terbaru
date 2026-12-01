@@ -16,6 +16,7 @@ import {
   computeThr,
   findPtkp,
   isBelowMinimumWage,
+  preflightStatutoryConfig,
   terRateFor,
   type BracketRow,
   type StatutoryConfig,
@@ -71,6 +72,8 @@ function defaultConfig(): StatutoryConfig {
       employeeDeductibleAnnual: row.employeeDeductibleAnnual,
       countsAsEmployerCost: row.countsAsEmployerCost,
       fundingNote: row.fundingNote,
+      effectiveFrom: row.effectiveFrom,
+      effectiveTo: row.effectiveTo,
     })),
     parameters: Object.fromEntries(DEFAULT_PARAMETERS.map((row) => [row.key, String(row.value)])),
     overtimeRules: DEFAULT_OVERTIME_RULES.map((row) => ({
@@ -277,6 +280,57 @@ describe("upah minimum (TC-12)", () => {
   it("gaji Rp5.000.000 melanggar UMP DKI 2026 tetapi lolos UMP Jawa Barat 2026", () => {
     expect(isBelowMinimumWage(5_000_000, 5_729_876)).toBe(true);
     expect(isBelowMinimumWage(5_000_000, 2_317_601)).toBe(false);
+  });
+});
+
+describe("PAY-10 — tabel TER tanpa celah 1 rupiah", () => {
+  for (const category of ["A", "B", "C"] as TerCategoryCode[]) {
+    it(`setiap batas kategori ${category}: pecahan tepat di atas batas masuk lapisan berikutnya`, () => {
+      const pairs = DEFAULT_TER_BRACKETS[category];
+      for (let index = 0; index < pairs.length - 1; index += 1) {
+        const upper = pairs[index][0] as number;
+        const rate = pairs[index][1];
+        const nextRate = pairs[index + 1][1];
+        const boundary = defaultConfig().terBrackets[category][index];
+        expect(boundary.upper).toBe(upper);
+        // Tepat di batas atas → lapisan itu (inklusif).
+        expect(terRateFor(config, category, upper).toNumber()).toBe(rate);
+        // Pecahan 0,50 di atas batas → lapisan BERIKUTNYA, bukan celah 0%.
+        expect(terRateFor(config, category, upper + 0.5).toNumber()).toBe(nextRate);
+      }
+    });
+  }
+
+  it("tabel kosong atau tidak mencakup bruto adalah error konfigurasi, bukan PPh 0%", () => {
+    const empty = { ...defaultConfig(), terBrackets: { A: [], B: [], C: [] } };
+    expect(() => terRateFor(empty, "A", 5_400_000.5)).toThrow(/Tabel TER kategori A/i);
+  });
+});
+
+describe("PAY-07/PAY-10 — preflight statutory", () => {
+  it("batas JP 2026 yang belum dikonfirmasi di-flag; 2025 tidak", () => {
+    const issues2026 = preflightStatutoryConfig(config, {
+      year: 2026,
+      asOfDate: "2026-03-01",
+    });
+    expect(issues2026.some((issue) => issue.code === "jp_wage_cap_stale")).toBe(true);
+    expect(issues2026.every((issue) => issue.severity !== "blocking")).toBe(true);
+
+    const issues2025 = preflightStatutoryConfig(config, {
+      year: 2025,
+      asOfDate: "2025-06-01",
+    });
+    expect(issues2025.some((issue) => issue.code === "jp_wage_cap_stale")).toBe(false);
+  });
+
+  it("tabel TER berlubang memblokir sebelum payroll dihitung", () => {
+    const broken = defaultConfig();
+    broken.terBrackets.A = broken.terBrackets.A.filter((_, index) => index !== 1);
+    const issues = preflightStatutoryConfig(broken, {
+      year: 2026,
+      asOfDate: "2026-01-01",
+    });
+    expect(issues.some((issue) => issue.code === "ter_A_gap" && issue.severity === "blocking")).toBe(true);
   });
 });
 

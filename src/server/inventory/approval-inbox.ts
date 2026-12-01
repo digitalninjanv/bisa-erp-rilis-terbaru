@@ -2,18 +2,26 @@
 // Hanya MEMBACA antrean dari domain yang sudah ada; keputusan tetap
 // dijalankan aksi/domain masing-masing (tidak ada logika duplikat).
 
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, gt } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
   departments,
   employees,
+  purchaseOrders,
   purchaseRequests,
   stockDocuments,
+  suppliers,
   user,
   warehouses,
 } from "@/db/schema";
+import { getCompanySettingsRow } from "@/server/settings";
+import { d } from "@/lib/money";
 
-export type WarehouseApprovalKind = "stock_adjustment" | "opname" | "purchase_request";
+export type WarehouseApprovalKind =
+  | "stock_adjustment"
+  | "opname"
+  | "purchase_request"
+  | "purchase_order";
 
 export type WarehouseApprovalItem = {
   id: string;
@@ -55,7 +63,10 @@ export async function listWarehouseApprovalInbox(
   tx: Tx,
   companyId: string,
 ): Promise<WarehouseApprovalItem[]> {
-  const [stockRows, requestRows] = await Promise.all([
+  const settings = await getCompanySettingsRow(tx, companyId);
+  const poThreshold =
+    settings?.poApprovalThreshold != null ? d(settings.poApprovalThreshold) : null;
+  const [stockRows, requestRows, orderRows] = await Promise.all([
     tx
       .select({
         id: stockDocuments.id,
@@ -101,6 +112,30 @@ export async function listWarehouseApprovalInbox(
         ),
       )
       .orderBy(desc(purchaseRequests.createdAt)),
+    poThreshold === null
+      ? Promise.resolve([])
+      : tx
+          .select({
+            id: purchaseOrders.id,
+            number: purchaseOrders.number,
+            date: purchaseOrders.date,
+            total: purchaseOrders.total,
+            createdAt: purchaseOrders.createdAt,
+            supplierName: suppliers.name,
+            creatorName: user.name,
+          })
+          .from(purchaseOrders)
+          .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id))
+          .leftJoin(user, eq(purchaseOrders.createdBy, user.id))
+          .where(
+            and(
+              eq(purchaseOrders.companyId, companyId),
+              eq(purchaseOrders.status, "draft"),
+              isNull(purchaseOrders.approvedBy),
+              gt(purchaseOrders.total, poThreshold.toFixed(4)),
+            ),
+          )
+          .orderBy(desc(purchaseOrders.createdAt)),
   ]);
 
   const items: WarehouseApprovalItem[] = [
@@ -126,6 +161,19 @@ export async function listWarehouseApprovalInbox(
       scopeName: row.departmentName,
       amount: row.total,
       requesterName: row.creatorName ?? row.employeeName,
+      ageDays: ageInDays(row.createdAt),
+      createdAt: row.createdAt,
+      exceptionCount: 0,
+    })),
+    ...orderRows.map((row) => ({
+      id: row.id,
+      kind: "purchase_order" as const,
+      documentType: "purchase_order",
+      number: row.number,
+      date: row.date,
+      scopeName: row.supplierName,
+      amount: row.total,
+      requesterName: row.creatorName,
       ageDays: ageInDays(row.createdAt),
       createdAt: row.createdAt,
       exceptionCount: 0,

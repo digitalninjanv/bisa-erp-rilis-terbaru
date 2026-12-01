@@ -7,13 +7,11 @@
  * Semua fungsi menerima `tx` (pola domain repo) dan mengasumsikan
  * pemanggil sudah berada di dalam `withCompany`.
  */
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import {
   employeeStatutoryEnrollments,
-  employees,
   payrollItemLines,
-  payrollItems,
   payrollMinimumWages,
   payrollOvertimeRules,
   payrollPtkpStatuses,
@@ -43,9 +41,11 @@ import {
   computeContributions,
   computeMonthlyPph21,
   findPtkp,
+  preflightStatutoryConfig,
   type ContributionResult,
   type ProgramRow,
   type StatutoryConfig,
+  type StatutoryPreflightIssue,
 } from "@/lib/payroll-indonesia";
 import { ensureSystemAccounts } from "@/server/system-accounts";
 
@@ -114,6 +114,10 @@ export async function seedPayrollIndonesiaDefaults(tx: Executor, companyId: stri
     effectiveFrom: string;
   }> = [];
   for (const category of ["A", "B", "C"] as TerCategoryCode[]) {
+    // Semai tetap memakai lower = upper + 1 (bentuk tabel resmi:
+    // "5.400.001–5.650.000"). `terRateFor` memakai batas ATAS sebagai
+    // batas efektif sehingga celah 1 rupiah tidak lagi berarti PPh 0%
+    // (PAY-10); baris lama dan baru karenanya setara.
     let lower = 0;
     for (const [upper, rate] of DEFAULT_TER_BRACKETS[category]) {
       terRows.push({
@@ -285,6 +289,8 @@ export async function loadStatutoryConfig(
       employeeDeductibleAnnual: row.employeeDeductibleAnnual,
       countsAsEmployerCost: row.countsAsEmployerCost,
       fundingNote: row.fundingNote,
+      effectiveFrom: row.effectiveFrom,
+      effectiveTo: row.effectiveTo,
     }),
   );
 
@@ -309,6 +315,56 @@ export async function loadStatutoryConfig(
     parameters,
     overtimeRules,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Preflight konfigurasi statutory (PAY-07/PAY-10)                     */
+/* ------------------------------------------------------------------ */
+
+export interface PayrollStatutoryPreflight {
+  enabled: boolean;
+  issues: StatutoryPreflightIssue[];
+}
+
+/**
+ * Memeriksa konfigurasi statutory efektif untuk satu periode sebelum
+ * payroll diproses. Engine nonaktif = tidak ada pemeriksaan (payroll
+ * generik tidak memakai PPh/BPJS). Kesalahan tabel memblokir; batas
+ * upah JP yang belum diperbarui untuk tahun berjalan di-flag.
+ */
+export async function getPayrollStatutoryPreflight(
+  tx: Executor,
+  companyId: string,
+  period: string,
+): Promise<PayrollStatutoryPreflight> {
+  const asOfDate = `${period}-01`;
+  const config = await loadStatutoryConfig(tx, companyId, asOfDate);
+  if (!config) return { enabled: false, issues: [] };
+  return {
+    enabled: true,
+    issues: preflightStatutoryConfig(config, {
+      year: Number(period.slice(0, 4)),
+      asOfDate,
+    }),
+  };
+}
+
+/**
+ * Preflight untuk jalur tulis payroll: kesalahan tabel memblokir run,
+ * peringatan (mis. batas JP tahun berjalan belum diverifikasi) menjadi
+ * daftar pesan yang diteruskan ke pemroses & audit.
+ */
+export function evaluatePayrollStatutoryPreflight(
+  config: StatutoryConfig,
+  period: string,
+): string[] {
+  const issues = preflightStatutoryConfig(config, {
+    year: Number(period.slice(0, 4)),
+    asOfDate: `${period}-01`,
+  });
+  const blocking = issues.find((issue) => issue.severity === "blocking");
+  if (blocking) throw new AppError("VALIDATION", blocking.message);
+  return issues.filter((issue) => issue.severity === "warning").map((issue) => issue.message);
 }
 
 /* ------------------------------------------------------------------ */
@@ -445,9 +501,18 @@ export function computeEmployeeStatutory(input: {
    * pokok+tunjangan sesuai konvensi engine). Bawaan 0 = perilaku S2.
    */
   taxableExtra?: MoneyInput;
+  /**
+   * PAY-03: upah yang TIDAK dibayar karena cuti tidak berbayar.
+   * Dasar iuran BPJS dan bruto PPh 21 memakai upah EFEKTIF
+   * (`max(wage − unpaidLeave, 0)`), bukan upah penuh — memotong
+   * statutory dari upah yang tidak diterima adalah kelebihan potong.
+   */
+  unpaidLeave?: MoneyInput;
 }): EmployeeStatutoryResult {
   const { config, employee } = input;
-  const wage = d(employee.baseSalary).plus(d(employee.allowances));
+  const fullWage = d(employee.baseSalary).plus(d(employee.allowances));
+  const unpaidLeave = Decimal.max(d(input.unpaidLeave ?? 0), 0);
+  const wage = Decimal.max(fullWage.minus(unpaidLeave), 0);
 
   const contributions = computeContributions({
     config,
@@ -482,6 +547,8 @@ export function computeEmployeeStatutory(input: {
           program: row.program,
           riskClass: row.riskClass,
           wage: toDb(wage),
+          fullWage: toDb(fullWage),
+          unpaidLeave: toDb(unpaidLeave),
           basis: toDb(row.basis),
           employeeRate: row.employeeRate.toString(),
         },
@@ -499,6 +566,8 @@ export function computeEmployeeStatutory(input: {
           program: row.program,
           riskClass: row.riskClass,
           wage: toDb(wage),
+          fullWage: toDb(fullWage),
+          unpaidLeave: toDb(unpaidLeave),
           basis: toDb(row.basis),
           employerRate: row.employerRate.toString(),
           addsToTaxGross: row.addsToTaxGross,
@@ -520,6 +589,8 @@ export function computeEmployeeStatutory(input: {
     deductibleAnnual: false,
     basisSnapshot: {
       wage: toDb(wage),
+      fullWage: toDb(fullWage),
+      unpaidLeave: toDb(unpaidLeave),
       employerTaxablePremiums: toDb(employerTaxable),
       taxableExtra: toDb(taxableExtra),
     },
@@ -632,78 +703,6 @@ export async function getMinimumWage(
   return row ?? null;
 }
 
-export interface PayrollRecapRow {
-  employeeId: string;
-  employeeCode: string;
-  employeeName: string;
-  ptkpStatus: string | null;
-  gross: string;
-  regularDeductions: string;
-  statutoryEmployee: Record<string, string>;
-  statutoryEmployer: Record<string, string>;
-  pph21: string;
-  advanceDeduction: string;
-  net: string;
-}
-
-/** Rekap per karyawan satu run untuk slip, halaman detail & ekspor CSV. */
-export async function getPayrollRecap(
-  tx: Executor,
-  companyId: string,
-  runId: string,
-): Promise<PayrollRecapRow[]> {
-  const items = await tx
-    .select({
-      itemId: payrollItems.id,
-      employeeId: payrollItems.employeeId,
-      employeeCode: employees.code,
-      employeeName: employees.name,
-      ptkpStatus: employees.ptkpStatus,
-      baseSalary: payrollItems.baseSalary,
-      allowances: payrollItems.allowances,
-      deductions: payrollItems.deductions,
-      advanceDeduction: payrollItems.advanceDeduction,
-      net: payrollItems.net,
-    })
-    .from(payrollItems)
-    .leftJoin(employees, eq(payrollItems.employeeId, employees.id))
-    .where(and(eq(payrollItems.companyId, companyId), eq(payrollItems.runId, runId)))
-    .orderBy(asc(employees.name));
-  const lines = await tx
-    .select()
-    .from(payrollItemLines)
-    .where(and(eq(payrollItemLines.companyId, companyId), eq(payrollItemLines.runId, runId)));
-  const linesByItem = new Map<string, typeof lines>();
-  for (const line of lines) {
-    const list = linesByItem.get(line.itemId) ?? [];
-    list.push(line);
-    linesByItem.set(line.itemId, list);
-  }
-  return items.map((item) => {
-    const itemLines = linesByItem.get(item.itemId) ?? [];
-    const statutoryEmployee: Record<string, string> = {};
-    const statutoryEmployer: Record<string, string> = {};
-    let pph21 = "0";
-    for (const line of itemLines) {
-      if (line.category === "statutory_employee") statutoryEmployee[line.code] = line.amount;
-      if (line.category === "statutory_employer") statutoryEmployer[line.code] = line.amount;
-      if (line.code === "pph21") pph21 = line.amount;
-    }
-    return {
-      employeeId: item.employeeId,
-      employeeCode: item.employeeCode ?? "—",
-      employeeName: item.employeeName ?? "—",
-      ptkpStatus: item.ptkpStatus ?? null,
-      gross: toDb(d(item.baseSalary).plus(d(item.allowances))),
-      regularDeductions: item.deductions,
-      statutoryEmployee,
-      statutoryEmployer,
-      pph21,
-      advanceDeduction: item.advanceDeduction,
-      net: item.net,
-    };
-  });
-}
 
 export { Decimal };
 

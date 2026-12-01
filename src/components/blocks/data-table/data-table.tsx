@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 import { flexRender, type Column, type Table as TanstackTable } from "@tanstack/react-table";
 import { cn } from "@/lib/utils";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import {
   Table,
   TableBody,
@@ -79,15 +80,10 @@ export function DataTable<TData>({
         : "h-9 py-2 px-3 text-[12px]";
 
   const tableBody = (
-    <div
-      className={cn(
-        "data-table-scroll relative w-full overflow-x-auto contain-paint",
-        className,
-      )}
-      tabIndex={0}
-      role="region"
-      aria-label={ariaLabel}
-      style={maxHeight ? { maxHeight, overflowY: "auto" } : undefined}
+    <TableScroll
+      label={ariaLabel}
+      className={className}
+      maxHeight={maxHeight}
     >
       <Table className="data-table w-full">
         <TableHeader className="sticky top-0 z-10 bg-card">
@@ -170,7 +166,7 @@ export function DataTable<TData>({
           )}
         </TableBody>
       </Table>
-    </div>
+    </TableScroll>
   );
 
   if (!mobileCard) return tableBody;

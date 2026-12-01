@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   eligiblePromotions,
   promotionDiscountForLine,
+  promotionVersionOf,
   type PromotionLine,
   type PromotionRule,
 } from "../../src/lib/pos/promotions";
@@ -51,5 +52,34 @@ describe("promosi POS", () => {
   it("tidak menimpa diskon manual yang sudah ada", () => {
     const manual = line({ discountType: "percent", discountValue: 25 });
     expect(promotionDiscountForLine(manual, rule())).toBeNull();
+  });
+
+  it("tidak menawarkan promo kedua pada baris yang sudah berpromo", () => {
+    expect(promotionDiscountForLine(line({ promotionId: "promo-lain" }), rule())).toBeNull();
+  });
+
+  it("versi promo stabil dan berubah saat aturan berubah", () => {
+    const version = promotionVersionOf({
+      type: "percent",
+      value: "10.0000",
+      minSubtotal: "0.0000",
+      productId: null,
+    });
+    expect(
+      promotionVersionOf({
+        type: "percent",
+        value: "10.0000",
+        minSubtotal: "0.0000",
+        productId: null,
+      }),
+    ).toBe(version);
+    expect(
+      promotionVersionOf({
+        type: "percent",
+        value: "15.0000",
+        minSubtotal: "0.0000",
+        productId: null,
+      }),
+    ).not.toBe(version);
   });
 });

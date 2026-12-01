@@ -9,23 +9,40 @@ export function matchesWebCheckoutFingerprint(
   fingerprint: string | null | undefined,
 ): boolean {
   if (!fingerprint) return false;
-  return [false, true].some((canDiscount) => fingerprint === paymentRequestFingerprint({
-    companyId,
-    userId,
-    warehouseId: item.warehouseId,
-    customerId: item.customerId ?? undefined,
-    dueDate: item.dueDate ?? undefined,
-    groupId: item.groupId ?? null,
-    reservationId: item.reservationId ?? null,
-    heldSaleId: item.heldSaleId ?? null,
-    idempotencyKey: item.clientKey,
-    canDiscount,
-    lines: item.lines.map(({ productId, qty, packagingId, discountType, discountValue, serialNumbers }) => ({
+  const lineVariants = item.lines.map(({ productId, qty, packagingId, discountType, discountValue, promotionId, promotionVersion, serialNumbers }) => {
+    const base = {
       productId, qty: String(qty), packagingId: packagingId ?? null,
-      discountType: discountType ?? null, discountValue: discountValue ?? 0, serialNumbers,
-    })),
-    payments: item.payments,
-  }));
+      discountType: discountType ?? null, discountValue: discountValue ?? 0,
+      serialNumbers,
+    };
+    // Terminal web baru selalu mengirim kunci promo (null bila tidak
+    // dipakai); payload/checkout lama tidak mengenal kunci itu. Kedua
+    // bentuk harus diakui sebagai checkout yang sama.
+    return [
+      base,
+      { ...base, promotionId: promotionId ?? null, promotionVersion: promotionVersion ?? null },
+    ];
+  });
+  for (const variantIndex of [0, 1]) {
+    const lines = lineVariants.map((variants) => variants[variantIndex]);
+    for (const canDiscount of [false, true]) {
+      if (fingerprint === paymentRequestFingerprint({
+        companyId,
+        userId,
+        warehouseId: item.warehouseId,
+        customerId: item.customerId ?? undefined,
+        dueDate: item.dueDate ?? undefined,
+        groupId: item.groupId ?? null,
+        reservationId: item.reservationId ?? null,
+        heldSaleId: item.heldSaleId ?? null,
+        idempotencyKey: item.clientKey,
+        canDiscount,
+        lines,
+        payments: item.payments,
+      })) return true;
+    }
+  }
+  return false;
 }
 
 export function offlineSaleRequestFingerprint(item: OfflineSalePayload): string {

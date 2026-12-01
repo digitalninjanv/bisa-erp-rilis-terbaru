@@ -5,6 +5,7 @@
 import {
   and,
   eq,
+  inArray,
 } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
@@ -128,25 +129,72 @@ export async function peekComponentDrafts(
 }
 
 /**
- * Menandai draf satu periode sebagai consumed oleh run yang baru
- * dibuat. Berjalan di transaksi run yang sama — run yang
+ * Menandai HANYA draf yang benar-benar masuk run sebagai consumed
+ * (PAY-04). Sebelumnya seluruh draf `(kind, period, status=draft)`
+ * ikut tertandai — draf karyawan yang dinonaktifkan sebelum run
+ * hilang tanpa jejak. Berjalan di transaksi run yang sama: run yang
  * gagal/rollback tidak mengonsumsi apa pun.
  */
 export async function markComponentDraftsConsumed(
   tx: Tx,
-  input: { companyId: string; runId: string; period: string; kind: string },
-): Promise<void> {
-  await tx
+  input: { companyId: string; runId: string; draftIds: string[] },
+): Promise<number> {
+  if (input.draftIds.length === 0) return 0;
+  const rows = await tx
     .update(payrollComponentDrafts)
     .set({ status: "consumed", consumedRunId: input.runId })
     .where(
       and(
         eq(payrollComponentDrafts.companyId, input.companyId),
-        eq(payrollComponentDrafts.kind, input.kind),
-        eq(payrollComponentDrafts.period, input.period),
         eq(payrollComponentDrafts.status, "draft"),
+        inArray(payrollComponentDrafts.id, input.draftIds),
       ),
-    );
+    )
+    .returning({ id: payrollComponentDrafts.id });
+  return rows.length;
+}
+
+/**
+ * PAY-04: konsumsi draf komponen untuk run + catat selisih draf yang
+ * tidak terpakai. Dipanggil dalam transaksi run yang sama.
+ */
+export async function consumePayrollComponentDrafts(
+  tx: Tx,
+  input: {
+    companyId: string;
+    userId: string;
+    runId: string;
+    period: string;
+    kind: string;
+    usedDraftIds: string[];
+    allDraftIds: string[];
+  },
+): Promise<{ consumed: number; leftoverDraftIds: string[] }> {
+  const used = new Set(input.usedDraftIds);
+  const leftoverDraftIds = input.allDraftIds.filter((id) => !used.has(id));
+  if (input.usedDraftIds.length === 0 && leftoverDraftIds.length === 0) {
+    return { consumed: 0, leftoverDraftIds };
+  }
+  const consumed = await markComponentDraftsConsumed(tx, {
+    companyId: input.companyId,
+    runId: input.runId,
+    draftIds: input.usedDraftIds,
+  });
+  await writeAudit(tx, {
+    companyId: input.companyId,
+    userId: input.userId,
+    action: "payroll.component_drafts.consume",
+    entityType: "payroll_run",
+    entityId: input.runId,
+    after: {
+      kind: input.kind,
+      period: input.period,
+      consumed,
+      usedDraftIds: input.usedDraftIds,
+      leftoverDraftIds,
+    },
+  });
+  return { consumed, leftoverDraftIds };
 }
 
 /** Void run: draf yang terpakai run itu kembali menjadi draft (pola pemulihan kasbon). */

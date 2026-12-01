@@ -14,6 +14,7 @@ import { requirePermissionInModule } from "@/lib/session";
 import { todayISO } from "@/lib/format";
 import { csvRow, csvStreamResponse } from "@/lib/csv";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export const dynamic = "force-dynamic";
  */
 async function GETHandler(request?: Request) {
   const ctx = await requirePermissionInModule("inventory.view", "gudang");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.products", request });
   // AUD-013: harga beli (produk & kemasan) adalah data level-field
   // `inventory.cost`; tanpa izin itu kolom biaya tidak disertakan.
   const includeCost = can(ctx, "inventory.cost");

@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db, type Tx } from "@/db";
-import { companyRoles, member, session, user } from "@/db/schema";
+import { companyRoles, employees, member, session, user } from "@/db/schema";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { writeAudit } from "@/server/audit";
 import {
@@ -85,52 +85,54 @@ export async function listCustomRoles(tx: Tx, companyId: string) {
 }
 
 /**
- * Mencabut akses aplikasi seorang karyawan saat terminasi (offboarding).
+ * PAY-09: mencabut akses aplikasi karyawan saat terminasi (offboarding)
+ * berdasarkan RELASI `employees.userId` — bukan nama tampilan. Nama
+ * bukan identitas unik; mencocokkan nama bisa mencabut akun orang lain.
  * Menghapus keanggotaan organisasi dan menginvalasi sesi aktifnya
- * sesuai standar keamanan NIST SP 800-53 PS-4 / OWASP IAM.
+ * sesuai NIST SP 800-53 PS-4 / OWASP IAM.
+ *
+ * Kewenangan `users.manage`/owner ditegakkan pemanggil (aksi) sebelum
+ * fungsi ini dipanggil; fungsi domain tetap menolak mencabut owner.
  */
 export async function revokeEmployeeUserAccess(
   tx: Tx,
   companyId: string,
-  employeeName: string,
+  employeeId: string,
   actorUserId?: string,
 ): Promise<{
   revoked: boolean;
   userId?: string;
-  reason?: "not_found" | "ambiguous" | "owner_only";
+  reason?: "not_found" | "not_linked" | "not_member" | "owner_only";
 }> {
-  const matchedUsers = await tx
+  const [employee] = await tx
+    .select({ id: employees.id, userId: employees.userId })
+    .from(employees)
+    .where(and(eq(employees.companyId, companyId), eq(employees.id, employeeId)))
+    .limit(1);
+  if (!employee) return { revoked: false, reason: "not_found" };
+  if (!employee.userId) return { revoked: false, reason: "not_linked" };
+
+  const [matched] = await tx
     .select({
       id: user.id,
-      name: user.name,
       memberId: member.id,
       role: member.role,
     })
     .from(member)
     .innerJoin(user, eq(member.userId, user.id))
-    .where(and(eq(member.organizationId, companyId), eq(user.name, employeeName)));
-
-  if (matchedUsers.length === 0) {
-    return { revoked: false, reason: "not_found" };
+    .where(and(eq(member.organizationId, companyId), eq(user.id, employee.userId)))
+    .limit(1);
+  if (!matched) {
+    return { revoked: false, userId: employee.userId, reason: "not_member" };
+  }
+  if (matched.role === "owner") {
+    return { revoked: false, userId: matched.id, reason: "owner_only" };
   }
 
-  // HR-01: display names are not unique identities. Never mass-revoke all
-  // accounts that happen to share a name; require an unambiguous match and
-  // let a human resolve the ambiguous case in Pengaturan → Pengguna.
-  const candidates = matchedUsers.filter((row) => row.role !== "owner");
-  if (candidates.length === 0) {
-    return { revoked: false, reason: "owner_only" };
-  }
-  if (candidates.length > 1) {
-    return { revoked: false, reason: "ambiguous" };
-  }
-
-  const u = candidates[0];
   await tx
     .delete(member)
-    .where(and(eq(member.organizationId, companyId), eq(member.userId, u.id)));
-
-  await tx.delete(session).where(eq(session.userId, u.id));
+    .where(and(eq(member.organizationId, companyId), eq(member.userId, matched.id)));
+  await tx.delete(session).where(eq(session.userId, matched.id));
 
   if (actorUserId) {
     await writeAudit(tx, {
@@ -138,10 +140,15 @@ export async function revokeEmployeeUserAccess(
       userId: actorUserId,
       action: "user.remove",
       entityType: "member",
-      entityId: u.memberId,
-      before: { userId: u.id, role: u.role, reason: "employee_termination" },
+      entityId: matched.memberId,
+      before: {
+        userId: matched.id,
+        role: matched.role,
+        employeeId: employee.id,
+        reason: "employee_termination",
+      },
     });
   }
 
-  return { revoked: true, userId: u.id };
+  return { revoked: true, userId: matched.id };
 }

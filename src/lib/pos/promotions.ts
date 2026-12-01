@@ -12,6 +12,13 @@ export type PromotionRule = {
   value: number;
   minSubtotal: number;
   productId: string | null;
+  /**
+   * POS-06: versi definisi promo (turunan stabil dari aturannya).
+   * Klien mengirim balik versi ini bersama promoId; server menolak
+   * promo yang berubah sejak dimuat sehingga struk tidak pernah
+   * dihitung dengan aturan lama yang sudah tidak berlaku.
+   */
+  version?: string;
 };
 
 export type PromotionLine = {
@@ -20,7 +27,22 @@ export type PromotionLine = {
   unitPrice: number;
   discountType: "percent" | "nominal" | null;
   discountValue: number;
+  /** Baris yang sudah membawa promo tidak ditawari promo kedua. */
+  promotionId?: string | null;
 };
+
+/**
+ * Versi stabil definisi promo. Nama sengaja tidak ikut: mengganti nama
+ * tidak mengubah hak pelanggan, sedangkan tipe/nilai/minimum/produk iya.
+ */
+export function promotionVersionOf(rule: {
+  type: string;
+  value: string | number;
+  minSubtotal: string | number;
+  productId: string | null;
+}): string {
+  return [rule.type, String(rule.value), String(rule.minSubtotal), rule.productId ?? ""].join("|");
+}
 
 export function lineGross(line: PromotionLine): number {
   return line.qty * line.unitPrice;
@@ -40,7 +62,7 @@ export function promotionDiscountForLine(
   line: PromotionLine,
   rule: PromotionRule,
 ): { discountType: "percent" | "nominal"; discountValue: number } | null {
-  if (line.discountType) return null;
+  if (line.discountType || line.promotionId) return null;
   if (rule.productId && rule.productId !== line.productId) return null;
   const gross = lineGross(line);
   if (gross <= 0 || rule.value <= 0) return null;

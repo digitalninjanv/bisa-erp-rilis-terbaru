@@ -7,6 +7,7 @@ import { todayISO } from "@/lib/format";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { xlsxResponse } from "@/lib/xlsx";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
  */
 async function GETHandler(request?: Request) {
   const ctx = await requirePermissionInModule("accounting.view", "akuntansi");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.accounts", request });
   const url = new URL(request?.url ?? "http://localhost");
   const q = url.searchParams.get("q")?.trim();
   const type = url.searchParams.get("type")?.trim();

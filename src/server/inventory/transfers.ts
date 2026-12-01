@@ -58,7 +58,11 @@ export async function createTransfer(tx: Tx, input: CreateTransferInput) {
   if (existingTransfer) return existingTransfer;
 
   // GDG3-07: kedua gudang harus milik perusahaan ini.
-  await assertWarehouseOwned(tx, input.companyId, input.fromWarehouseId, "Gudang asal");
+  // Asal boleh nonaktif agar sisa stok gudang lama tetap dapat dikuras;
+  // tujuan wajib aktif karena akan menerima dokumen/stok baru.
+  await assertWarehouseOwned(tx, input.companyId, input.fromWarehouseId, "Gudang asal", {
+    requireActive: false,
+  });
   await assertWarehouseOwned(tx, input.companyId, input.toWarehouseId, "Gudang tujuan");
 
   // FIX-GDG Tahap 2 (GDG3-02): transfer tidak pernah menjurnal, jadi

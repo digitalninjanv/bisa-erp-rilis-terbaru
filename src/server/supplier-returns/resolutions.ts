@@ -12,7 +12,6 @@ import {
   accounts,
   products,
   supplierReturnLines,
-  supplierReturnResolutions,
   supplierReturns,
 } from "@/db/schema";
 import { AppError } from "@/lib/errors";
@@ -37,146 +36,23 @@ import {
 } from "@/server/serials";
 import { allocateReturnToPayables, getSupplierOpenPayable } from "./payables";
 import { createPurchaseAdvanceFromReturn } from "@/server/purchase-advances";
-import { syncPartyCreditFromReturnResolution } from "@/server/party-credits";
 import { lockSupplierReturn } from "./returns";
-import type { SupplierReturnRow } from "./shared";
-
-function claimRemaining(header: SupplierReturnRow): Decimal {
-  return d(header.creditAmount).minus(d(header.resolvedAmount));
-}
-
-function assertResolvable(header: SupplierReturnRow): Decimal {
-  if (header.status !== "posted" && header.status !== "partially_resolved") {
-    throw new AppError(
-      "INVALID_STATE",
-      `Retur ${header.number} berstatus ${header.status} dan klaimnya tidak dapat diselesaikan.`,
-    );
-  }
-  const remaining = claimRemaining(header);
-  if (remaining.lte(0)) {
-    throw new AppError("INVALID_STATE", `Klaim retur ${header.number} sudah habis diselesaikan.`);
-  }
-  return remaining;
-}
-
-async function recordResolution(
-  tx: Tx,
-  input: {
-    companyId: string;
-    userId: string;
-    header: SupplierReturnRow;
-    kind: string;
-    date: string;
-    amount: Decimal;
-    accountId?: string | null;
-    returnLineId?: string | null;
-    qty?: Decimal | null;
-    note?: string | null;
-  },
-): Promise<string> {
-  const [row] = await tx
-    .insert(supplierReturnResolutions)
-    .values({
-      companyId: input.companyId,
-      returnId: input.header.id,
-      kind: input.kind,
-      date: input.date,
-      amount: toDb(input.amount),
-      accountId: input.accountId ?? null,
-      returnLineId: input.returnLineId ?? null,
-      qty: input.qty != null ? toDb(input.qty) : null,
-      note: input.note ?? null,
-      createdBy: input.userId,
-    })
-    .returning({ id: supplierReturnResolutions.id });
-  return row.id;
-}
-
-/**
- * Book one consumed slice of the claim: link the resolution to its
- * journal, grow the header's resolvedAmount from `resolvedBefore`, and
- * derive the header status. Returns the claim remaining afterwards.
- * Callers that settle several slices in one call (replacements) pass
- * their running totals so the header is written once per slice with
- * correct intermediate values.
- */
-async function settleResolution(
-  tx: Tx,
-  input: {
-    companyId: string;
-    userId: string;
-    header: SupplierReturnRow;
-    resolvedBefore: Decimal;
-    resolutionId: string;
-    journalId: string | null;
-    consumed: Decimal;
-    action: string;
-  },
-): Promise<Decimal> {
-  await tx
-    .update(supplierReturnResolutions)
-    .set({ journalId: input.journalId })
-    .where(
-      and(
-        eq(supplierReturnResolutions.companyId, input.companyId),
-        eq(supplierReturnResolutions.id, input.resolutionId),
-      ),
-    );
-  const resolved = input.resolvedBefore.plus(input.consumed);
-  const remaining = d(input.header.creditAmount).minus(resolved);
-  await tx
-    .update(supplierReturns)
-    .set({
-      resolvedAmount: toDb(resolved),
-      status: remaining.lte(0) ? "resolved" : "partially_resolved",
-    })
-    .where(
-      and(eq(supplierReturns.companyId, input.companyId), eq(supplierReturns.id, input.header.id)),
-    );
-  await writeAudit(tx, {
-    companyId: input.companyId,
-    userId: input.userId,
-    action: input.action,
-    entityType: "supplier_return",
-    entityId: input.header.id,
-    after: {
-      number: input.header.number,
-      amount: toDb(input.consumed),
-      remainingClaim: toDb(remaining),
-    },
-  });
-  return remaining;
-}
-
-function assertResolutionAmount(header: SupplierReturnRow, amount: Decimal, remaining: Decimal) {
-  if (!amount.isFinite() || amount.lte(0)) {
-    throw new AppError("VALIDATION", "Nominal penyelesaian harus lebih dari nol.");
-  }
-  if (amount.gt(remaining)) {
-    throw new AppError(
-      "VALIDATION",
-      `Nominal melebihi sisa klaim retur ${header.number} (${remaining.toFixed(0)}).`,
-    );
-  }
-}
-
-async function syncPartyCreditResolution(
-  tx: Tx,
-  companyId: string,
-  supplierId: string,
-  returnNumber: string,
-  amount: Decimal,
-  mode: "consume" | "settle_all",
-) {
-  await syncPartyCreditFromReturnResolution(tx, { companyId, supplierId, returnNumber, amount, mode });
-}
+import {
+  assertResolutionAmount,
+  assertResolvable,
+  claimRemaining,
+  recordResolution,
+  runIdempotentResolution,
+  settleResolution,
+  syncPartyCreditResolution,
+} from "./resolution-ledger";
 
 /**
  * Apply part of the claim against the supplier's open payable — the
  * "potong pembelian berikutnya" settlement. One explicit target document
  * may be given; otherwise the oldest open payable absorbs it first.
  */
-export async function applySupplierCredit(
+async function applySupplierCreditUnchecked(
   tx: Tx,
   input: {
     companyId: string;
@@ -258,12 +134,34 @@ export async function applySupplierCredit(
   return { resolutionId, remainingClaim: toDb(remainingClaim) };
 }
 
+export async function applySupplierCredit(
+  tx: Tx,
+  input: Parameters<typeof applySupplierCreditUnchecked>[1] & { idempotencyKey?: string | null },
+) {
+  return runIdempotentResolution(
+    tx,
+    {
+      companyId: input.companyId,
+      key: input.idempotencyKey,
+      request: {
+        kind: "apply_credit",
+        returnId: input.returnId,
+        amount: d(input.amount).toFixed(4),
+        date: input.date,
+        targetReceiptId: input.targetReceiptId ?? null,
+        targetOpeningId: input.targetOpeningId ?? null,
+      },
+    },
+    () => applySupplierCreditUnchecked(tx, input),
+  );
+}
+
 /**
  * Ubah sisa klaim retur menjadi uang muka pembelian (DP) untuk pemasok
  * yang sama. Jurnal: Dr Uang Muka Pembelian / Cr Kredit Pemasok —
  * tanpa kas keluar. Saldo DP dipotong FIFO pada penerimaan berikutnya.
  */
-export async function convertSupplierCreditToAdvance(
+async function convertSupplierCreditToAdvanceUnchecked(
   tx: Tx,
   input: {
     companyId: string;
@@ -315,8 +213,30 @@ export async function convertSupplierCreditToAdvance(
   };
 }
 
+export async function convertSupplierCreditToAdvance(
+  tx: Tx,
+  input: Parameters<typeof convertSupplierCreditToAdvanceUnchecked>[1] & {
+    idempotencyKey?: string | null;
+  },
+) {
+  return runIdempotentResolution(
+    tx,
+    {
+      companyId: input.companyId,
+      key: input.idempotencyKey,
+      request: {
+        kind: "purchase_advance",
+        returnId: input.returnId,
+        date: input.date,
+        notes: input.notes ?? null,
+      },
+    },
+    () => convertSupplierCreditToAdvanceUnchecked(tx, input),
+  );
+}
+
 /** The supplier pays the claim back in cash/bank money. */
-export async function refundSupplierReturn(
+async function refundSupplierReturnUnchecked(
   tx: Tx,
   input: {
     companyId: string;
@@ -383,6 +303,29 @@ export async function refundSupplierReturn(
   return { resolutionId, remainingClaim: toDb(remainingClaim) };
 }
 
+export async function refundSupplierReturn(
+  tx: Tx,
+  input: Parameters<typeof refundSupplierReturnUnchecked>[1] & {
+    idempotencyKey?: string | null;
+  },
+) {
+  return runIdempotentResolution(
+    tx,
+    {
+      companyId: input.companyId,
+      key: input.idempotencyKey,
+      request: {
+        kind: "refund",
+        returnId: input.returnId,
+        accountId: input.accountId,
+        amount: d(input.amount).toFixed(4),
+        date: input.date,
+      },
+    },
+    () => refundSupplierReturnUnchecked(tx, input),
+  );
+}
+
 /**
  * Replacement goods arrive against the claim. Stock comes back in at
  * the original line's frozen claim value (the AVCO of the posting day),
@@ -391,7 +334,7 @@ export async function refundSupplierReturn(
  * moving average blends the replacement in at its claim cost, exactly
  * like a receipt — the reference type keeps them traceable to the RTB.
  */
-export async function receiveReplacement(
+async function receiveReplacementUnchecked(
   tx: Tx,
   input: {
     companyId: string;
@@ -654,13 +597,41 @@ export async function receiveReplacement(
   return { consumedAmount: toDb(consumed), remainingClaim: toDb(remainingClaim) };
 }
 
+export async function receiveReplacement(
+  tx: Tx,
+  input: Parameters<typeof receiveReplacementUnchecked>[1] & {
+    idempotencyKey?: string | null;
+  },
+) {
+  return runIdempotentResolution(
+    tx,
+    {
+      companyId: input.companyId,
+      key: input.idempotencyKey,
+      request: {
+        kind: "replacement",
+        returnId: input.returnId,
+        date: input.date,
+        lines: input.lines.map((line) => ({
+          returnLineId: line.returnLineId,
+          qty: d(line.qty).toFixed(4),
+          batchNumber: line.batchNumber ?? null,
+          expiryDate: line.expiryDate ?? null,
+          serialNumbers: line.serialNumbers ?? [],
+        })),
+      },
+    },
+    () => receiveReplacementUnchecked(tx, input),
+  );
+}
+
 /**
  * "Other" settlement: a free-text close. When claim remains, the user
  * must explicitly confirm the forced close — the remainder is NOT
  * journaled away here (D-20: the accountant clears it with a manual
  * journal); it stays visible via closedWithRemainder + closeNote.
  */
-export async function resolveSupplierReturnOther(
+async function resolveSupplierReturnOtherUnchecked(
   tx: Tx,
   input: {
     companyId: string;
@@ -718,6 +689,29 @@ export async function resolveSupplierReturnOther(
     after: { number: header.number, note, remainder: toDb(remaining) },
   });
   return { id: header.id, number: header.number, status: "resolved" as const };
+}
+
+export async function resolveSupplierReturnOther(
+  tx: Tx,
+  input: Parameters<typeof resolveSupplierReturnOtherUnchecked>[1] & {
+    idempotencyKey?: string | null;
+  },
+) {
+  return runIdempotentResolution(
+    tx,
+    {
+      companyId: input.companyId,
+      key: input.idempotencyKey,
+      request: {
+        kind: "other",
+        returnId: input.returnId,
+        date: input.date,
+        note: input.note.trim(),
+        writeOffRemainder: input.writeOffRemainder === true,
+      },
+    },
+    () => resolveSupplierReturnOtherUnchecked(tx, input),
+  );
 }
 
 /* ------------------------------------------------------------------ */

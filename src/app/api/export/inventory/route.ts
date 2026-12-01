@@ -12,6 +12,7 @@ import { csvRow, csvStreamResponse, moneyCsv } from "@/lib/csv";
 import { packagingBreakdownLabel, type PackagingSnapshot } from "@/lib/packaging";
 import { d } from "@/lib/money";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ const NUMERIC_HEADERS = new Set(["Stok", "HPP", "Nilai Persediaan", "Potensi Jua
 
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("inventory.view", "gudang");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.inventory", request });
   // AUD-013: HPP dan Nilai Persediaan adalah data biaya level-field
   // `inventory.cost`; tanpa izin itu kedua kolom tidak disertakan.
   const includeCost = can(ctx, "inventory.cost");

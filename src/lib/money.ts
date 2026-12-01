@@ -102,6 +102,26 @@ export type RoundingMode =
 
 export type RoundDirection = "down" | "up" | "nearest";
 
+/** Cash-rounding view of a company RoundingMode (SET-RND-01). */
+export function cashRoundingForMode(
+  mode: RoundingMode,
+): { step: number; direction: RoundDirection } | null {
+  switch (mode) {
+    case "nearest_100":
+      return { step: 100, direction: "nearest" };
+    case "nearest_500":
+      return { step: 500, direction: "nearest" };
+    case "nearest_1000":
+      return { step: 1000, direction: "nearest" };
+    case "up_500":
+      return { step: 500, direction: "up" };
+    case "up_1000":
+      return { step: 1000, direction: "up" };
+    default:
+      return null;
+  }
+}
+
 /** Round a positive amount to an arbitrary step in a given direction. */
 export function roundTo(
   value: MoneyInput,

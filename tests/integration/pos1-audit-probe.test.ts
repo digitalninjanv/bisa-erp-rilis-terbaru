@@ -939,6 +939,9 @@ describe("POS1-11 rekonsiliasi emas penjualan campuran", () => {
           { methodId: qris, amount: 50000 },
           { methodId: credit, amount: 50000 },
         ],
+        // POS-05: walk-in/pelanggan tanpa kelompok memakai kelompok lain
+        // lewat izin diskon (override diaudit).
+        canDiscount: true,
         idempotencyKey: crypto.randomUUID(),
       });
 

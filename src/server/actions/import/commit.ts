@@ -25,10 +25,10 @@ import {
   finishIfBatchEmpty,
   loadPendingProductRows,
   lockImportJob,
-  postImportStockJournal,
   prepareProductBatch,
   processProductBatch,
 } from "./commit-phases";
+import { postImportStockJournal } from "./commit-journal";
 import { defaultWarehouse } from "./shared";
 
 // GD-P3-3: field `offset` lama dihapus dari skema — tidak pernah dipakai
@@ -40,6 +40,9 @@ const commitSchema = z.object({
   limit: z.number().int().min(1).max(500).default(200),
   updateExisting: z.boolean().default(false),
   importStock: z.boolean().default(true),
+  // GUD-23: "add" = tambah qty impor ke saldo; "set" = jadikan saldo
+  // sama dengan qty impor (aman untuk re-import berkas yang berubah).
+  stockMode: z.enum(["add", "set"]).default("add"),
   warehouseId: z.string().uuid().optional(),
   // Tanggal cut-off migrasi (stok awal). Kosong = hari ini (WIB).
   date: isoDateField.optional(),
@@ -93,11 +96,29 @@ export async function commitImportBatchAction(input: z.input<typeof commitSchema
       ) as Partial<Record<ImportField, string>>;
 
       // MD-010: Impor yang memetakan kolom harga pokok/harga jual menuntut izin inventory.price
-      const priceMapped = Boolean(mapping.costPrice || mapping.salePrice);
+      const priceMapped = Boolean(
+        mapping.costPrice ||
+          mapping.salePrice ||
+          // Biaya saldo awal per gudang ikut mengubah AVCO/harga buku.
+          mapping.openingCost ||
+          (mapping as Record<string, string | undefined>).unitCost ||
+          // Harga kemasan juga menulis harga jual/beli produk.
+          mapping.packagingBuyPrices ||
+          mapping.packagingSalePrices,
+      );
       if (priceMapped && ctx.role && !can(ctx, "inventory.price")) {
         throw new AppError(
           "FORBIDDEN",
           "Impor berkas yang memetakan kolom harga pokok atau harga jual memerlukan izin Ubah harga produk ('inventory.price'). Hapus pemetaan kolom harga atau minta pengguna berizin yang mengeksekusi impor ini.",
+        );
+      }
+      // Mode setel per baris tidak dapat menjumlahkan beberapa baris
+      // saldo awal untuk SKU/gudang yang sama. File Accurate multi-gudang
+      // wajib memakai mode tambah.
+      if (data.stockMode === "set" && mapping.openingWarehouse) {
+        throw new AppError(
+          "VALIDATION",
+          "Mode setel stok tidak didukung untuk file dengan kolom \"Gudang Saldo Awal\". Gunakan mode tambah agar saldo awal per gudang dijumlahkan dengan benar.",
         );
       }
 
@@ -131,6 +152,7 @@ export async function commitImportBatchAction(input: z.input<typeof commitSchema
         jobId: data.jobId,
         rows,
         stockValue: processed.stockValue,
+        stockByDate: processed.stockByDate,
         date: data.date,
       });
       return finalizeImportJob(tx, {

@@ -474,12 +474,13 @@ describe("GD-P1-6 impor updateExisting memposting stok awal", () => {
   let productId = "";
   let jobId = "";
   let warehouseId = "";
+  const extraJobIds: string[] = [];
 
   afterAll(async () => {
     await withCompany(ORG_ID, async (tx) => {
-      if (jobId) {
-        await tx.delete(importRows).where(eq(importRows.jobId, jobId));
-        await tx.delete(importJobs).where(eq(importJobs.id, jobId));
+      for (const id of [jobId, ...extraJobIds].filter(Boolean)) {
+        await tx.delete(importRows).where(eq(importRows.jobId, id));
+        await tx.delete(importJobs).where(eq(importJobs.id, id));
       }
       if (productId) {
         // stock_movements is append-only at the database level (trigger
@@ -657,5 +658,101 @@ describe("GD-P1-6 impor updateExisting memposting stok awal", () => {
         ),
     );
     expect(d(onHand?.qty ?? 0).toFixed(4)).toBe("7.0000");
+
+    // GUD-23: re-import dengan mode "set" menyetel saldo, bukan menambah.
+    async function commitSet(qty: string, cost = "5000") {
+      const extraJobId = await withCompany(ORG_ID, async (tx) => {
+        const [job] = await tx
+          .insert(importJobs)
+          .values({
+            companyId: ORG_ID,
+            entity: "products",
+            fileName: `uji-set-${crypto.randomUUID().slice(0, 6)}.csv`,
+            status: "preview",
+            totalRows: 1,
+            mapping,
+            createdBy: USER_ID,
+          })
+          .returning({ id: importJobs.id });
+        await tx.insert(importRows).values({
+          companyId: ORG_ID,
+          jobId: job.id,
+          rowNumber: 1,
+          status: "pending",
+          data: {
+            Nama: "Produk Impor Baru",
+            SKU: sku,
+            "Harga Pokok": cost,
+            "Harga Jual": "8000",
+            "Stok Awal": qty,
+          },
+        });
+        return job.id;
+      });
+      extraJobIds.push(extraJobId);
+      const result = await commitImportBatchAction({
+        jobId: extraJobId,
+        mapping,
+        limit: 10,
+        updateExisting: true,
+        importStock: true,
+        stockMode: "set",
+        warehouseId,
+      });
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.data.imported).toBe(1);
+      const [row] = await withCompanyReadOnly(ORG_ID, (tx) =>
+        tx
+          .select({ qty: stockOnHand.qty })
+          .from(stockOnHand)
+          .where(
+            and(
+              eq(stockOnHand.companyId, ORG_ID),
+              eq(stockOnHand.warehouseId, warehouseId),
+              eq(stockOnHand.productId, productId),
+            ),
+          ),
+      );
+      return { qty: d(row?.qty ?? 0).toFixed(4), jobId: extraJobId };
+    }
+
+    // Qty sama -> tidak ada gerakan tambahan (tetap 7).
+    expect((await commitSet("7")).qty).toBe("7.0000");
+    // Qty berubah -> saldo disetel, bukan 7 + 10.
+    expect((await commitSet("10")).qty).toBe("10.0000");
+
+    // Penurunan saldo lewat mode set harus berjurnal: Dr Modal / Cr Persediaan.
+    // Harga file sengaja berbeda (8.000) dari biaya buku (5.000); nilai keluar
+    // wajib memakai biaya buku, bukan harga file.
+    const down = await commitSet("4", "8000");
+    expect(down.qty).toBe("4.0000");
+    const [entry] = await withCompanyReadOnly(ORG_ID, (tx) =>
+      tx
+        .select({ id: journalEntries.id })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.companyId, ORG_ID),
+            eq(journalEntries.sourceType, "opening"),
+            eq(journalEntries.sourceId, down.jobId),
+          ),
+        ),
+    );
+    expect(entry).toBeDefined();
+    const lines = await withCompanyReadOnly(ORG_ID, (tx) =>
+      tx
+        .select({ code: journalLines.accountId, debit: journalLines.debit, credit: journalLines.credit })
+        .from(journalLines)
+        .where(eq(journalLines.entryId, entry.id)),
+    );
+    const map = await withCompanyReadOnly(ORG_ID, (tx) => getAccountMap(tx, ORG_ID));
+    const equity = lines.find((line) => line.code === map.equity);
+    const inventory = lines.find((line) => line.code === map.inventory);
+    expect(d(equity?.debit ?? 0).toFixed(2)).toBe("30000.00");
+    expect(d(inventory?.credit ?? 0).toFixed(2)).toBe("30000.00");
+    const [priced] = await withCompanyReadOnly(ORG_ID, (tx) =>
+      tx.select({ costPrice: products.costPrice }).from(products).where(eq(products.id, productId)),
+    );
+    expect(d(priced?.costPrice ?? 0).toFixed(4)).toBe("5000.0000");
   });
 });

@@ -9,6 +9,7 @@ import {
   journalEntries,
   journalLines,
 } from "@/db/schema";
+import { assertFixedAssetAccountType } from "@/lib/accounting-guards";
 import { AppError } from "@/lib/errors";
 import { Decimal, d, toDb, type MoneyInput } from "@/lib/money";
 import { nextDocumentNumber } from "@/server/sequences";
@@ -64,15 +65,20 @@ export async function assertPostableAccount(
   companyId: string,
   accountId: string,
   label: string,
+  expectedType?: "asset" | "expense",
 ) {
   const [account] = await tx
-    .select({ id: accounts.id, isPostable: accounts.isPostable, isActive: accounts.isActive })
+    .select({
+      code: accounts.code,
+      name: accounts.name,
+      type: accounts.type,
+      isPostable: accounts.isPostable,
+      isActive: accounts.isActive,
+    })
     .from(accounts)
     .where(and(eq(accounts.companyId, companyId), eq(accounts.id, accountId)))
     .limit(1);
-  if (!account || !account.isPostable || !account.isActive) {
-    throw new AppError("VALIDATION", `${label} harus akun aktif yang dapat diposting.`);
-  }
+  assertFixedAssetAccountType(account, label, expectedType);
 }
 
 export type AssetAccountSet = {
@@ -153,13 +159,13 @@ export async function saveFixedAssetCategory(tx: Tx, input: FixedAssetCategoryIn
     throw new AppError("VALIDATION", "Umur manfaat bawaan kategori minimal 1 bulan.");
   }
   if (input.assetAccountId) {
-    await assertPostableAccount(tx, input.companyId, input.assetAccountId, "Akun aset kategori");
+    await assertPostableAccount(tx, input.companyId, input.assetAccountId, "Akun aset kategori", "asset");
   }
   if (input.accumulatedAccountId) {
-    await assertPostableAccount(tx, input.companyId, input.accumulatedAccountId, "Akun akumulasi penyusutan kategori");
+    await assertPostableAccount(tx, input.companyId, input.accumulatedAccountId, "Akun akumulasi penyusutan kategori", "asset");
   }
   if (input.expenseAccountId) {
-    await assertPostableAccount(tx, input.companyId, input.expenseAccountId, "Akun beban penyusutan kategori");
+    await assertPostableAccount(tx, input.companyId, input.expenseAccountId, "Akun beban penyusutan kategori", "expense");
   }
   const values = {
     companyId: input.companyId,

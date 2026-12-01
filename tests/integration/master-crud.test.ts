@@ -337,6 +337,12 @@ describe("pemasok, pelanggan, gudang: edit & NOT_FOUND (GD-P1-8, P3-10)", () => 
     const ghostToggle = await toggleWarehouseAction({ id: GHOST_ID, isActive: true });
     expect(ghostToggle.ok).toBe(false);
     if (!ghostToggle.ok) expect(ghostToggle.code).toBe("NOT_FOUND");
+
+    // GUD-22: gudang default tidak boleh dinonaktifkan.
+    const defaultId = await defaultWarehouseId();
+    const defaultToggle = await toggleWarehouseAction({ id: defaultId, isActive: false });
+    expect(defaultToggle.ok).toBe(false);
+    if (!defaultToggle.ok) expect(defaultToggle.code).toBe("INVALID_STATE");
   });
 });
 

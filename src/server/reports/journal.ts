@@ -16,6 +16,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Tx } from "@/db";
+import { alias } from "drizzle-orm/pg-core";
 import { journalSourceLabel } from "@/lib/format";
 import { d } from "@/lib/money";
 import {
@@ -39,6 +40,11 @@ import {
   user,
 } from "@/db/schema";
 import type { Range } from "./shared";
+
+// ACC-09: maker tetap created_by; approver/poster dibaca terpisah.
+const makerUser = alias(user, "journal_maker_user");
+const posterUser = alias(user, "journal_poster_user");
+const approverUser = alias(user, "journal_approver_user");
 
 export async function getJournalSummary(tx: Tx, companyId: string, range: Range) {
   const [entries] = await tx
@@ -134,8 +140,17 @@ export async function listJournalEntries(tx: Tx, input: {
       sourceType: journalEntries.sourceType,
       status: journalEntries.status,
       approvalStatus: journalEntries.approvalStatus,
+      createdBy: journalEntries.createdBy,
+      createdByName: makerUser.name,
+      postedBy: journalEntries.postedBy,
+      postedByName: posterUser.name,
+      approvedBy: journalEntries.approvedBy,
+      approvedByName: approverUser.name,
     })
     .from(journalEntries)
+    .leftJoin(makerUser, eq(journalEntries.createdBy, makerUser.id))
+    .leftJoin(posterUser, eq(journalEntries.postedBy, posterUser.id))
+    .leftJoin(approverUser, eq(journalEntries.approvedBy, approverUser.id))
     .where(where)
     .orderBy(desc(journalEntries.date), desc(journalEntries.number), desc(journalEntries.id))
     .limit(pageSize)

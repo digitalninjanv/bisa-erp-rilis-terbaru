@@ -23,7 +23,7 @@ import type { ExpenseFunction, ExpenseNature, Psak118Category } from "./psak118"
  *    ekuitas, REVE/OINC → pendapatan, COGS → HPP, EXPS/OEXP → beban;
  *  - akun yang punya anak SELALU header/non-postable — postabilitas
  *    dibaca dari data, tidak pernah ditebak dari pola kode;
- *  - seluruh 37 kunci pemetaan resmi tertanam (`mappingKey`).
+ *  - seluruh 38 kunci pemetaan resmi tertanam (`mappingKey`).
  */
 
 export type ChartAccountType = "asset" | "liability" | "equity" | "revenue" | "cogs" | "expense";
@@ -196,7 +196,7 @@ const RAW_TEMPLATE: RawEntry[] = [
   { code: "120003", name: "Kendaraan", type: "asset", section: "non_current_asset", parent: "1200" },
   { code: "2102", name: "Kewajiban Jangka Pendek Lainnya", type: "liability", section: "current_liability", parent: null, header: true },
   { code: "720016", name: "Koreksi Utang", type: "expense", section: "other_expense", parent: "7200" },
-  { code: "300002", name: "Laba Ditahan", type: "equity", section: "equity", parent: "3000" },
+  { code: "300002", name: "Laba Ditahan", type: "equity", section: "equity", parent: "3000", key: "retained_earnings" },
   { code: "720005", name: "Laba/Rugi Belum Terealisasi", type: "expense", section: "other_expense", parent: "7200" },
   { code: "7202", name: "Laba/Rugi Belum Terealisasi", type: "expense", section: "other_expense", parent: null, header: true },
   { code: "720201", name: "Laba/Rugi Belum Terealisasi IDR", type: "expense", section: "other_expense", parent: "7202" },
@@ -293,7 +293,7 @@ export const CHART_TEMPLATE: ChartTemplateEntry[] = [...RESOLVED_TEMPLATE].sort(
   (a, b) => depthOf(a) - depthOf(b),
 );
 
-/** Pasangan kunci pemetaan → kode akun templat, diturunkan dari daftar yang sama (37 kunci). */
+/** Pasangan kunci pemetaan → kode akun templat, diturunkan dari daftar yang sama (38 kunci). */
 export const CHART_TEMPLATE_MAPPINGS: Array<{ key: string; code: string }> = CHART_TEMPLATE.filter(
   (entry) => entry.mappingKey !== null,
 ).map((entry) => ({ key: entry.mappingKey!, code: entry.code }));

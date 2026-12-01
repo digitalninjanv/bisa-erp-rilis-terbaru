@@ -124,6 +124,9 @@ export const journalEntries = pgTable(
     reversalOfId: uuid("reversal_of_id"),
     idempotencyKey: text("idempotency_key"),
     createdBy: text("created_by"),
+    // ACC-09: aktor yang benar-benar menekan Posting/Setujui. `createdBy`
+    // tetap pembuat (maker) agar filter histori tidak bergeser ke approver.
+    postedBy: text("posted_by"),
     postedAt: timestamp("posted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

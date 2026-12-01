@@ -63,7 +63,7 @@ export default async function SupplierDetailPage({
       createSection={
         canManage ? (
           <PurchaseOrderForm
-            suppliers={[{ id: detail.party.id, name: detail.party.name }]}
+            initialSupplier={{ id: detail.party.id, name: detail.party.name }}
             today={todayISO()}
             triggerPrimary={false}
           />

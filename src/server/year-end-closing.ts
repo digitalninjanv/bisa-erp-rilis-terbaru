@@ -3,7 +3,7 @@ import type { Tx } from "@/db";
 import { accounts, fiscalPeriods, journalEntries, journalLines } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { d, type Decimal } from "@/lib/money";
-import { getAccountId, postJournal, reverseJournalEntry, signedBalance } from "@/server/accounting";
+import { getAccountMap, postJournal, reverseJournalEntry, signedBalance } from "@/server/accounting";
 import { writeAudit } from "@/server/audit";
 
 /**
@@ -17,7 +17,8 @@ import { writeAudit } from "@/server/audit";
  * - `postYearEndClosing` — SATU jurnal penutup bertanggal 31 Des tahun
  *   itu (sourceType `year_end_closing`): setiap akun pendapatan/HPP/beban
  *   dinolkan, selisihnya (laba/rugi bersih) pindah ke akun laba ditahan
- *   yang dipilih (bawaan: pemetaan `equity`). Idempoten per tahun —
+ *   yang dipilih (bawaan: pemetaan `retained_earnings`, fallback
+ *   `equity` untuk perusahaan lama). Idempoten per tahun —
  *   tahun yang sudah ditutup (dan belum dibalik) ditolak CONFLICT.
  * - Jurnal penutup adalah jurnal biasa: membatalkannya memakai
  *   mekanisme reversal standar (`reverseJournalEntry`); sesudah dibalik,
@@ -121,6 +122,73 @@ async function countClosings(tx: Tx, companyId: string, year: number): Promise<n
   return rows.length;
 }
 
+/**
+ * ACC-08: akun tujuan laba ditahan. Perusahaan baru memakai pemetaan
+ * `retained_earnings` (templat: 300002 Laba Ditahan). Perusahaan lama
+ * yang belum memiliki kunci itu tetap aman: fallback berurutan ke
+ * akun 300002 yang sah, pemetaan `equity`, lalu akun ekuitas postable
+ * pertama. Hanya akun ekuitas aktif + postable yang dipakai.
+ */
+async function resolveRetainedEarningsAccountId(
+  tx: Tx,
+  companyId: string,
+): Promise<string | null> {
+  const valid = async (accountId: string | undefined): Promise<string | null> => {
+    if (!accountId) return null;
+    const [row] = await tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(
+        and(
+          eq(accounts.companyId, companyId),
+          eq(accounts.id, accountId),
+          eq(accounts.type, "equity"),
+          eq(accounts.isPostable, true),
+          eq(accounts.isActive, true),
+        ),
+      )
+      .limit(1);
+    return row?.id ?? null;
+  };
+
+  const map = await getAccountMap(tx, companyId);
+  const mappedRetained = await valid(map.retained_earnings);
+  if (mappedRetained) return mappedRetained;
+
+  const [byCode] = await tx
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.companyId, companyId),
+        eq(accounts.code, "300002"),
+        eq(accounts.type, "equity"),
+        eq(accounts.isPostable, true),
+        eq(accounts.isActive, true),
+      ),
+    )
+    .limit(1);
+  if (byCode) return byCode.id;
+
+  const mappedEquity = await valid(map.equity);
+  if (mappedEquity) return mappedEquity;
+
+  const [first] = await tx
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.companyId, companyId),
+        eq(accounts.type, "equity"),
+        eq(accounts.isPostable, true),
+        eq(accounts.isActive, true),
+      ),
+    )
+    .orderBy(asc(accounts.code))
+    .limit(1);
+  return first?.id ?? null;
+}
+
 export async function previewYearEndClosing(tx: Tx, companyId: string, year: number) {
   const balances = await pnlBalances(tx, companyId, year);
   const revenue = balances.filter((row) => row.type === "revenue");
@@ -130,7 +198,7 @@ export async function previewYearEndClosing(tx: Tx, companyId: string, year: num
   const netProfit = totalRevenue.minus(totalExpense);
   const [activeClosing, mappedRetained] = await Promise.all([
     findActiveClosing(tx, companyId, year),
-    getAccountId(tx, companyId, "equity").catch(() => null),
+    resolveRetainedEarningsAccountId(tx, companyId),
   ]);
   return {
     year,
@@ -298,8 +366,36 @@ export async function reverseYearEndClosing(
     year: number;
     userId?: string | null;
     reason?: string | null;
+    /** Peran aktor — ACC-05: reversal tahun terkunci wajib owner. */
+    actorRole?: string | null;
   },
 ): Promise<{ original: { id: string; number: string }; reversal: { id: string; number: string } }> {
+  // ACC-05: jurnal penutup boleh masuk periode closed/locked
+  // (allowClosingEntry), sehingga reversal-nya adalah satu-satunya jalur
+  // yang bisa mengubah buku tahun yang sudah dikunci. Tahun dengan
+  // periode terkunci hanya boleh dibalik oleh owner dengan alasan
+  // tertulis — izin accounting.manage saja tidak cukup.
+  const periodRows = await tx
+    .select({ status: fiscalPeriods.status })
+    .from(fiscalPeriods)
+    .where(and(eq(fiscalPeriods.companyId, input.companyId), eq(fiscalPeriods.year, input.year)))
+    .for("update");
+  const yearLocked = periodRows.some((row) => row.status === "locked");
+  if (yearLocked) {
+    if (input.actorRole !== "owner") {
+      throw new AppError(
+        "FORBIDDEN",
+        `Tahun ${input.year} sudah dikunci. Pembalikan tutup buku tahun terkunci hanya dapat dilakukan oleh pemilik (owner); buka kunci periode terlebih dahulu bila koreksi ini bukan keputusan pemilik.`,
+      );
+    }
+    if (!input.reason || input.reason.trim().length < 3) {
+      throw new AppError(
+        "VALIDATION",
+        "Alasan pembalikan tutup buku tahun terkunci wajib diisi (minimal 3 karakter) agar jejak audit menjelaskan koreksinya.",
+      );
+    }
+  }
+
   const active = await findActiveClosing(tx, input.companyId, input.year);
   if (!active) {
     throw new AppError("NOT_FOUND", `Tidak ada penutupan buku aktif untuk tahun ${input.year}.`);

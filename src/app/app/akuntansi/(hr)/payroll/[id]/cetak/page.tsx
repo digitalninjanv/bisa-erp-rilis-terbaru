@@ -60,9 +60,19 @@ export default async function PayrollSlipsPrintPage({
     (item) => !query.employeeId || item.employeeId === query.employeeId,
   );
   if (slips.length === 0) notFound();
+  const cancelled = run.status === "void";
 
   return (
     <div className="mx-auto max-w-3xl">
+      {cancelled ? (
+        <div className="no-print mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-[12px]">
+          <p className="font-semibold text-destructive">DIBATALKAN</p>
+          <p className="mt-0.5 text-muted-foreground">
+            Run {run.number} sudah dibatalkan. Slip ini bukan bukti pembayaran yang sah dan
+            dicetak hanya untuk arsip/koreksi.
+          </p>
+        </div>
+      ) : null}
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
@@ -150,6 +160,11 @@ export default async function PayrollSlipsPrintPage({
                   number={run.number}
                   dateLabel={formatMonth(run.period)}
                 />
+                {cancelled ? (
+                  <p className="mt-2 border-2 border-black px-2 py-1 text-center text-[14px] font-bold uppercase tracking-[0.3em]">
+                    Dibatalkan
+                  </p>
+                ) : null}
                 <div className="mt-2 grid grid-cols-2 gap-x-6 text-[11px]">
                   <Row label="Nama karyawan" value={item.employeeName ?? "—"} />
                   <Row label="ID karyawan" value={item.employeeCode ?? "—"} />

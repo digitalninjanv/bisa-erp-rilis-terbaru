@@ -2,6 +2,7 @@ import { AppError, type AppErrorCode } from "@/lib/errors";
 import { log } from "@/lib/log";
 import type { OfflineSalePayload } from "@/lib/pos-offline";
 import { orderPosSyncEvents, type PosSyncEvent } from "@/lib/pos/sync-timeline";
+import { readJsonWithLimit, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   POS_API_CORS_HEADERS,
   posSyncRequestSchema,
@@ -12,6 +13,14 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** SEC-06: 50 penjualan × 200 baris + seri masih di bawah 8 MB. */
+const POS_SYNC_MAX_BODY_BYTES = 8 * 1024 * 1024;
+
+const NO_STORE_HEADERS = {
+  ...POS_API_CORS_HEADERS,
+  "Cache-Control": "no-store",
+} as const;
 
 /**
  * POS Native Langkah 1 — POST /api/pos/sync (RENCANA-TAURI D2/D7).
@@ -37,7 +46,7 @@ const APP_ERROR_STATUS: Partial<Record<AppErrorCode, number>> = {
 };
 
 export async function OPTIONS() {
-  return new Response(null, { status: 204, headers: POS_API_CORS_HEADERS });
+  return new Response(null, { status: 204, headers: NO_STORE_HEADERS });
 }
 
 export async function POST(request: Request) {
@@ -45,16 +54,22 @@ export async function POST(request: Request) {
   if (!device) {
     return Response.json(
       { ok: false, code: "UNAUTHORIZED", message: "Token perangkat tidak dikenal." },
-      { status: 401, headers: POS_API_CORS_HEADERS },
+      { status: 401, headers: NO_STORE_HEADERS },
     );
   }
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
+    body = await readJsonWithLimit(request, POS_SYNC_MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return Response.json(
+        { ok: false, code: "VALIDATION", message: "Badan sinkronisasi terlalu besar." },
+        { status: 413, headers: NO_STORE_HEADERS },
+      );
+    }
     return Response.json(
       { ok: false, code: "VALIDATION", message: "Badan permintaan bukan JSON yang valid." },
-      { status: 400, headers: POS_API_CORS_HEADERS },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
   const parsed = posSyncRequestSchema.safeParse(body);
@@ -69,7 +84,7 @@ export async function POST(request: Request) {
           message: issue.message,
         })),
       },
-      { status: 400, headers: POS_API_CORS_HEADERS },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
   try {
@@ -156,19 +171,19 @@ export async function POST(request: Request) {
     }
     return Response.json(
       { ok: true, data: results, intentResults },
-      { headers: POS_API_CORS_HEADERS },
+      { headers: NO_STORE_HEADERS },
     );
   } catch (error) {
     if (error instanceof AppError) {
       return Response.json(
         { ok: false, code: error.code, message: error.message },
-        { status: APP_ERROR_STATUS[error.code] ?? 400, headers: POS_API_CORS_HEADERS },
+        { status: APP_ERROR_STATUS[error.code] ?? 400, headers: NO_STORE_HEADERS },
       );
     }
     log.error("pos_device.sync_failed", undefined, error);
     return Response.json(
       { ok: false, code: "INTERNAL", message: "Terjadi kesalahan pada server." },
-      { status: 500, headers: POS_API_CORS_HEADERS },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }

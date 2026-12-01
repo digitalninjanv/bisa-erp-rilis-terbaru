@@ -67,7 +67,7 @@ const FROZEN: Record<string, string[]> = {
     "server/system-accounts.ts",
   ],
   categories: [
-    "server/actions/import/commit-phases.ts",
+    "server/actions/import/product-helpers.ts",
     "server/actions/inventory/taksonomi.ts",
     "server/import/commit.ts",
   ],
@@ -122,7 +122,12 @@ const FROZEN: Record<string, string[]> = {
     "server/party-writeoffs.ts",
     "server/payables.ts",
   ],
-  idempotencyKeys: ["server/idempotency.ts", "server/pos/receivables.ts", "server/pos/sales-create.ts"],
+  idempotencyKeys: [
+    "server/idempotency.ts",
+    "server/pos/receivables.ts",
+    "server/pos/sales-create.ts",
+    "server/supplier-returns/resolution-ledger.ts",
+  ],
   partyCredits: ["server/master-data/merge.ts", "server/party-credits.ts"],
   partyOpeningBalances: [
     "server/master-data/merge.ts",
@@ -146,7 +151,7 @@ const FROZEN: Record<string, string[]> = {
   payrollStatutorySettings: ["server/actions/payroll-indonesia.ts", "server/payroll-indonesia.ts"],
   payrollTerBrackets: ["server/actions/payroll-indonesia.ts", "server/payroll-indonesia.ts"],
   products: [
-    "server/actions/import/commit-phases.ts",
+    "server/actions/import/product-import.ts",
     "server/actions/inventory/produk.ts",
     "server/inventory/movements.ts",
     "server/inventory/receipt-prices.ts",
@@ -154,7 +159,11 @@ const FROZEN: Record<string, string[]> = {
     "server/master-data/merge.ts",
   ],
   purchaseAdvances: ["server/master-data/merge.ts", "server/purchase-advances.ts"],
-  purchaseOrders: ["server/master-data/merge.ts", "server/purchasing.ts"],
+  purchaseOrders: [
+    "server/master-data/merge.ts",
+    "server/purchasing.ts",
+    "server/purchasing/approval.ts",
+  ],
   sales: [
     "server/master-data/merge.ts",
     "server/party-writeoffs.ts",
@@ -191,17 +200,19 @@ const FROZEN: Record<string, string[]> = {
   ],
   supplierReturns: [
     "server/master-data/merge.ts",
+    "server/supplier-returns/claim-sync.ts",
     "server/supplier-returns/posting.ts",
+    "server/supplier-returns/resolution-ledger.ts",
     "server/supplier-returns/resolutions.ts",
     "server/supplier-returns/returns.ts",
   ],
   suppliers: [
-    "server/actions/import/commit-phases.ts",
+    "server/actions/import/product-helpers.ts",
     "server/actions/inventory/pihak.ts",
     "server/import/commit.ts",
   ],
   units: [
-    "server/actions/import/commit-phases.ts",
+    "server/actions/import/product-helpers.ts",
     "server/actions/inventory/taksonomi.ts",
     "server/import/commit.ts",
   ],

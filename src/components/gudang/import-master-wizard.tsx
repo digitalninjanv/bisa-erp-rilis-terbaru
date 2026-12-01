@@ -403,6 +403,7 @@ export function MasterImportWizard({
         history={history}
         busy={busy}
         onCancelRequest={(jobId) => flow.setPendingCancelJob(jobId)}
+        onResume={(jobId) => void flow.resumeJob(jobId)}
       />
       <ImportCancelDialog
         open={pendingCancelJob !== null}

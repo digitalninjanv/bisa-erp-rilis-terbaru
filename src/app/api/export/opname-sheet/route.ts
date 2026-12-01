@@ -7,11 +7,13 @@ import { listWarehouses, pickDefaultWarehouseId, getSettings } from "@/server/ca
 import { todayISO } from "@/lib/format";
 import { xlsxResponse } from "@/lib/xlsx";
 
+import { auditDataExport } from "@/server/audit-export";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function GETHandler(request: Request) {
   const ctx = await requirePermissionInModule("inventory.view", "gudang");
+  await auditDataExport({ companyId: ctx.company.id, userId: ctx.user.id, dataset: "export.opname-sheet", request });
   const url = new URL(request.url);
   const warehouseParam = url.searchParams.get("warehouse") || undefined;
 

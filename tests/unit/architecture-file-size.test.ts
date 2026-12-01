@@ -72,7 +72,14 @@ const CEILINGS: Record<string, number> = {
   // agregat ke src/server/master-data/ (bulk-edit/parties/merge,
   // semua ≤500 baris); master-data.ts kini barrel re-export murni.
   "db/seed.ts": 950, // K-12 — dev-only. Dinilai di A-26 Q8: TIDAK dipecah — satu fungsi seed() menenun id antar keluarga data (akun→peta→produk→stok→saldo awal) sehingga pecahan per keluarga bukan mekanis; risiko regresi baseline demo/e2e tidak sebanding manfaatnya untuk berkas dev-only. Tetap terdaftar & beku. A-27 B5: blok bagan akun (tanam akun + pemetaan + tagging) diekstrak ke db/seed-chart.ts agar tagging PSAK 118 tidak menembus plafon — plafon diturunkan ke ukuran baru 950.
-  "db/schema/inventory.ts": 850, // Migrasi 0076–0080: penambahan composite foreign keys multi-tenant (companyId, id) demi integritas referensial dan RLS tenant isolation.
+  // "db/schema/inventory.ts" DIHAPUS: purchaseOrders & purchaseOrderLines
+  // dipindah ke db/schema/purchasing.ts; inventory.ts kini ≤800 baris.
+  // GUD-06/GUD-08: guard pemasok, konfirmasi ganti PO, dan field faktur
+  // pajak menambah ~34 baris pada form penerimaan. Dicatat sebagai utang
+  // refactor (calon ekstraksi blok pemasok/PO); plafon dibekukan di sini.
+  // UX-02/UX-08/UX-10 (2026-11-30): blok prasyarat, ringkasan, aksi, dan
+  // validasi diekstrak ke receipt-form-parts/-validation — berkas kini
+  // ≤800 baris, jadi entri ratchet dihapus.
   // A-27 B5: fixed-assets.ts melampaui 800 setelah ensureFixedAssetAccounts,
   // assertPostableAccount, resolveAssetAccounts, getFixedAssetBookValues, dan
   // getAccumulatedDepreciationGlBalance digabungkan kembali dari fixed-assets-accounts.ts

@@ -25,12 +25,27 @@ test("simulasi minimarket: terima tunai 100, jual 1 di POS, stok berkurang tepat
   if (await openReceipt.isVisible()) await openReceipt.click();
   await page.getByLabel("Sumber penerimaan").selectOption("purchase_cash");
   await expect(page.getByLabel("Dibayar dari akun")).toBeVisible();
+  // GUD-08: pemasok wajib dipilih eksplisit untuk penerimaan pembelian.
+  // UX-01: pemilih pemasok kini combobox pencarian server, bukan select.
+  const supplierPicker = page.getByRole("combobox", { name: /^Pemasok/ });
+  await supplierPicker.click();
+  const firstSupplier = page
+    .getByRole("listbox", { name: "Daftar pemasok" })
+    .getByRole("option")
+    .first();
+  await expect(firstSupplier).toBeVisible();
+  await firstSupplier.click();
 
   const picker = page.getByPlaceholder("Tambah produk ke dokumen…");
   await picker.fill(PRODUCT);
-  const pickButton = page.getByRole("button", { name: new RegExp(PRODUCT) });
-  await expect(pickButton).toBeVisible();
-  await pickButton.click();
+  // UX-09: hasil ProductPicker kini listbox/option, bukan tombol liar.
+  const pickOption = page
+    .getByRole("listbox", { name: "Hasil pencarian produk" })
+    .getByRole("option")
+    .filter({ hasText: PRODUCT })
+    .first();
+  await expect(pickOption).toBeVisible();
+  await pickOption.click();
 
   const lineTable = page.locator("table").first();
   await expect(lineTable.getByText(PRODUCT)).toBeVisible();

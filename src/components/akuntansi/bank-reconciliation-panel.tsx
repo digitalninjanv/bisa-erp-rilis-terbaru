@@ -40,6 +40,8 @@ export type StatementRow = {
   matchedJournalLineId: string | null;
   matchedEntryNumber: string | null;
   matchedEntryDate: string | null;
+  importFileName?: string | null;
+  importReconciledAt?: string | Date | null;
 };
 
 export type BookCandidate = {
@@ -388,7 +390,14 @@ export function StatementLinesTable({
                 </td>
                 {canManage ? (
                   <td className="whitespace-nowrap">
-                    {row.matchedJournalLineId ? (
+                    {row.importReconciledAt ? (
+                      <span
+                        className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                        title="Rekonsiliasi berkas ini sudah selesai. Hanya owner yang dapat membuka kunci."
+                      >
+                        Terkunci
+                      </span>
+                    ) : row.matchedJournalLineId ? (
                       <button
                         type="button"
                         disabled={busy}

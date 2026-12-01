@@ -59,6 +59,8 @@ export type SettingsValues = {
   adjustmentApprovalThreshold: string;
   // SIM-2 S7B-2 (D-25): saklar fitur & ambang PR per perusahaan.
   posOfflineEnabled?: boolean;
+  // SEC-08: akun tanpa 2FA tidak boleh masuk POS native bila aktif.
+  requireTwoFactor?: boolean;
   transferTwoStepEnabled?: boolean;
   prApprovalThreshold?: string;
   reportNotes: string;
@@ -110,6 +112,7 @@ export function SettingsForm({
       journalApprovalThreshold: form.journalApprovalThreshold || null,
       adjustmentApprovalThreshold: form.adjustmentApprovalThreshold || null,
       posOfflineEnabled: form.posOfflineEnabled ?? false,
+      requireTwoFactor: form.requireTwoFactor ?? false,
       transferTwoStepEnabled: form.transferTwoStepEnabled ?? false,
       prApprovalThreshold: form.prApprovalThreshold || null,
       reportNotes: form.reportNotes || undefined,
@@ -390,6 +393,22 @@ export function SettingsForm({
               kembali. Di terminal web, mode ini menyelesaikan keranjang yang produknya sudah
               dimuat; katalog penuh, pelanggan, dan kredit retur offline tersedia di aplikasi
               desktop POS.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 self-end pb-1 text-[12px]">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={form.requireTwoFactor ?? false}
+            onChange={(event) => setForm({ ...form, requireTwoFactor: event.target.checked })}
+          />
+          <span>
+            Wajibkan 2FA untuk akses POS
+            <span className="block text-[10px] font-normal text-muted-foreground">
+              Akun yang belum mengaktifkan verifikasi dua langkah tidak dapat masuk ke
+              aplikasi POS native. Pengguna tetap dapat masuk ke aplikasi web untuk
+              mengaktifkan 2FA di menu Keamanan akun.
             </span>
           </span>
         </label>

@@ -395,9 +395,9 @@ async function bootstrapFixture() {
   const employeeRows = await adminDb
     .insert(employees)
     .values([
-      { companyId: ORG, code: "SIM-E1", name: "Andi Pratama", position: "Kasir", baseSalary: "4000000", allowances: "500000", deductions: "0", joinedAt: TODAY, isActive: true },
-      { companyId: ORG, code: "SIM-E2", name: "Bina Lestari", position: "Gudang", baseSalary: "3000000", allowances: "0", deductions: "0", joinedAt: TODAY, isActive: true },
-      { companyId: ORG, code: "SIM-E3", name: "Citra Dewi", position: "Admin", baseSalary: "2500000", allowances: "250000", deductions: "0", joinedAt: TODAY, isActive: true },
+      { companyId: ORG, code: "SIM-E1", name: "Andi Pratama", position: "Kasir", baseSalary: "4000000", allowances: "500000", deductions: "0", joinedAt: `${PERIOD}-01`, isActive: true },
+      { companyId: ORG, code: "SIM-E2", name: "Bina Lestari", position: "Gudang", baseSalary: "3000000", allowances: "0", deductions: "0", joinedAt: `${PERIOD}-01`, isActive: true },
+      { companyId: ORG, code: "SIM-E3", name: "Citra Dewi", position: "Admin", baseSalary: "2500000", allowances: "250000", deductions: "0", joinedAt: `${PERIOD}-01`, isActive: true },
     ])
     .returning();
   F.e1 = employeeRows[0].id;

@@ -12,13 +12,15 @@ import {
   employeeStatutoryEnrollments,
   employees,
   jobPositions,
+  member,
 } from "@/db/schema";
 import {
   AppError,
   guard,
 } from "@/lib/errors";
-import { parseInput } from "@/lib/action-validation";
+import { moneyStringOptionalNonNegative, parseInput } from "@/lib/action-validation";
 import { requirePermissionInModule } from "@/lib/session";
+import { can } from "@/lib/permissions";
 import { writeAudit } from "@/server/audit";
 import {
   d,
@@ -37,6 +39,15 @@ import { revalidateHrPaths } from "./shared";
 /* Terminasi & pembayaran akhir (§6G)                                  */
 /* ------------------------------------------------------------------ */
 
+const manualBenefitsSchema = z
+  .object({
+    severance: moneyStringOptionalNonNegative("Pesangon"),
+    upmk: moneyStringOptionalNonNegative("UPMK"),
+    uph: moneyStringOptionalNonNegative("UPH"),
+    leavePayout: moneyStringOptionalNonNegative("Uang cuti"),
+  })
+  .optional();
+
 const terminateSchema = z.object({
   employeeId: z.string().uuid(),
   terminationDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal berhenti harus YYYY-MM-DD."),
@@ -47,6 +58,9 @@ const terminateSchema = z.object({
     .regex(/^\d{4}-\d{2}$/, "Periode harus YYYY-MM.")
     .optional(),
   acknowledgeShortfall: z.boolean().optional(),
+  manualBenefits: manualBenefitsSchema,
+  acknowledgeManualBenefits: z.boolean().optional(),
+  acknowledgePaidRegularRun: z.boolean().optional(),
 });
 
 export async function terminateEmployeeAction(input: z.input<typeof terminateSchema>) {
@@ -64,6 +78,11 @@ export async function terminateEmployeeAction(input: z.input<typeof terminateSch
         terminationReason: data.terminationReason,
         terminationNote: data.terminationNote ?? null,
         acknowledgeShortfall: data.acknowledgeShortfall ?? false,
+        manualBenefits: data.manualBenefits,
+        acknowledgeManualBenefits: data.acknowledgeManualBenefits ?? false,
+        acknowledgePaidRegularRun: data.acknowledgePaidRegularRun ?? false,
+        // PAY-09: pencabutan akses login hanya untuk users.manage/owner.
+        canRevokeAccess: can(ctx, "users.manage"),
       }),
     );
     revalidateHrPaths();
@@ -76,6 +95,9 @@ const finalPaySchema = z.object({
   employeeId: z.string().uuid(),
   period: z.string().regex(/^\d{4}-\d{2}$/, "Periode harus YYYY-MM."),
   acknowledgeShortfall: z.boolean().optional(),
+  manualBenefits: manualBenefitsSchema,
+  acknowledgeManualBenefits: z.boolean().optional(),
+  acknowledgePaidRegularRun: z.boolean().optional(),
 });
 
 /** Membuat ulang pembayaran akhir karyawan yang sudah berhenti (mis. sesudah final run lama di-void). */
@@ -91,6 +113,10 @@ export async function createFinalPayAction(input: z.input<typeof finalPaySchema>
         period: data.period,
         terminateNow: false,
         acknowledgeShortfall: data.acknowledgeShortfall ?? false,
+        manualBenefits: data.manualBenefits,
+        acknowledgeManualBenefits: data.acknowledgeManualBenefits ?? false,
+        acknowledgePaidRegularRun: data.acknowledgePaidRegularRun ?? false,
+        canRevokeAccess: can(ctx, "users.manage"),
       }),
     );
     revalidateHrPaths();
@@ -155,12 +181,43 @@ const employeeSchema = z.object({
   branchId: z.string().uuid().nullish(),
   contractStart: z.string().nullish(),
   contractEnd: z.string().nullish(),
+  // PAY-09: tautan akun login. Hanya pemegang users.manage/owner yang
+  // boleh mengubah relasi ini.
+  userId: z.string().nullish(),
 });
 
 export async function saveEmployeeAction(input: z.input<typeof employeeSchema>) {
   return guard(async () => {
     const ctx = await requirePermissionInModule("payroll.manage", "hr");
     const data = parseInput(employeeSchema, input);
+    if (data.userId !== undefined) {
+      if (!can(ctx, "users.manage")) {
+        throw new AppError(
+          "FORBIDDEN",
+          "Menautkan karyawan ke akun login memerlukan izin users.manage (Pengaturan → Pengguna).",
+        );
+      }
+      if (data.userId) {
+        const [linked] = await withCompany(ctx.company.id, (tx) =>
+          tx
+            .select({ userId: member.userId })
+            .from(member)
+            .where(
+              and(
+                eq(member.organizationId, ctx.company.id),
+                eq(member.userId, data.userId as string),
+              ),
+            )
+            .limit(1),
+        );
+        if (!linked) {
+          throw new AppError(
+            "VALIDATION",
+            "Akun yang dipilih bukan anggota perusahaan ini. Tambahkan pengguna terlebih dahulu di Pengaturan → Pengguna.",
+          );
+        }
+      }
+    }
     const values = {
       code: data.code,
       name: data.name,
@@ -183,6 +240,7 @@ export async function saveEmployeeAction(input: z.input<typeof employeeSchema>) 
       ...(data.contractType !== undefined ? { contractType: data.contractType } : {}),
       ...(data.jkkRiskClass !== undefined ? { jkkRiskClass: data.jkkRiskClass } : {}),
       ...(data.workRegionCode !== undefined ? { workRegionCode: data.workRegionCode || null } : {}),
+      ...(data.userId !== undefined ? { userId: data.userId || null } : {}),
     };
     const result = await withCompany(ctx.company.id, async (tx) => {
       // MD-013 & MD-017: Validasi keunikan NIK dan NPWP per perusahaan

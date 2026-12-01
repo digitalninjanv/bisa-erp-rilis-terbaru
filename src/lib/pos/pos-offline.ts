@@ -17,6 +17,9 @@ export type OfflineSaleLine = {
   qty: number;
   discountType?: "percent" | "nominal" | null;
   discountValue?: number;
+  /** POS-06: promo dikirim sebagai identitas + versi, bukan diskon manual. */
+  promotionId?: string | null;
+  promotionVersion?: string | null;
   serialNumbers?: string[];
   /**
    * FIX-POS Tahap 2 (POS3-04): snapshot harga satuan yang benar-benar
@@ -397,10 +400,11 @@ import {
   roundTo,
   roundTotal,
   type DiscountType,
+  cashRoundingForMode,
   type RoundDirection,
   type RoundingMode,
 } from "@/lib/money";
-import { pricePerBaseUnit, toBaseQty } from "@/lib/packaging";
+import { toBaseQty } from "@/lib/packaging";
 import { newUuid } from "@/lib/uuid";
 
 export type LocalQuoteCatalogEntry = {
@@ -409,7 +413,7 @@ export type LocalQuoteCatalogEntry = {
   salePrice: string | number;
   stock: number;
   trackStock: boolean;
-  trackSerial: boolean;
+  trackSerial?: boolean;
   isTaxExempt?: boolean;
   /**
    * S4: kemasan aktif produk dari katalog terminal (untuk quote
@@ -428,6 +432,8 @@ export type LocalOfflineQuoteLine = {
   qty: number;
   discountType?: DiscountType | null;
   discountValue?: number;
+  promotionId?: string | null;
+  promotionVersion?: string | null;
   serialNumbers?: string[];
   /** S4: baris berkemasan — qty adalah qty INPUT dalam kemasan ini. */
   packagingId?: string | null;
@@ -453,6 +459,10 @@ export type LocalOfflineQuote = {
     discountAmount: number;
     groupDiscountAmount: number;
     manualDiscountAmount: number;
+    promotionId: string | null;
+    promotionName: string | null;
+    promotionVersion: string | null;
+    promotionDiscountAmount: number;
     taxRate: number;
     taxAmount: number;
     lineTotal: number;
@@ -472,26 +482,10 @@ export type LocalOfflineQuote = {
   cashRounding: { step: number; direction: RoundDirection } | null;
   discountAccountId: null;
   manualDiscountOverride: null;
+  groupPriceOverride: null;
 };
 
-function cashRoundingForMode(
-  mode: RoundingMode,
-): { step: number; direction: RoundDirection } | null {
-  switch (mode) {
-    case "nearest_100":
-      return { step: 100, direction: "nearest" };
-    case "nearest_500":
-      return { step: 500, direction: "nearest" };
-    case "nearest_1000":
-      return { step: 1000, direction: "nearest" };
-    case "up_500":
-      return { step: 500, direction: "up" };
-    case "up_1000":
-      return { step: 1000, direction: "up" };
-    default:
-      return null;
-  }
-}
+
 
 /**
  * Hitung quote dari katalog lokal. Mengembalikan null bila ada produk
@@ -510,10 +504,17 @@ export function computeLocalOfflineQuote(input: {
   /** Tarif pajak efektif perusahaan (0 bila saklar pajak mati). */
   taxRate: number;
   companyRoundingMode: RoundingMode | string;
+  /**
+   * POS-06: aturan promo yang dimuat terminal. Snapshot lokal hanya
+   * untuk menjaga total struk; server tetap memvalidasi promoId/versi
+   * dan menghitung ulang diskonnya saat sinkron.
+   */
+  promotions?: import("@/lib/pos/promotions").PromotionRule[];
 }): LocalOfflineQuote | null {
   if (input.lines.length === 0) return null;
   const taxRate = d(input.taxRate);
   const lines: LocalOfflineQuote["lines"] = [];
+  const promotionMinimums = new Map<string, { name: string; minSubtotal: number }>();
   let subtotal = d(0);
   let discountTotal = d(0);
   let taxTotal = d(0);
@@ -567,7 +568,36 @@ export function computeLocalOfflineQuote(input: {
       appliedDiscountType = line.discountType;
       appliedDiscountValue = line.discountValue ?? 0;
     }
-    const discount = D.min(D.max(groupDiscount.plus(manualDiscount), 0), gross);
+    // POS-06: promo dihitung dari aturan lokal; server memvalidasi ulang
+    // promoId/versi saat sinkron dan selisih menjadi konflik harga.
+    let promotion: import("@/lib/pos/promotions").PromotionRule | null = null;
+    let promotionDiscount = d(0);
+    if (line.promotionId) {
+      promotion =
+        input.promotions?.find((row) => row.id === line.promotionId) ?? null;
+      if (!promotion) return null;
+      if (promotion.productId && promotion.productId !== line.productId) return null;
+      if (d(promotion.value).lte(0)) return null;
+      promotionDiscount = lineDiscount({
+        qty,
+        unitPrice: groupUnitPrice,
+        type: promotion.type,
+        value:
+          promotion.type === "nominal"
+            ? D.min(d(promotion.value), groupUnitPrice)
+            : promotion.value,
+      });
+      promotionMinimums.set(promotion.id, {
+        name: promotion.name,
+        minSubtotal: promotion.minSubtotal,
+      });
+      appliedDiscountType = promotion.type;
+      appliedDiscountValue = promotion.value;
+    }
+    const discount = D.min(
+      D.max(groupDiscount.plus(manualDiscount).plus(promotionDiscount), 0),
+      gross,
+    );
     const net = gross.minus(discount);
     const lineTaxRate = product.isTaxExempt ? d(0) : taxRate;
     const tax = lineTax({ net, rate: lineTaxRate, inclusive: true });
@@ -591,15 +621,26 @@ export function computeLocalOfflineQuote(input: {
       discountAmount: discount.toNumber(),
       groupDiscountAmount: groupDiscount.toNumber(),
       manualDiscountAmount: manualDiscount.toNumber(),
+      promotionId: promotion?.id ?? null,
+      promotionName: promotion?.name ?? null,
+      promotionVersion: promotion?.version ?? null,
+      promotionDiscountAmount: promotionDiscount.toNumber(),
       taxRate: lineTaxRate.toNumber(),
       taxAmount: tax.toNumber(),
       lineTotal: net.toNumber(),
       stock: product.trackStock ? product.stock : Number.MAX_SAFE_INTEGER,
       trackStock: product.trackStock,
       trackBatch: false,
-      trackSerial: product.trackSerial,
+      trackSerial: product.trackSerial ?? false,
       serialNumbers: line.serialNumbers ?? [],
     });
+  }
+
+  // POS-06: minimum belanja promo dinilai dari bruto sebelum diskon,
+  // sama dengan server. Bila tidak terpenuhi, quote lokal menolak agar
+  // antrean tidak menerima promo yang pasti ditolak saat sinkron.
+  for (const promotion of promotionMinimums.values()) {
+    if (subtotal.lt(d(promotion.minSubtotal))) return null;
   }
 
   const group = input.group ?? null;
@@ -630,8 +671,10 @@ export function computeLocalOfflineQuote(input: {
     cashRounding,
     discountAccountId: null,
     manualDiscountOverride: null,
+    groupPriceOverride: null,
   };
 }
+
 
 const DEVICE_ID_KEY = "bisa.pos.deviceId";
 

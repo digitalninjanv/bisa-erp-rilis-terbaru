@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/blocks/page-header";
 import { DataList } from "@/components/blocks/data-list";
 import { AutoFilterForm } from "@/components/blocks/auto-filter-form";
 import { StatusBadge } from "@/components/blocks/status-badge";
-import { EmptyState } from "@/components/blocks/empty-state";
+import { FilteredEmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
 import { ReceiptRowActions } from "@/components/gudang/void-buttons";
 import { DateRangeField } from "@/components/date-field";
@@ -244,9 +244,13 @@ export default async function ReceiptHistoryPage({
         }
         isEmpty={data.history.rows.length === 0}
         empty={
-          <EmptyState
-            title="Belum ada penerimaan"
-            description="Dokumen penerimaan barang akan tampil di sini setelah dibuat."
+          <FilteredEmptyState
+            hasFilters={hasFilters}
+            resetHref="/app/gudang/penerimaan/riwayat"
+            emptyTitle="Belum ada penerimaan"
+            emptyDescription="Dokumen penerimaan barang akan tampil di sini setelah dibuat."
+            filteredTitle="Tidak ada penerimaan yang cocok"
+            filteredDescription="Tidak ada dokumen penerimaan untuk kata kunci atau filter ini. Atur ulang filter untuk melihat semua penerimaan."
           />
         }
         pagination={
@@ -369,9 +373,7 @@ export default async function ReceiptHistoryPage({
                         ) : isCreditPurchase ? (
                           <StatusBadge status={row.paymentStatus} />
                         ) : (
-                          <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                            {row.source === "purchase" ? "Lunas" : "Tanpa utang"}
-                          </span>
+                          <StatusBadge status={row.source === "purchase" ? "paid_cash" : "no_debt"} />
                         )}
                         {row.returnStatus === "full" ? (
                           <Link
@@ -381,9 +383,9 @@ export default async function ReceiptHistoryPage({
                                 : "#"
                             }
                             title={`Diretur penuh${row.latestReturn ? `: ${row.latestReturn.number}` : ""}`}
-                            className="inline-flex items-center rounded bg-tone-red-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-red transition-opacity hover:opacity-80"
+                            className="transition-opacity hover:opacity-80"
                           >
-                            Diretur penuh
+                            <StatusBadge status="return_full" />
                           </Link>
                         ) : row.returnStatus === "partial" ? (
                           <Link
@@ -393,9 +395,9 @@ export default async function ReceiptHistoryPage({
                                 : "#"
                             }
                             title={`Diretur sebagian${row.latestReturn ? `: ${row.latestReturn.number}` : ""}`}
-                            className="inline-flex items-center rounded bg-tone-amber-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-amber transition-opacity hover:opacity-80"
+                            className="transition-opacity hover:opacity-80"
                           >
-                            Diretur sebagian
+                            <StatusBadge status="return_partial" />
                           </Link>
                         ) : row.returnStatus === "has_draft" ? (
                           <Link
@@ -405,9 +407,9 @@ export default async function ReceiptHistoryPage({
                                 : "#"
                             }
                             title={`Ada draf retur${row.latestReturn ? `: ${row.latestReturn.number}` : ""}`}
-                            className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary transition-opacity hover:opacity-80"
+                            className="transition-opacity hover:opacity-80"
                           >
-                            Draf retur
+                            <StatusBadge status="return_draft" />
                           </Link>
                         ) : null}
                       </div>
@@ -512,9 +514,7 @@ export default async function ReceiptHistoryPage({
                     ) : isCreditPurchase ? (
                       <StatusBadge status={row.paymentStatus} />
                     ) : (
-                      <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                        {row.source === "purchase" ? "Lunas" : "Tanpa utang"}
-                      </span>
+                      <StatusBadge status={row.source === "purchase" ? "paid_cash" : "no_debt"} />
                     )}
                     {row.returnStatus === "full" ? (
                       <Link
@@ -523,9 +523,8 @@ export default async function ReceiptHistoryPage({
                             ? `/app/gudang/retur-pembelian/${row.latestReturn.id}`
                             : "#"
                         }
-                        className="inline-flex items-center rounded bg-tone-red-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-red"
                       >
-                        Diretur penuh
+                        <StatusBadge status="return_full" />
                       </Link>
                     ) : row.returnStatus === "partial" ? (
                       <Link
@@ -534,9 +533,8 @@ export default async function ReceiptHistoryPage({
                             ? `/app/gudang/retur-pembelian/${row.latestReturn.id}`
                             : "#"
                         }
-                        className="inline-flex items-center rounded bg-tone-amber-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-amber"
                       >
-                        Diretur sebagian
+                        <StatusBadge status="return_partial" />
                       </Link>
                     ) : row.returnStatus === "has_draft" ? (
                       <Link
@@ -545,9 +543,8 @@ export default async function ReceiptHistoryPage({
                             ? `/app/gudang/retur-pembelian/${row.latestReturn.id}`
                             : "#"
                         }
-                        className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
                       >
-                        Draf retur
+                        <StatusBadge status="return_draft" />
                       </Link>
                     ) : null}
                   </div>

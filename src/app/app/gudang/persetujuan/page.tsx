@@ -51,7 +51,9 @@ export default async function WarehouseApprovalPage() {
     href:
       row.kind === "purchase_request"
         ? `/app/gudang/purchase-request/${row.id}`
-        : `/app/gudang/dokumen/${row.id}`,
+        : row.kind === "purchase_order"
+          ? `/app/gudang/pembelian/${row.id}`
+          : `/app/gudang/dokumen/${row.id}`,
   }));
 
   return (
@@ -59,7 +61,7 @@ export default async function WarehouseApprovalPage() {
       <PageHeader
         eyebrow="Gudang"
         title="Persetujuan gudang"
-        description="Penyesuaian stok, opname, dan permintaan pembelian yang menunggu keputusan. Pembuat dokumen tidak dapat menyetujui dokumennya sendiri."
+        description="Penyesuaian stok, opname, permintaan pembelian, dan pesanan pembelian di atas ambang yang menunggu keputusan. Pembuat dokumen tidak dapat menyetujui dokumennya sendiri."
       />
 
       {manageable ? (
@@ -67,7 +69,7 @@ export default async function WarehouseApprovalPage() {
           items={items}
           title="Menunggu keputusan gudang"
           emptyTitle="Tidak ada persetujuan gudang"
-          emptyDescription="Dokumen penyesuaian, opname, atau permintaan pembelian yang menunggu keputusan akan tampil di sini."
+          emptyDescription="Dokumen penyesuaian, opname, permintaan pembelian, atau PO di atas ambang yang menunggu keputusan akan tampil di sini."
         />
       ) : (
         <section className="overflow-hidden rounded-lg border border-border bg-card">

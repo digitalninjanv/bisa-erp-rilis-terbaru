@@ -20,6 +20,7 @@
 
 import {
   importFallbackSku,
+  isAccurateStockContinuation,
   normalizeBarcode,
   type MappedProduct,
 } from "@/lib/import-parse";
@@ -123,12 +124,20 @@ export function classifyProductImportRows(
   // Kelompok duplikat di dalam berkas: semua anggota tertandai, dan
   // pemilik pertama (nomor baris terkecil) adalah yang "dipakai".
   const skuGroups = new Map<string, number[]>();
+  const valuesByRow = new Map(ordered.map((row) => [row.rowNumber, row.mapped.value]));
   for (const row of ordered) {
     const skuKey = skuKeys.get(row.rowNumber)!;
     const group = skuGroups.get(skuKey) ?? [];
     group.push(row.rowNumber);
     skuGroups.set(skuKey, group);
   }
+  const hasInvalidRepeat = (skuGroup: number[]): boolean =>
+    skuGroup
+      .slice(1)
+      .some((rowNumber) => {
+        const mapped = valuesByRow.get(rowNumber);
+        return mapped === undefined || !isAccurateStockContinuation(mapped);
+      });
   // Kelompok barcode hanya dihitung dari baris yang merupakan
   // kemunculan pertama SKU-nya: baris duplikat SKU tidak akan pernah
   // terimpor (commit menolaknya lebih dulu), jadi barcode miliknya
@@ -152,20 +161,33 @@ export function classifyProductImportRows(
 
     const skuGroup = skuGroups.get(skuKey) ?? [];
     const isSkuFirst = skuGroup[0] === row.rowNumber;
+    const mappedValue = row.mapped.value;
+    // Accurate multi-gudang: baris kedua dan seterusnya untuk SKU yang
+    // sama adalah tambahan stok per gudang, bukan duplikat master.
+    const continuation =
+      !isSkuFirst && mappedValue !== undefined && isAccurateStockContinuation(mappedValue);
     const barcodeGroup = barcode ? (barcodeGroups.get(barcode) ?? []) : [];
-    const duplikatDalamBerkas =
-      skuGroup.length > 1 || (isSkuFirst && barcodeGroup.length > 1);
-    // Baris berikutnya dalam kelompok adalah error duplikat. Kelompok
-    // barcode hanya berisi baris kemunculan-pertama SKU yang SKU-nya
-    // pasti berbeda satu sama lain, jadi anggota berikutnya selalu
-    // error duplikat barcode.
-    const duplikatSkuError = skuGroup.length > 1 && !isSkuFirst;
+    // Baris pertama hanya ditandai "duplikat" bila ada repeat yang
+    // BUKAN baris stok multi-gudang; baris lanjutan valid tidak dihukum
+    // oleh satu baris duplikat biasa di grup yang sama.
+    const duplikatDalamBerkas = continuation
+      ? false
+      : isSkuFirst
+        ? (skuGroup.length > 1 && hasInvalidRepeat(skuGroup)) || barcodeGroup.length > 1
+        : skuGroup.length > 1;
+    // Baris berikutnya adalah error hanya bila bukan continuation.
+    // Kelompok barcode hanya berisi baris kemunculan-pertama SKU yang
+    // SKU-nya pasti berbeda satu sama lain, jadi anggota berikutnya
+    // selalu error duplikat barcode.
+    const duplikatSkuError =
+      skuGroup.length > 1 && !isSkuFirst && !continuation;
     const duplikatBarcodeError =
       isSkuFirst && barcodeGroup.length > 1 && barcodeGroup[0] !== row.rowNumber;
 
     const catalogOwner = barcode ? catalog.barcodeToSkuKey.get(barcode) : undefined;
     const barcodeKonflikKatalog = catalogOwner !== undefined && catalogOwner !== skuKey;
-    const duplikatKatalog = catalog.skuKeys.has(skuKey) || catalogOwner !== undefined;
+    const duplikatKatalog =
+      !continuation && (catalog.skuKeys.has(skuKey) || catalogOwner !== undefined);
 
     const bermasalah =
       row.status === "error" ||
@@ -180,14 +202,17 @@ export function classifyProductImportRows(
     // benar-benar terisi. Harga 0 dianggap belum diisi (Accurate
     // mengekspor harga kosong sebagai 0.000000), barcode juga wajib.
     const value = row.mapped.value;
+    const continuationComplete =
+      continuation && value !== undefined && value.stockProvided && Boolean(value.openingWarehouse);
     const fieldsComplete =
-      value !== undefined &&
-      row.rawSku.trim() !== "" &&
-      value.name.trim() !== "" &&
-      (value.barcode ?? "").trim() !== "" &&
-      (value.unit ?? "").trim() !== "" &&
-      value.costPrice > 0 &&
-      value.salePrice > 0;
+      continuationComplete ||
+      (value !== undefined &&
+        row.rawSku.trim() !== "" &&
+        value.name.trim() !== "" &&
+        (value.barcode ?? "").trim() !== "" &&
+        (value.unit ?? "").trim() !== "" &&
+        value.costPrice > 0 &&
+        value.salePrice > 0);
     const siap = row.status === "pending" && !bermasalah;
     const lengkap = siap && fieldsComplete;
     const belumLengkap = siap && !fieldsComplete;

@@ -28,7 +28,9 @@ import {
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { StatusSteps } from "@/components/blocks/document-page";
 import { DateField } from "@/components/date-field";
-import { fieldClass, labelClass } from "@/components/blocks/field-classes";
+import { fieldClass } from "@/components/blocks/field-classes";
+import { Field } from "@/components/blocks/field";
+import { OpnameAiScanButton } from "@/components/gudang/opname-ai-button";
 type Row = OpnameCountRow;
 type CountFilter = OpnameCountFilter;
 const COUNT_PAGE_SIZE = 50;
@@ -70,6 +72,7 @@ export function OpnameForm({
   const [confirmed, setConfirmed] = useState(false);
   const [draftNotice, setDraftNotice] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [confirmingZero, setConfirmingZero] = useState(false);
   const [countFilter, setCountFilter] = useState<OpnameCountFilter>("all");
   const [countPage, setCountPage] = useState(1);
   const [reviewFilter, setReviewFilter] = useState<OpnameReviewFilter>("diff");
@@ -386,12 +389,17 @@ export function OpnameForm({
   }
 
   function markUncountedZero() {
+    setConfirmingZero(true);
+  }
+
+  function applyUncountedZero() {
     const count = rows.filter((row) => effectiveCountedQty(row) === null).length;
     setRows((current) =>
       current.map((row) =>
         effectiveCountedQty(row) === null ? { ...row, counted: "0", components: {} } : row,
       ),
     );
+    setConfirmingZero(false);
     if (count > 0) toast.success(`${count} baris belum dihitung ditandai 0.`);
   }
 
@@ -629,8 +637,7 @@ export function OpnameForm({
 
       <div className="space-y-3 p-4">
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_150px_minmax(0,1fr)_minmax(0,1fr)]">
-          <label className="space-y-1">
-            <span className={labelClass}>Gudang</span>
+          <Field label="Gudang" required>
             <select
               value={warehouseId}
               onChange={(event) => {
@@ -644,14 +651,12 @@ export function OpnameForm({
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
             </select>
-          </label>
-          <label className="space-y-1">
-            <span className={labelClass}>Tanggal</span>
+          </Field>
+          <Field label="Tanggal" required>
             {/* A-25 U3: DateField bersama (dd/mm/yyyy selalu). */}
             <DateField value={date} onChange={setDate} aria-label="Tanggal opname" />
-          </label>
-          <label className="space-y-1">
-            <span className={labelClass}>Cakupan</span>
+          </Field>
+          <Field label="Cakupan" required>
             <select
               value={scope}
               onChange={(event) => setScope(event.target.value as OpnameScope)}
@@ -660,9 +665,8 @@ export function OpnameForm({
               <option value="full">Full opname</option>
               <option value="cycle">Cycle count</option>
             </select>
-          </label>
-          <label className="space-y-1">
-            <span className={labelClass}>Catatan</span>
+          </Field>
+          <Field label="Catatan">
             <input
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
@@ -670,8 +674,9 @@ export function OpnameForm({
               placeholder="Opsional — kondisi hitung"
               className={fieldClass}
             />
-          </label>
+          </Field>
         </div>
+        <div className="flex justify-end"><OpnameAiScanButton onApplyCounts={(counts) => { const m = new Map(counts.map((c) => [c.productId, String(c.qty)])); setRows((cur) => cur.map((r) => (m.has(r.productId) ? { ...r, counted: m.get(r.productId)! } : r))); }} /></div>
 
         <p className="text-[11px] text-muted-foreground">
           {scope === "full"
@@ -768,6 +773,15 @@ export function OpnameForm({
           onAcknowledgedChange={setAcknowledgedMovements}
         />
       )}
+      <ConfirmDialog
+        open={confirmingZero}
+        title="Tandai semua baris belum dihitung sebagai 0?"
+        description={`${rows.filter((row) => effectiveCountedQty(row) === null).length} baris yang belum punya angka hitung akan diisi 0. Pastikan area/zona itu memang sudah diperiksa kosong — angka 0 yang salah menciptakan selisih stok palsu.`}
+        confirmLabel="Tandai 0"
+        danger
+        onConfirm={applyUncountedZero}
+        onCancel={() => setConfirmingZero(false)}
+      />
       <ConfirmDialog
         open={confirmingClear}
         title="Hapus draf hitung opname?"

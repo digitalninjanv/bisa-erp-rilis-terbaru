@@ -4,10 +4,10 @@
 
 import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { accounts, cashMovements, cashSessions, idempotencyKeys, journalEntries, partyPayments, paymentMethods, sales } from "@/db/schema";
+import { accounts, cashMovements, cashSessions, idempotencyKeys, journalEntries, partyPayments, paymentMethods, saleReturns, sales } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { todayISO } from "@/lib/format";
-import { d, toDb, type MoneyInput } from "@/lib/money";
+import { D, d, toDb, type MoneyInput } from "@/lib/money";
 import { getAccountId, getAccountMap, listCashBankIds, postJournal, reverseJournalEntry } from "@/server/accounting";
 import { resolvePaymentFee } from "@/server/payment-fees";
 import { writeAudit } from "@/server/audit";
@@ -492,7 +492,7 @@ export async function voidReceivablePayment(
   }
   if (payment.status === "void") throw new AppError("INVALID_STATE", "Penerimaan sudah dibatalkan.");
 
-  await assertOriginCreditVoidable(tx, input.companyId, payment.id);
+  const originCredit = await assertOriginCreditVoidable(tx, input.companyId, payment.id);
 
   const [sale] = await tx
     .select()
@@ -501,6 +501,54 @@ export async function voidReceivablePayment(
     .limit(1)
     .for("update");
   if (!sale) throw new AppError("NOT_FOUND", "Transaksi tidak ditemukan.");
+
+  // POS-02 (audit 2026-11-30): void penerimaan SETELAH retur dapat
+  // menjadi refund ganda — retur sudah mengembalikan uang pelanggan,
+  // lalu pembatalan penerimaan mengembalikan porsi yang sama sekali
+  // lagi. Retur posted bersifat final (tidak ada jalur void retur),
+  // jadi keberadaannya adalah predikat penghalang.
+  if (sale.status !== "completed") {
+    throw new AppError(
+      "INVALID_STATE",
+      sale.status === "returned"
+        ? "Penjualan ini sudah diretur seluruhnya; penerimaan piutangnya tidak dapat dibatalkan karena refund retur sudah diselesaikan."
+        : "Hanya penerimaan piutang atas penjualan selesai yang dapat dibatalkan.",
+    );
+  }
+  const postedReturns = await tx
+    .select({ id: saleReturns.id, number: saleReturns.number, total: saleReturns.total })
+    .from(saleReturns)
+    .where(
+      and(
+        eq(saleReturns.companyId, input.companyId),
+        eq(saleReturns.saleId, sale.id),
+        eq(saleReturns.status, "posted"),
+      ),
+    );
+  if (postedReturns.length > 0) {
+    throw new AppError(
+      "INVALID_STATE",
+      `Penerimaan ${payment.number} tidak dapat dibatalkan karena penjualan ${sale.number} sudah memiliki retur terposting (${postedReturns
+        .map((row) => row.number)
+        .join(", ")}). Retur sudah menyelesaikan pengembalian ke pelanggan; pembatalan penerimaan akan menjadi refund ganda.`,
+    );
+  }
+
+  // POS-02: refund tunai dibatasi porsi yang benar-benar masih menjadi
+  // kewajiban pelanggan. Dengan retur posted di atas selalu kosong,
+  // rumus ini tetap menjadi pengaman bila data retur berubah kelak.
+  const returnedTotal = postedReturns.reduce((acc, row) => acc.plus(d(row.total)), d(0));
+  const netDue = d(sale.total).minus(returnedTotal);
+  const remainingPaid = d(sale.paidTotal).minus(d(payment.amount));
+  const appliedRefundable = D.min(
+    d(payment.amount),
+    D.max(netDue.minus(remainingPaid), d(0)),
+  );
+  const excessRefundable =
+    originCredit && originCredit.status !== "void"
+      ? D.max(d(originCredit.amount).minus(d(originCredit.usedAmount)), d(0))
+      : d(0);
+  const refundable = appliedRefundable.plus(excessRefundable);
 
   const [entry] = await tx
     .select({ id: journalEntries.id })
@@ -560,7 +608,10 @@ export async function voidReceivablePayment(
       ),
     )
     .limit(1);
-  if (existingCashMovement) {
+  const refundCash = existingCashMovement
+    ? D.min(d(existingCashMovement.amount), refundable)
+    : d(0);
+  if (existingCashMovement && refundCash.gt(0)) {
     const processorSession = await getOpenCashSession(tx, input.companyId, input.userId);
     if (!processorSession) {
       if (input.requireCashSession) {
@@ -574,7 +625,7 @@ export async function voidReceivablePayment(
         companyId: input.companyId,
         sessionId: processorSession.id,
         type: "refund",
-        amount: toDb(d(existingCashMovement.amount).neg()),
+        amount: toDb(refundCash.neg()),
         referenceType: "payment_void",
         referenceId: payment.id,
         notes: `Pembatalan penerimaan piutang ${payment.number} — ${input.reason}`,
@@ -595,6 +646,8 @@ export async function voidReceivablePayment(
       amount: payment.amount,
       reason: input.reason,
       reversalNumber: reversal.number,
+      refundable: toDb(refundable),
+      cashRefunded: toDb(refundCash),
     },
   });
 

@@ -95,7 +95,13 @@ export function CheckoutSuccessModal({
               errorCorrectionLevel: "M",
             }).catch(() => null);
           }
-          rawHtml = renderReceiptHtml({ ...receiptSource, copyIndex: 0, qrDataUrl });
+          const paperWidth =
+            desktopConfig?.width === 58
+              ? "58mm"
+              : desktopConfig?.width === 80
+                ? "80mm"
+                : receiptSource.paperWidth;
+          rawHtml = renderReceiptHtml({ ...receiptSource, paperWidth, copyIndex: 0, qrDataUrl });
         }
         const result = await desktop.printReceipt(
           saleId,

@@ -13,6 +13,7 @@ export function TwoFactorForm() {
   const router = useRouter();
   const [mode, setMode] = useState<"totp" | "backup">("totp");
   const [code, setCode] = useState("");
+  const [trustDevice, setTrustDevice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -22,8 +23,8 @@ export function TwoFactorForm() {
     setError(null);
     const result =
       mode === "totp"
-        ? await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice: true })
-        : await authClient.twoFactor.verifyBackupCode({ code: code.trim() });
+        ? await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice })
+        : await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice });
     if (result.error) {
       setError(result.error.message ?? "Kode tidak valid atau sudah kedaluwarsa.");
       setPending(false);
@@ -62,6 +63,22 @@ export function TwoFactorForm() {
           required
         />
       </div>
+
+      <label className="flex items-start gap-2 text-[12px]">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={trustDevice}
+          onChange={(event) => setTrustDevice(event.target.checked)}
+        />
+        <span>
+          Percayai perangkat ini selama 7 hari
+          <span className="block text-[10px] font-normal leading-4 text-muted-foreground">
+            Hanya aktifkan pada perangkat pribadi. Jangan centang pada komputer bersama —
+            tanpa opsi ini 2FA diminta setiap kali masuk.
+          </span>
+        </span>
+      </label>
 
       <Button type="submit" className="h-10 w-full" disabled={pending || code.trim().length < 6}>
         {pending ? <Loader2 className="size-4 animate-spin" /> : null}

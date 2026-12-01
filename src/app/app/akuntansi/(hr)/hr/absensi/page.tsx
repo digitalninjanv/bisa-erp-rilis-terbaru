@@ -117,6 +117,9 @@ export default async function AttendancePage({
             key={activeDate}
             date={activeDate}
             employees={data.staff}
+            // HR-15: listRecentAttendance kini memuat SELURUH record
+            // tanggal ini (tanpa batas 100), jadi bulk-fill aman.
+            recordsComplete
             records={data.recent.map((row) => ({
               employeeId: row.employeeId,
               status: row.status as "present" | "permit" | "sick" | "leave" | "absent",

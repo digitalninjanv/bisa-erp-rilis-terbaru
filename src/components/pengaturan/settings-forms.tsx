@@ -24,3 +24,4 @@ export { PrintSettingsForm, type PrintSettingsValues } from "./forms/cetak";
 export { DocumentNumberingForm } from "./forms/penomoran";
 export { ModuleSettingsForm } from "./forms/modul";
 export { CustomFieldsForm } from "./forms/kolom-kustom";
+export { AiSettingsForm } from "./forms/ai-settings";

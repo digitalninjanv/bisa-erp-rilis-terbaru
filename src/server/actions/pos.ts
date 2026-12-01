@@ -38,6 +38,10 @@ const cartLine = z.object({
   unitPrice: z.union([z.string(), z.number()]).optional(),
   discountType: z.enum(["percent", "nominal"]).nullish(),
   discountValue: z.union([z.string(), z.number()]).optional(),
+  // POS-06: promo sebagai identitas dokumen + versi definisi; server
+  // menghitung ulang diskonnya (angka promo dari klien tidak dipercaya).
+  promotionId: z.string().uuid().nullish(),
+  promotionVersion: z.string().max(160).nullish(),
   // SIM-2 S7B-2 Batch 5: seri terpilih per unit untuk produk serial.
   serialNumbers: z.array(z.string().min(1).max(80)).max(500).optional(),
   // Program Satuan Kemasan S4: baris berkemasan (qty = qty input
@@ -50,6 +54,9 @@ const cartLine = z.object({
 const cartSchema = z.object({
   warehouseId: z.string().uuid(),
   groupId: z.string().uuid().nullish(),
+  // POS-05: kelompok harga harus terikat pelanggan; quote butuh
+  // pelanggan untuk membuktikan ikatan itu (atau menuntut pos.discount).
+  customerId: z.string().uuid().nullish(),
   lines: z.array(cartLine).min(1).max(200),
   // FIX-GDG Tahap 2 (GDG1-09): reservasi yang dipenuhi keranjang ini —
   // quote menghargai stoknya sebagai tersedia untuk keranjang ini dan
@@ -201,6 +208,7 @@ export async function quoteAction(
       quoteCart(tx, {
         companyId: ctx.company.id,
         warehouseId: data.warehouseId,
+        customerId: data.customerId ?? null,
         groupId: data.groupId,
         lines: data.lines,
         canDiscount: can(ctx, "pos.discount"),
@@ -248,7 +256,8 @@ const checkoutSchema = cartSchema.extend({
         fee: z.union([z.string(), z.number()]).optional(),
       }),
     )
-    .min(1),
+    .min(1)
+    .max(10),
 });
 
 export async function checkoutAction(input: z.input<typeof checkoutSchema>) {

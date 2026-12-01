@@ -15,7 +15,11 @@ import { applyStockMovement } from "@/server/inventory";
 import { restoreReservationForVoidSale } from "@/server/reservations";
 import { restoreSerialsForSale, serialTrackFlags } from "@/server/serials";
 import { todayISO } from "@/lib/format";
-import { restorePartyCreditUsage, voidOriginPartyCredit } from "@/server/party-credits";
+import {
+  assertOriginCreditVoidable,
+  restorePartyCreditUsage,
+  voidOriginPartyCredit,
+} from "@/server/party-credits";
 import { batchTrackFlags, restoreSaleLineBatches, trackStockFlags } from "./sales-stock";
 
 export async function voidSale(tx: Tx, input: VoidSaleInput) {
@@ -32,9 +36,15 @@ export async function voidSale(tx: Tx, input: VoidSaleInput) {
     createdBy: input.userId,
   });
 
-  const { reversedArTotal, reversedArCount } = await reverseVoidedSaleReceivables(tx, input, sale);
+  const { reversedArTotal, reversedArCount, arCashRefundTotal } =
+    await reverseVoidedSaleReceivables(tx, input, sale);
 
-  const { refundSessionId, refundSessionSource } = await recordVoidCashRefund(tx, input, sale);
+  const { refundSessionId, refundSessionSource } = await recordVoidCashRefund(
+    tx,
+    input,
+    sale,
+    arCashRefundTotal,
+  );
 
   await restoreVoidedSaleCredit(tx, input, sale);
 
@@ -80,6 +90,7 @@ export async function voidSale(tx: Tx, input: VoidSaleInput) {
       // FIX-P1 (AK3-01): penerimaan piutang yang ikut dibatalkan.
       reversedReceivablePayments: reversedArCount,
       reversedReceivableTotal: toDb(reversedArTotal),
+      refundedReceivableCash: toDb(arCashRefundTotal),
       // T3R-2: setiap refund tunai yang berhasil di-void sudah tercatat
       // pada sesi kas terbuka; bila tidak ada sesi yang sah, void gagal.
       refundSessionId,
@@ -247,7 +258,36 @@ async function reverseVoidedSaleReceivables(tx: Tx, input: VoidSaleInput, sale: 
         eq(partyPayments.type, "receivable"),
         ne(partyPayments.status, "void"),
       ),
-    );
+    )
+    .orderBy(partyPayments.id);
+
+  // POS-01: kredit pihak yang LAHIR dari kelebihan pembayaran ini tidak
+  // boleh ikut di-void bila sudah dipakai. Periksa semuanya lebih dulu
+  // (sebelum jurnal apa pun dibalik) agar kegagalan tidak meninggalkan
+  // pembalikan setengah jalan.
+  for (const payment of arPayments) {
+    await assertOriginCreditVoidable(tx, input.companyId, payment.id);
+  }
+
+  // POS-01: uang tunai yang benar-benar masuk laci untuk pembayaran
+  // piutang ini diambil dari mutasi kas asal (bukan dari
+  // party_payments.amount yang hanya memuat porsi teralokasi).
+  const arPaymentIds = arPayments.map((payment) => payment.id);
+  let arCashRefundTotal = d(0);
+  if (arPaymentIds.length > 0) {
+    const cashRows = await tx
+      .select({ amount: cashMovements.amount })
+      .from(cashMovements)
+      .where(
+        and(
+          eq(cashMovements.companyId, input.companyId),
+          eq(cashMovements.referenceType, "payment"),
+          inArray(cashMovements.referenceId, arPaymentIds),
+        ),
+      );
+    for (const row of cashRows) arCashRefundTotal = arCashRefundTotal.plus(d(row.amount));
+  }
+
   let reversedArTotal = d(0);
   for (const payment of arPayments) {
     const [entry] = await tx
@@ -291,7 +331,7 @@ async function reverseVoidedSaleReceivables(tx: Tx, input: VoidSaleInput, sale: 
 
     reversedArTotal = reversedArTotal.plus(d(payment.amount));
   }
-  return { reversedArTotal, reversedArCount: arPayments.length };
+  return { reversedArTotal, reversedArCount: arPayments.length, arCashRefundTotal };
 }
 
 /**
@@ -302,7 +342,12 @@ async function reverseVoidedSaleReceivables(tx: Tx, input: VoidSaleInput, sale: 
  */
 
 
-async function recordVoidCashRefund(tx: Tx, input: VoidSaleInput, sale: SaleRow) {
+async function recordVoidCashRefund(
+  tx: Tx,
+  input: VoidSaleInput,
+  sale: SaleRow,
+  arCashRefundTotal: D,
+) {
   // T3R-2: mutasi refund tunai tidak boleh menulis ke sesi yang sudah
   // ditutup — ringkasan sesi dihitung ulang dari mutasinya, jadi mutasi
   // yang terlambat mengubah sesi final secara retroaktif dan merusak
@@ -316,9 +361,14 @@ async function recordVoidCashRefund(tx: Tx, input: VoidSaleInput, sale: SaleRow)
     .from(salePayments)
     .innerJoin(paymentMethods, eq(salePayments.methodId, paymentMethods.id))
     .where(eq(salePayments.saleId, sale.id));
+  // POS-01: penjualan berpiutang yang kemudian dibayar TUNAI juga
+  // menyimpan uang di laci. Refund void harus mencakup mutasi kas
+  // penerimaan piutang itu — tanpa ini expectedCash sesi tetap memuat
+  // uang yang secara fisik sudah dikembalikan ke pelanggan.
   const cashTotal = cashPaid
     .filter((p) => p.methodType === "cash")
-    .reduce((acc, p) => acc.plus(d(p.amount)), d(0));
+    .reduce((acc, p) => acc.plus(d(p.amount)), d(0))
+    .plus(arCashRefundTotal);
   let refundSessionId: string | null = null;
   let refundSessionSource: "origin" | "processor" | null = null;
   if (cashTotal.gt(0)) {

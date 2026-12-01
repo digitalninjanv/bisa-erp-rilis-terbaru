@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-input";
 import { QtyInput } from "@/components/qty-input";
 import { DateField } from "@/components/date-field";
+import { ProductPicker, type PickedProduct } from "@/components/gudang/product-picker";
 import { formatIDR } from "@/lib/money";
 import { todayISO } from "@/lib/format";
 import {
@@ -18,19 +19,22 @@ import { labelClass, fieldClass } from "@/components/blocks/field-classes";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { Modal } from "@/components/blocks/modal";
 
-export type PrProductOption = { id: string; sku: string; name: string; costPrice: string };
 export type PrEmployeeOption = { id: string; code: string; name: string };
 export type PrDepartmentOption = { id: string; name: string };
 export type PrSupplierOption = { id: string; code: string; name: string };
 
-type DraftLine = { productId: string; qty: string; estimatedPrice: string; reason: string };
+type DraftLine = {
+  productId: string;
+  productLabel: string;
+  qty: string;
+  estimatedPrice: string;
+  reason: string;
+};
 
 export function PurchaseRequestForm({
-  products,
   employees,
   departments,
 }: {
-  products: PrProductOption[];
   employees: PrEmployeeOption[];
   departments: PrDepartmentOption[];
 }) {
@@ -40,16 +44,23 @@ export function PurchaseRequestForm({
   const [employeeId, setEmployeeId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<DraftLine[]>([{ productId: products[0]?.id ?? "", qty: "1", estimatedPrice: products[0]?.costPrice ?? "0", reason: "" }]);
+  const [lines, setLines] = useState<DraftLine[]>([
+    { productId: "", productLabel: "", qty: "1", estimatedPrice: "0", reason: "" },
+  ]);
   const [busy, setBusy] = useState(false);
 
   function updateLine(index: number, patch: Partial<DraftLine>) {
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
   }
 
-  function pickProduct(index: number, productId: string) {
-    const product = products.find((row) => row.id === productId);
-    updateLine(index, { productId, estimatedPrice: product?.costPrice ?? "0" });
+  function pickProduct(index: number, product: PickedProduct) {
+    updateLine(index, {
+      productId: product.id,
+      productLabel: `${product.sku} · ${product.name}`,
+      // Harga pokok hanya terlihat bagi pemegang inventory.cost; selain
+      // itu biarkan perkiraan diisi manual oleh pengguna.
+      estimatedPrice: product.costPrice ?? "0",
+    });
   }
 
   const total = lines.reduce((acc, line) => acc + (Number(line.qty) || 0) * (Number(line.estimatedPrice) || 0), 0);
@@ -86,8 +97,7 @@ export function PurchaseRequestForm({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        disabled={products.length === 0}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        className="inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 lg:h-9"
       >
         <ClipboardPlus className="size-3.5" /> Permintaan baru
       </button>
@@ -137,35 +147,37 @@ export function PurchaseRequestForm({
             </div>
             <div className="space-y-2 px-5 pb-2">
               {lines.map((line, index) => (
-                <div key={index} className="grid grid-cols-[1fr_70px_120px_1fr_28px] items-end gap-1.5">
-                  <label className="space-y-1">
+                <div key={index} className="grid grid-cols-1 items-end gap-1.5 sm:grid-cols-[minmax(0,1fr)_70px_120px_minmax(0,1fr)_36px]">
+                  <div className="space-y-1">
                     {index === 0 ? <span className={labelClass}>Produk / jasa</span> : null}
-                    <select value={line.productId} onChange={(event) => pickProduct(index, event.target.value)} className={fieldClass}>
-                      {products.map((product) => (
-                        <option key={product.id} value={product.id}>
-                          {product.sku} · {product.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    <ProductPicker
+                      onPick={(product) => pickProduct(index, product)}
+                      placeholder={line.productLabel || "Cari produk…"}
+                    />
+                    {line.productLabel ? (
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        Dipilih: {line.productLabel}
+                      </p>
+                    ) : null}
+                  </div>
                   <label className="space-y-1">
                     {index === 0 ? <span className={labelClass}>Jumlah</span> : null}
                     {/* G2 (FRM-03): QtyInput bersama menggantikan type="number" mentah. */}
-                    <QtyInput value={line.qty} onChange={(value) => updateLine(index, { qty: value })} min="0" aria-label="Jumlah" className="h-9 px-2.5 text-[12px]" />
+                    <QtyInput value={line.qty} onChange={(value) => updateLine(index, { qty: value })} min="0" aria-label="Jumlah" className="h-11 px-2.5 text-[12px] lg:h-9" />
                   </label>
                   <label className="space-y-1">
                     {index === 0 ? <span className={labelClass}>Perkiraan harga</span> : null}
-                    <MoneyInput value={line.estimatedPrice} onChange={(value) => updateLine(index, { estimatedPrice: value })} aria-label="Perkiraan harga" className="h-9 px-2 text-[12px]" />
+                    <MoneyInput value={line.estimatedPrice} onChange={(value) => updateLine(index, { estimatedPrice: value })} aria-label="Perkiraan harga" className="h-11 px-2 text-[12px] lg:h-9" />
                   </label>
                   <label className="space-y-1">
                     {index === 0 ? <span className={labelClass}>Alasan</span> : null}
-                    <input value={line.reason} onChange={(event) => updateLine(index, { reason: event.target.value })} className={fieldClass} placeholder="Kebutuhan baris ini" />
+                    <input value={line.reason} onChange={(event) => updateLine(index, { reason: event.target.value })} className={`${fieldClass} h-11 lg:h-9`} placeholder="Kebutuhan baris ini" />
                   </label>
                   <button
                     type="button"
                     onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
                     disabled={lines.length === 1}
-                    className="inline-flex h-8 items-center justify-center rounded border border-border text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
+                    className="inline-flex h-11 items-center justify-center rounded border border-border text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-30 lg:h-9"
                     aria-label="Hapus baris"
                   >
                     <Minus className="size-3.5" />
@@ -175,8 +187,8 @@ export function PurchaseRequestForm({
               <div className="flex items-center justify-between pt-1">
                 <button
                   type="button"
-                  onClick={() => setLines((current) => [...current, { productId: products[0]?.id ?? "", qty: "1", estimatedPrice: products[0]?.costPrice ?? "0", reason: "" }])}
-                  className="inline-flex h-8 items-center gap-1 rounded border border-border px-2 text-[11px] hover:bg-muted"
+                  onClick={() => setLines((current) => [...current, { productId: "", productLabel: "", qty: "1", estimatedPrice: "0", reason: "" }])}
+                  className="inline-flex h-11 items-center gap-1 rounded border border-border px-2 text-[11px] hover:bg-muted lg:h-9"
                 >
                   <Plus className="size-3" /> Tambah baris
                 </button>

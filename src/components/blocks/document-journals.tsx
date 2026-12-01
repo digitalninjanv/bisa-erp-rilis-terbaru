@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { formatDate, journalSourceLabel } from "@/lib/format";
 import type { LinkedJournal } from "@/server/catalog";
 
@@ -33,7 +34,7 @@ export function DocumentJournals({
       <div className="border-b border-border px-4 py-3">
         <h2 className="text-[13px] font-semibold">Jurnal terkait</h2>
       </div>
-      <div className="overflow-x-auto contain-paint">
+      <TableScroll label="Tabel jurnal terkait">
         <table className="data-table">
           <thead>
             <tr>
@@ -66,7 +67,7 @@ export function DocumentJournals({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </section>
   );
 }

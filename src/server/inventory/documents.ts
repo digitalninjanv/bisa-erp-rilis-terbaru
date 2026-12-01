@@ -13,7 +13,7 @@ import {
 } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { d } from "@/lib/money";
-import { reverseSourceJournal } from "@/server/accounting";
+import { assertPeriodOpen, reverseSourceJournal } from "@/server/accounting";
 import { writeAudit } from "@/server/audit";
 import { applyBatchDelta } from "@/server/batches";
 import { restoreSerialsForTransferVoid } from "@/server/serials";
@@ -72,6 +72,34 @@ export async function voidStockDocument(
     doc.status === "posted" || (doc.type === "transfer" && doc.status === "in_transit");
   if (!voidable) {
     throw new AppError("INVALID_STATE", "Hanya dokumen berstatus posted yang bisa dibatalkan.");
+  }
+  await assertPeriodOpen(tx, input.companyId, input.date);
+
+  // GUD-03: transfer yang sudah menutup selisih perjalanan tidak boleh
+  // di-void. Movement `transfer_difference` adalah barang yang dinyatakan
+  // hilang; membaliknya akan menambah stok hantu di gudang tujuan, sedangkan
+  // jurnal susutnya hidup di sourceType terpisah dan tidak ikut dibalik oleh
+  // void transfer. Arahkan koreksi ke dokumen baru/penyesuaian.
+  if (doc.type === "transfer") {
+    const [difference] = await tx
+      .select({ id: stockMovements.id })
+      .from(stockMovements)
+      .where(
+        and(
+          eq(stockMovements.companyId, input.companyId),
+          eq(stockMovements.referenceType, "transfer"),
+          eq(stockMovements.referenceId, doc.id),
+          eq(stockMovements.movementType, "transfer_difference"),
+        ),
+      )
+      .limit(1);
+    if (difference) {
+      throw new AppError(
+        "INVALID_STATE",
+        `Transfer ${doc.number} sudah memiliki selisih perjalanan dan tidak dapat dibatalkan. ` +
+          "Buat dokumen koreksi/penyesuaian baru agar stok dan jurnal selisih tetap konsisten.",
+      );
+    }
   }
 
   const originals = await tx

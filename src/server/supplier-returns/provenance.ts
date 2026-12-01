@@ -54,6 +54,10 @@ export async function getReturnProvenance(
         eq(stockReceiptLines.companyId, companyId),
         eq(stockReceipts.supplierId, supplierId),
         eq(stockReceipts.status, "posted"),
+        // GUD-06: hanya barang yang benar-benar berasal dari pemasok yang
+        // boleh menjadi plafon retur. Stok awal/retur pelanggan/lainnya
+        // tidak boleh diklaim ke pemasok.
+        inArray(stockReceipts.source, ["purchase", "bonus"]),
         inArray(stockReceiptLines.productId, productIds),
       ),
     )

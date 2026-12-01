@@ -63,7 +63,7 @@ describe("UX-A02 — pita formulir Gudang tidak lagi menggandakan judul halaman"
     const html = renderToStaticMarkup(
       createElement(ReceiptForm, {
         warehouses: [{ id: "wh-1", name: "Gudang Utama" }],
-        suppliers: [],
+        supplierCount: 0,
         paymentAccounts: [],
         defaultWarehouseId: "wh-1",
         today: "2026-11-07",
@@ -76,7 +76,7 @@ describe("UX-A02 — pita formulir Gudang tidak lagi menggandakan judul halaman"
   it("PO: hanya baris aksi (tombol PO baru), tanpa h2 judul halaman", () => {
     const html = renderToStaticMarkup(
       createElement(PurchaseOrderForm, {
-        suppliers: [{ id: "sup-1", name: "CV Aneka Jaya" }],
+        supplierCount: 1,
         today: "2026-11-07",
       }),
     );

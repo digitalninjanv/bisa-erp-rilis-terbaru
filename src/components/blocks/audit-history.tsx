@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/blocks/empty-state";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { formatDateTime } from "@/lib/format";
 
 /**
@@ -35,7 +36,7 @@ export function AuditHistorySection({
       {rows.length === 0 ? (
         <EmptyState title={emptyTitle} description={emptyDescription} />
       ) : (
-        <div className="overflow-x-auto contain-paint">
+        <TableScroll label="Tabel riwayat perubahan">
           <table className="data-table">
             <thead>
               <tr>
@@ -58,7 +59,7 @@ export function AuditHistorySection({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {footer}
     </section>

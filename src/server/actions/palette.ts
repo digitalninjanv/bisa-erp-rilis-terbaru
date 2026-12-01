@@ -25,13 +25,22 @@ export async function searchPaletteAction(rawQuery: string) {
     const ctx = await requireAuth();
     const query = parseInput(querySchema, rawQuery);
     const reachable = accessibleModules(ctx.modules, ctx.enabledModules);
+    const canReadCatalog = can(ctx, "inventory.view") || can(ctx, "pos.sell");
+    const canReadAccounting = can(ctx, "accounting.view");
     const scope = {
       products: reachable.includes("gudang") && can(ctx, "inventory.view"),
       documents: reachable.includes("gudang") && can(ctx, "inventory.view"),
       sales: reachable.includes("pos") && can(ctx, "pos.sell"),
+      // Pelanggan dipakai POS & piutang; pemasok dipakai gudang & utang.
+      customers:
+        (canReadCatalog && (reachable.includes("pos") || reachable.includes("gudang"))) ||
+        (canReadAccounting && (reachable.includes("pos") || reachable.includes("akuntansi"))),
+      suppliers:
+        (can(ctx, "inventory.view") && reachable.includes("gudang")) ||
+        (canReadAccounting && reachable.includes("akuntansi")),
     };
-    if (!scope.products && !scope.sales && !scope.documents) {
-      return { products: [], sales: [], documents: [] };
+    if (!scope.products && !scope.sales && !scope.documents && !scope.customers && !scope.suppliers) {
+      return { products: [], sales: [], documents: [], customers: [], suppliers: [] };
     }
     return withCompanyReadOnly(ctx.company.id, (tx) =>
       searchPaletteEntities(tx, ctx.company.id, query, scope),

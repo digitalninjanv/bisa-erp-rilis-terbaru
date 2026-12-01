@@ -1,6 +1,94 @@
 import { and, count, desc, eq, gte, lte, notInArray } from "drizzle-orm";
-import type { Tx } from "@/db";
-import { auditLog, user } from "@/db/schema";
+import { db, type Tx } from "@/db";
+import { auditLog, member, user } from "@/db/schema";
+import { withCompany } from "@/db/tenant";
+
+/**
+ * SEC-05: field biaya (HPP) dan angka gaji adalah data level-field.
+ * `redact.cost=true` menyembunyikan nilai biaya dari snapshot audit;
+ * `redact.salary=true` menyembunyikan angka gaji pada entitas payroll/HR.
+ * Redaksi dilakukan di server sebelum baris meninggalkan modul ini —
+ * bukan hanya di komponen tampilan.
+ */
+export type AuditRedaction = {
+  cost?: boolean;
+  salary?: boolean;
+};
+
+export const REDACTED_AUDIT_VALUE = "[disembunyikan]";
+
+const COST_AUDIT_FIELD =
+  /^(cost|cost_?price|hpp|unit_?cost|average_?cost|avg_?cost|total_?cost|inventory_?value|stock_?value|cogs)$/i;
+
+/** Nama field yang jelas-jelas angka gaji, di entitas apa pun. */
+const SALARY_AUDIT_FIELD =
+  /^(salary|base_?salary|gross_?salary|net_?salary|total_?net|take_?home_?pay|net_?pay|wage|wages|hourly_?rate|daily_?rate|allowance|allowances|deduction|deductions|pph_?21|total_?pph_?21|bpjs|total_?statutory_?employee|total_?employer_?contributions|total_?advance_?deductions|total_?loan_?deductions|thr|bonus|overtime)$/i;
+
+/** Entitas payroll/HR: field netral seperti `amount` juga angka gaji. */
+const SALARY_AUDIT_ENTITY_TYPES = new Set([
+  "employee",
+  "employee_advance",
+  "employee_loan",
+  "payroll_component_draft",
+  "payroll_run",
+  "reimbursement_claim",
+]);
+const SALARY_ENTITY_AMOUNT_FIELD = /^(amount|total|paid_?amount|remaining_?amount)$/i;
+
+function redactObject(value: Record<string, unknown>, redaction: AuditRedaction): Record<string, unknown> {
+  const hidden: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (redaction.cost && COST_AUDIT_FIELD.test(key)) {
+      hidden[key] = REDACTED_AUDIT_VALUE;
+      continue;
+    }
+    if (redaction.salary && SALARY_AUDIT_FIELD.test(key)) {
+      hidden[key] = REDACTED_AUDIT_VALUE;
+      continue;
+    }
+    hidden[key] = redactAuditValue(child, redaction);
+  }
+  return hidden;
+}
+
+export function redactAuditValue(value: unknown, redaction: AuditRedaction): unknown {
+  if (Array.isArray(value)) return value.map((item) => redactAuditValue(item, redaction));
+  if (value && typeof value === "object") {
+    return redactObject(value as Record<string, unknown>, redaction);
+  }
+  return value;
+}
+
+function redactAuditRow<T extends { entityType: string; before: unknown; after: unknown }>(
+  row: T,
+  redaction: AuditRedaction,
+): T {
+  const salaryEntity = SALARY_AUDIT_ENTITY_TYPES.has(row.entityType);
+  const effective: AuditRedaction = {
+    cost: redaction.cost,
+    salary: redaction.salary,
+  };
+  // Field netral (`amount`, `total`) hanya dianggap gaji pada entitas
+  // payroll/HR; pada entitas lain field itu tetap terlihat.
+  const redactWithAmounts = (value: unknown): unknown => {
+    if (!salaryEntity || !redaction.salary) return value;
+    if (Array.isArray(value)) return value.map(redactWithAmounts);
+    if (value && typeof value === "object") {
+      const mapped: Record<string, unknown> = {};
+      for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+        if (SALARY_ENTITY_AMOUNT_FIELD.test(key)) mapped[key] = REDACTED_AUDIT_VALUE;
+        else mapped[key] = redactWithAmounts(child);
+      }
+      return mapped;
+    }
+    return value;
+  };
+  return {
+    ...row,
+    before: redactWithAmounts(redactAuditValue(row.before, effective)),
+    after: redactWithAmounts(redactAuditValue(row.after, effective)),
+  };
+}
 
 /**
  * SIM-2 S7 (REM-03, menutup SEC-09 untuk permukaan per-record): riwayat
@@ -14,7 +102,7 @@ export async function listEntityAuditTrail(
   companyId: string,
   entityType: string,
   entityId: string,
-  opts: { page?: number; pageSize?: number } = {},
+  opts: { page?: number; pageSize?: number; redact?: AuditRedaction } = {},
 ) {
   const page = Math.max(1, opts.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, opts.pageSize ?? 20));
@@ -40,7 +128,10 @@ export async function listEntityAuditTrail(
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
-  return { rows, total: totalRow?.value ?? 0, page, pageSize };
+  const visibleRows = opts.redact
+    ? rows.map((row) => redactAuditRow(row, opts.redact!))
+    : rows;
+  return { rows: visibleRows, total: totalRow?.value ?? 0, page, pageSize };
 }
 
 export async function writeAudit(
@@ -128,6 +219,8 @@ export async function listCompanyAuditTrail(
     userId?: string;
     /** Sembunyikan entity domain yang tidak boleh dilihat aktor. */
     excludeEntityTypes?: readonly string[];
+    /** SEC-05: sembunyikan HPP/angka gaji dari snapshot before/after. */
+    redact?: AuditRedaction;
     page?: number;
     pageSize?: number;
   } = {},
@@ -194,7 +287,9 @@ export async function listCompanyAuditTrail(
   ]);
 
   return {
-    rows: rows as CompanyAuditRow[],
+    rows: (opts.redact
+      ? (rows as CompanyAuditRow[]).map((row) => redactAuditRow(row, opts.redact!))
+      : (rows as CompanyAuditRow[])),
     total: totalRow?.value ?? 0,
     page,
     pageSize,
@@ -202,4 +297,40 @@ export async function listCompanyAuditTrail(
     entityTypes: entityTypes.map((row) => row.value),
     actors: actors.filter((row): row is { id: string; name: string } => Boolean(row.id && row.name)),
   };
+}
+
+/**
+ * SEC-01: catat peristiwa lockout 2FA ke audit_log setiap perusahaan
+ * tempat akun itu menjadi anggota. Dipanggil dari bridge login POS
+ * native; kegagalan audit tidak boleh menggagalkan respons keamanan
+ * (route membungkusnya dengan catch + log).
+ */
+export async function auditTwoFactorLockout(input: {
+  userId: string;
+  failedAttempts: number;
+  retryAfterSeconds: number;
+  lockedUntil?: Date | null;
+}): Promise<void> {
+  const memberships = await db
+    .select({ companyId: member.organizationId })
+    .from(member)
+    .where(eq(member.userId, input.userId));
+  await Promise.all(
+    memberships.map(({ companyId }) =>
+      withCompany(companyId, (tx) =>
+        writeAudit(tx, {
+          companyId,
+          userId: input.userId,
+          action: "auth.two_factor_locked",
+          entityType: "user",
+          entityId: input.userId,
+          after: {
+            failedAttempts: input.failedAttempts,
+            retryAfterSeconds: input.retryAfterSeconds,
+            lockedUntil: input.lockedUntil?.toISOString() ?? null,
+          },
+        }),
+      ),
+    ),
+  );
 }

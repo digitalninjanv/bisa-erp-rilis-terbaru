@@ -86,6 +86,9 @@ export type CartItem = {
   qty: number;
   discountType?: "percent" | "nominal" | null;
   discountValue?: number;
+  /** POS-06: promo terpasang pada baris (bukan diskon manual). */
+  promotionId?: string | null;
+  promotionVersion?: string | null;
   /** SIM-2 S7B-2 Batch 5: seri terpilih per unit (produk track_serial). */
   serialNumbers?: string[];
   /** S4: kemasan baris; null/absen = satuan dasar. */
@@ -176,6 +179,9 @@ export type PosTerminalProps = {
   offlineTaxRate?: number;
   offlineRoundingMode?: string;
   receivableDefaultTermDays?: number;
+  /** POS-07: hak diskon & ambang perusahaan untuk gerbang offline. */
+  canDiscount?: boolean;
+  posDiscountThresholdPercent?: number;
   reservations?: TerminalReservation[];
   promotions?: PromotionRule[];
   allowNegativeStock?: boolean;

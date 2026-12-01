@@ -6,6 +6,7 @@ import { formatQty } from "@/lib/money";
 import { PageHeader } from "@/components/blocks/page-header";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { DataList } from "@/components/blocks/data-list";
+import { TableScroll } from "@/components/blocks/table-scroll";
 import { FilterChips } from "@/components/blocks/search-form";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import {
@@ -86,7 +87,7 @@ export default async function LeavePage({
           {data.balances.length === 0 ? (
             <EmptyState title="Tidak ada saldo berjatah" description="Belum ada jenis cuti berjatah atau karyawan aktif." />
           ) : (
-            <div className="overflow-x-auto">
+            <TableScroll label="Tabel saldo cuti">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -111,7 +112,7 @@ export default async function LeavePage({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
         </section>
       </div>
@@ -152,7 +153,29 @@ export default async function LeavePage({
             : undefined
         }
       >
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-border/70 lg:hidden">
+          {filteredRequests.map((row) => (
+            <div key={row.id} className="space-y-1.5 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold">{row.employeeName}</p>
+                  <p className="text-[11px] text-muted-foreground">{row.typeName}</p>
+                </div>
+                <StatusBadge status={row.status} label={STATUS_LABELS[row.status]} />
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                <span className="num">{formatDate(row.startDate)} s.d. {formatDate(row.endDate)}</span>
+                <span className="num font-medium text-foreground">{row.days} hari</span>
+              </div>
+              {row.reason ? <p className="text-[11px] text-muted-foreground">{row.reason}</p> : null}
+              {row.decisionNote ? <p className="text-[11px] text-muted-foreground">{row.decisionNote}</p> : null}
+              {manageable && row.status === "pending" ? (
+                <div className="flex justify-end"><LeaveDecisionButtons id={row.id} /></div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+        <TableScroll label="Tabel pengajuan cuti" className="hidden lg:block">
           <table className="data-table">
             <thead>
               <tr>
@@ -184,7 +207,7 @@ export default async function LeavePage({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </DataList>
     </div>
   );

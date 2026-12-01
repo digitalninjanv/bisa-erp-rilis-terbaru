@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
-import type { Tx } from "@/db";
+import { db, type Tx } from "@/db";
 import {
   auditLog,
   categories,
@@ -8,8 +8,10 @@ import {
   products,
   stockOnHand,
   units,
+  user,
 } from "@/db/schema";
 import { withCompanyReadOnly } from "@/db/tenant";
+import { getCompanySettingsRow } from "@/server/settings";
 import {
   assertPosDeviceSnapshotComplete,
   POS_DEVICE_SNAPSHOT_MAX_PRODUCTS,
@@ -92,6 +94,20 @@ export async function resolvePosDevice(
   if (!match) return null;
   const terminal = await resolvePosTerminalByToken(match[1]);
   if (!terminal) return null;
+  // SEC-08: kebijakan 2FA per perusahaan juga berlaku untuk token
+  // terminal yang sudah terpasang, bukan hanya login baru. Terminal
+  // milik akun tanpa 2FA ditolak sampai 2FA diaktifkan lewat web.
+  const [account] = await db
+    .select({ twoFactorEnabled: user.twoFactorEnabled })
+    .from(user)
+    .where(eq(user.id, terminal.userId))
+    .limit(1);
+  if (account?.twoFactorEnabled !== true) {
+    const settings = await withCompanyReadOnly(terminal.companyId, (tx) =>
+      getCompanySettingsRow(tx, terminal.companyId),
+    );
+    if (settings?.requireTwoFactor) return null;
+  }
   return {
     companyId: terminal.companyId,
     userId: terminal.userId,

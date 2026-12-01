@@ -68,3 +68,22 @@ export function filterPalettePages(pages: PalettePage[], query: string, limit = 
     )
     .slice(0, limit);
 }
+
+/** Aksi harian yang paling sering dibuka — hanya muncul bila halamannya
+ * memang terjangkau peran/modul (dicek terhadap indeks `pages`). */
+export const PALETTE_QUICK_ACTIONS: readonly { label: string; href: string }[] = [
+  { label: "Mulai transaksi kasir", href: "/app/pos" },
+  { label: "Terima barang masuk", href: "/app/gudang/penerimaan" },
+  { label: "Buat pesanan pembelian", href: "/app/gudang/pembelian" },
+  { label: "Catat beban / jurnal", href: "/app/akuntansi/jurnal" },
+  { label: "Buka piutang & utang", href: "/app/akuntansi/piutang-utang" },
+  { label: "Lihat riwayat penjualan", href: "/app/pos/riwayat" },
+] as const;
+
+export function buildPaletteQuickActions(
+  pages: readonly PalettePage[],
+  limit = PALETTE_QUICK_ACTIONS.length,
+): { label: string; href: string }[] {
+  const accessible = new Set(pages.map((page) => page.href));
+  return PALETTE_QUICK_ACTIONS.filter((action) => accessible.has(action.href)).slice(0, limit);
+}

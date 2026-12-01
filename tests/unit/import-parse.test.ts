@@ -175,4 +175,40 @@ describe("mapProductRow", () => {
     expect(result.error).toMatch(/Harga jual tidak terbaca/);
     expect(result.errorKind).toBe("price");
   });
+
+  it("membawa presence flag per field agar sel kosong tidak menimpa nilai lama (IMP-03)", () => {
+    const empty = mapProductRow(
+      {
+        "Nama Barang": "Produk Parsial",
+        "Harga Beli": "",
+        "Harga Jual": "",
+        "Stok Minimum": "",
+        "Stok": "",
+        Keterangan: "",
+        Status: "",
+      },
+      { ...mapping, notes: "Keterangan", activeStatus: "Status" },
+      "SKU-4",
+    );
+    expect(empty.value).toMatchObject({
+      costPriceProvided: false,
+      salePriceProvided: false,
+      minStockProvided: false,
+      stockProvided: false,
+      notesProvided: false,
+      isActiveProvided: false,
+    });
+
+    const zeroIsProvided = mapProductRow(
+      { "Nama Barang": "Produk Nol", "Harga Beli": "0", "Harga Jual": "0", "Stok Minimum": "0", Stok: "0" },
+      mapping,
+      "SKU-5",
+    );
+    expect(zeroIsProvided.value).toMatchObject({
+      costPriceProvided: true,
+      salePriceProvided: true,
+      minStockProvided: true,
+      stockProvided: true,
+    });
+  });
 });

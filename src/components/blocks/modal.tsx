@@ -12,10 +12,33 @@
  * perilaku tutup antar-form yang dulu hidup di overlay racikan.
  * Lapisan resmi: Modal z-[80]; ConfirmDialog z-[90] selalu di atasnya
  * karena dialog konfirmasi bisa dibuka dari dalam modal.
+ *
+ * UX-15 (2026-11-30): Modal TIDAK lagi memfokuskan input pertama secara
+ * default. Fokus awal jatuh ke panel dialog (tabIndex -1) agar pembaca
+ * layar mengumumkan konteks, sementara formulir biasa tidak mencuri
+ * fokus ke kolom pertama. Hanya permukaan pindai yang boleh meminta
+ * fokus langsung ke kontrol pertama lewat `autoFocusFirst`.
  */
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+
+/** Kontrol yang layak menerima fokus awal pada form pindai. */
+export const MODAL_AUTO_FOCUS_SELECTOR =
+  'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Keputusan fokus awal Modal, dipisah agar dapat diuji tanpa DOM:
+ * modal biasa (false) tidak pernah memilih input pertama; form pindai
+ * (true) memilih kontrol pertama di dalam panel.
+ */
+export function initialModalFocusTarget(
+  panel: Pick<HTMLElement, "querySelectorAll">,
+  autoFocusFirst: boolean,
+): HTMLElement | null {
+  if (!autoFocusFirst) return null;
+  return panel.querySelectorAll<HTMLElement>(MODAL_AUTO_FOCUS_SELECTOR)[0] ?? null;
+}
 
 export function Modal({
   title,
@@ -28,6 +51,7 @@ export function Modal({
   busyLabel = "Menyimpan…",
   submitDisabled = false,
   footer,
+  autoFocusFirst = false,
 }: {
   title: string;
   children: ReactNode;
@@ -35,6 +59,9 @@ export function Modal({
   /** Wajib kecuali `footer` kustom diberikan. */
   onSubmit?: () => void;
   busy: boolean;
+  /** UX-15: opt-in KHUSUS form pindai — fokuskan kontrol pertama saat
+      terbuka. Default false: fokus awal ke panel dialog, bukan input. */
+  autoFocusFirst?: boolean;
   /** Panel lebar (mis. editor peran berdampingan): max-w-2xl. */
   wide?: boolean;
   /** Label tombol utama bila aksinya bukan menyimpan biasa
@@ -53,18 +80,17 @@ export function Modal({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
 
-  // Auto-focus input pertama saat terbuka dan pulihkan fokus saat modal ditutup (UI-001)
+  // UX-15: modal biasa memfokuskan panel (bukan input pertama); hanya
+  // form pindai yang memakai autoFocusFirst. Fokus sebelumnya dipulihkan
+  // saat modal ditutup (UI-001).
   useEffect(() => {
     previouslyFocusedElementRef.current = document.activeElement as HTMLElement | null;
 
     const timer = window.setTimeout(() => {
-      if (!panelRef.current) return;
-      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
-        'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusable.length > 0) {
-        focusable[0].focus();
-      }
+      const panel = panelRef.current;
+      if (!panel) return;
+      const target = initialModalFocusTarget(panel, autoFocusFirst);
+      (target ?? panel).focus();
     }, 40);
 
     return () => {
@@ -73,7 +99,7 @@ export function Modal({
         previouslyFocusedElementRef.current.focus();
       }
     };
-  }, []);
+  }, [autoFocusFirst]);
 
   // Keyboard navigation & Focus trap (UI-001, UI-006)
   useEffect(() => {
@@ -92,14 +118,16 @@ export function Modal({
         if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        const panel = panelRef.current;
 
         if (event.shiftKey) {
-          if (document.activeElement === first) {
+          if (active === first || active === panel || !panel.contains(active)) {
             event.preventDefault();
             last.focus();
           }
         } else {
-          if (document.activeElement === last) {
+          if (active === last || active === panel || !panel.contains(active)) {
             event.preventDefault();
             first.focus();
           }
@@ -122,7 +150,8 @@ export function Modal({
     >
       <div
         ref={panelRef}
-        className={`w-full ${wide ? "max-w-2xl" : "max-w-xl"} rounded-xl border border-border bg-card shadow-xl`}
+        tabIndex={-1}
+        className={`w-full ${wide ? "max-w-2xl" : "max-w-xl"} rounded-xl border border-border bg-card shadow-xl outline-none`}
       >
         <div className="border-b border-border px-5 py-3">
           <h2 className="text-[14px] font-semibold">{title}</h2>
@@ -130,8 +159,8 @@ export function Modal({
         <div className="p-5">{children}</div>
         {footer ?? (
           <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-            <button type="button" onClick={onClose} className="h-8 rounded-md border border-border px-3 text-[12px] hover:bg-muted">Batal</button>
-            <button type="button" onClick={onSubmit} disabled={busy || submitDisabled} className="h-8 rounded-md bg-primary px-4 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+            <button type="button" onClick={onClose} className="h-11 rounded-md border border-border px-4 text-[13px] hover:bg-muted lg:h-9 lg:text-[12px]">Batal</button>
+            <button type="button" onClick={onSubmit} disabled={busy || submitDisabled} className="h-11 rounded-md bg-primary px-4 text-[13px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 lg:h-9 lg:text-[12px]">
               {busy ? busyLabel : submitLabel}
             </button>
           </div>

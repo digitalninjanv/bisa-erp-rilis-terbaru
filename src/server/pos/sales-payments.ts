@@ -160,11 +160,30 @@ export function allocateSalePayments(
   methodMap: Map<string, PaymentMethodRow>,
   creditReturns: Map<string, LockedReturn>,
 ) {
+  // POS-04 (audit 2026-11-30): array pembayaran dibatasi dan satu
+  // metode hanya boleh muncul sekali. Baris kedua untuk metode yang
+  // sama membuat sisa tagihan 0 tetapi `tendered - 0` tetap dihitung
+  // sebagai kembalian fiktif — uang laci bisa diambil tanpa penjualan.
+  if (input.payments.length > 10) {
+    throw new AppError("VALIDATION", "Maksimal 10 baris pembayaran per transaksi.");
+  }
+  const seenMethods = new Set<string>();
+  for (const payment of input.payments) {
+    if (seenMethods.has(payment.methodId)) {
+      throw new AppError(
+        "VALIDATION",
+        "Metode pembayaran yang sama muncul lebih dari sekali — gabungkan nominalnya dalam satu baris.",
+      );
+    }
+    seenMethods.add(payment.methodId);
+  }
+
   const total = d(quote.total);
   let remaining = total;
   let paid = d(0);
   let receivable = d(0);
   let change = d(0);
+  let expectedChange = d(0);
   let hasCredit = false;
   const applied: AppliedPayment[] = [];
 
@@ -200,6 +219,9 @@ export function allocateSalePayments(
       );
     }
     const amount = D.min(raw, remaining);
+    // POS-04: baris tanpa porsi tersisa tidak pernah menyentuh laci —
+    // `tendered` pada baris semacam ini bukan kembalian nyata.
+    if (amount.lte(0)) continue;
 
     // D-12: nominal kredit tidak boleh melebihi sisa kredit dokumen
     // retur yang dirujuk (dibaca di bawah kunci pada pra-cek di atas).
@@ -263,7 +285,9 @@ export function allocateSalePayments(
       if (method.type === "cash") {
         const tendered = d(payment.tendered ?? amount);
         if (tendered.lt(amount)) throw new AppError("VALIDATION", "Uang tunai kurang dari nilai pembayaran.");
-        change = change.plus(tendered.minus(amount));
+        const lineChange = tendered.minus(amount);
+        change = change.plus(lineChange);
+        expectedChange = expectedChange.plus(lineChange);
       }
     }
     if (amount.gt(0)) {
@@ -290,6 +314,11 @@ export function allocateSalePayments(
     }
     receivable = receivable.plus(remaining);
     remaining = d(0);
+  }
+  // POS-04: kembalian hanya jumlah porsi tunai positif — invarian ini
+  // yang dicetak ke struk dan dicocokkan dengan laci.
+  if (!change.eq(expectedChange)) {
+    throw new AppError("VALIDATION", "Perhitungan kembalian tidak konsisten.");
   }
   return { applied, paid, receivable, change, hasCredit };
 }

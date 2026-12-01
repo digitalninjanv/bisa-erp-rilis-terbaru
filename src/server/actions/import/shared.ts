@@ -18,7 +18,9 @@ import {
 import { AppError } from "@/lib/errors";
 import {
   importFallbackSku,
+  isAccurateStockContinuation,
   mapProductRow,
+  mergeAccurateStockRows,
   type ImportField,
   type MappedProduct,
 } from "@/lib/import-parse";
@@ -71,7 +73,7 @@ export async function analyzeProductJob(
     .where(and(eq(importRows.companyId, companyId), eq(importRows.jobId, jobId)))
     .orderBy(asc(importRows.rowNumber));
 
-  const preparedRows = rows.map((row) => {
+  const preparedRows = mergeAccurateStockRows(rows, mapping).map((row) => {
     const source = (row.data ?? {}) as Record<string, unknown>;
     return {
       row,
@@ -122,6 +124,7 @@ export async function analyzeProductJob(
   let missingName = 0;
   let missingSku = 0;
   let duplicateInFile = 0;
+  let stockContinuation = 0;
   let existingCount = 0;
   let barcodeConflict = 0;
   let duplicateBarcodeInFile = 0;
@@ -199,13 +202,22 @@ export async function analyzeProductJob(
     if (!String(source[mapping.sku ?? ""] ?? "").trim()) missingSku += 1;
 
     const skuKey = value.sku.toLowerCase();
+    const continuation = isAccurateStockContinuation(value);
     let issue: string | null = null;
     let action: "insert" | "update" | "skip" | "error" = "insert";
 
     if (seenSku.has(skuKey)) {
-      duplicateInFile += 1;
-      issue = "SKU duplikat di file (baris pertama dipakai)";
-      action = "error";
+      if (continuation) {
+        // Accurate multi-gudang: baris SKU yang sama menambah stok ke
+        // gudang pada baris itu, bukan duplikat master.
+        stockContinuation += 1;
+        issue = `Stok tambahan ${value.openingWarehouse ?? "gudang default"}`;
+        action = "update";
+      } else {
+        duplicateInFile += 1;
+        issue = "SKU duplikat di file (baris pertama dipakai)";
+        action = "error";
+      }
     } else {
       seenSku.add(skuKey);
       const match = skuMap.get(skuKey);
@@ -277,16 +289,19 @@ export async function analyzeProductJob(
     if (value.category && !categorySet.has(value.category.toLowerCase())) newCategories.add(value.category);
     if (value.unit && !unitSet.has(value.unit.toLowerCase())) newUnits.add(value.unit);
     if (value.supplier && !supplierSet.has(value.supplier.toLowerCase())) newSuppliers.add(value.supplier);
-    if (!issue) valid += 1;
+    if (!issue || continuation) valid += 1;
     if (action !== "error") {
       const rawSku = String(source[mapping.sku ?? ""] ?? "").trim();
+      const continuationComplete =
+        continuation && value.stockProvided && Boolean(value.openingWarehouse);
       if (
-        rawSku &&
-        value.name.trim() &&
-        (value.barcode ?? "").trim() &&
-        (value.unit ?? "").trim() &&
-        value.costPrice > 0 &&
-        value.salePrice > 0
+        continuationComplete ||
+        (rawSku &&
+          value.name.trim() &&
+          (value.barcode ?? "").trim() &&
+          (value.unit ?? "").trim() &&
+          value.costPrice > 0 &&
+          value.salePrice > 0)
       ) {
         lengkap += 1;
       }
@@ -316,6 +331,7 @@ export async function analyzeProductJob(
     missingName,
     missingSku,
     duplicateInFile,
+    stockContinuation,
     existingCount,
     barcodeConflict,
     duplicateBarcodeInFile,
@@ -372,7 +388,7 @@ export async function loadClassifiedProductRows(
     .orderBy(asc(importRows.rowNumber));
 
   const inputs: ClassifiableProductRow[] = [];
-  const base = rows.map((row) => {
+  const base = mergeAccurateStockRows(rows, mapping).map((row) => {
     const source = (row.data ?? {}) as Record<string, unknown>;
     const mapped = mapProductRow(source, mapping, importFallbackSku(row.rowNumber));
     const cellRaw = (field: ImportField): unknown => {

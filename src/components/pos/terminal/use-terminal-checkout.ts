@@ -27,6 +27,7 @@ import {
   type OfflineSalePayload,
   type OfflineSalePayment,
 } from "@/lib/pos-offline";
+import { offlineQueueBlocker } from "@/lib/pos/offline-gate";
 import type { QuoteResultPublic } from "@/server/pos";
 import { clearStoredCart } from "@/components/pos/use-cart-persistence";
 import type { useQuote } from "@/components/pos/use-quote";
@@ -85,6 +86,10 @@ export function useTerminalCheckout(params: {
   companyId: string;
   receiptProfile: ReceiptProfile;
   receivableDefaultTermDays: number;
+  /** POS-07: hak & ambang diskon untuk gerbang antrean offline. */
+  canDiscount: boolean;
+  discountThresholdPercent: number;
+  allowNegativeStock: boolean;
   appliedCredit: PaymentEntry | undefined;
   setCart: Dispatch<SetStateAction<CartItem[]>>;
   setCustomer: Dispatch<SetStateAction<CustomerOption | null>>;
@@ -117,7 +122,7 @@ export function useTerminalCheckout(params: {
   const [submitting, setSubmitting] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState<CheckoutAttempt | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const { cart, sessionOpen, mode, singleMethod, single, cashTendered, entries, methodById, outstanding, debtActive, customer, dueDate, total, quote, cache, posOfflineEnabled, reservationId, selectedWarehouse, groupId, storageKey, sessionId, userId, companyId, receiptProfile, receivableDefaultTermDays, appliedCredit, setCart, setCustomer, setCustomerQuery, setCustomerResults, setDueDate, resetCredit, resetPaymentInputs, setGroupId, setQuoteResult, heldSaleId, setHeldSaleId, setHeldTotal, setLastSale, setReservationId, setQueuedCount, setOldestQueuedAt, idempotencyKeyRef, checkoutAttemptedRef, inFlightRef, onSaleQueued, onCheckoutSuccess } = params;
+  const { cart, sessionOpen, mode, singleMethod, single, cashTendered, entries, methodById, outstanding, debtActive, customer, dueDate, total, quote, cache, posOfflineEnabled, reservationId, selectedWarehouse, groupId, storageKey, sessionId, userId, companyId, receiptProfile, receivableDefaultTermDays, canDiscount, discountThresholdPercent, allowNegativeStock, appliedCredit, setCart, setCustomer, setCustomerQuery, setCustomerResults, setDueDate, resetCredit, resetPaymentInputs, setGroupId, setQuoteResult, heldSaleId, setHeldSaleId, setHeldTotal, setLastSale, setReservationId, setQueuedCount, setOldestQueuedAt, idempotencyKeyRef, checkoutAttemptedRef, inFlightRef, onSaleQueued, onCheckoutSuccess } = params;
 
   useEffect(() => {
     if (!params.cartLoaded) return;
@@ -233,6 +238,41 @@ export function useTerminalCheckout(params: {
       );
       return;
     }
+    const deviceId = getOrCreateDeviceId();
+    let storage;
+    try {
+      storage = getBrowserOfflineStorage({ companyId, userId, terminalId: deviceId });
+    } catch {
+      toast.error("Antrean offline tidak tersedia di browser ini. Transaksi dibatalkan.");
+      return;
+    }
+    // POS-07: tegakkan stok, ambang diskon, kelompok harga, dan larangan
+    // utang offline SEBELUM barang/uang keluar dari toko.
+    let queuedItems;
+    try {
+      queuedItems = await storage.list();
+    } catch {
+      toast.error("Antrean offline tidak dapat dibaca. Periksa penyimpanan browser sebelum melanjutkan.");
+      return;
+    }
+    const blocker = offlineQueueBlocker({
+      cart,
+      catalog: cache,
+      quote,
+      queued: queuedItems,
+      warehouseId: selectedWarehouse,
+      allowNegativeStock,
+      debtActive,
+      debtAmount: params.debtAmount,
+      groupId: groupId || null,
+      customerPresent: Boolean(customer),
+      canDiscount,
+      discountThresholdPercent,
+    });
+    if (blocker) {
+      toast.error(blocker);
+      return;
+    }
     const payload: OfflineSalePayload = {
       clientKey,
       companyId,
@@ -247,7 +287,7 @@ export function useTerminalCheckout(params: {
       // memposting atas nama asal, bukan atas nama penyinkron.
       cashierId: userId,
       originSessionId: sessionId,
-      deviceId: getOrCreateDeviceId(),
+      deviceId,
       // FIX-POS Tahap 2 (POS3-04): snapshot struk — total yang
       // ditagihkan ke pelanggan & harga satuan per baris saat
       // transaksi terjadi (harga kelompok dari kutipan terakhir,
@@ -267,6 +307,8 @@ export function useTerminalCheckout(params: {
           qty: line.qty,
           discountType: line.discountType ?? null,
           discountValue: line.discountValue ?? 0,
+          promotionId: line.promotionId ?? null,
+          promotionVersion: line.promotionVersion ?? null,
           serialNumbers: line.serialNumbers?.filter((value) => value.trim()),
           // S4: snapshot baris berkemasan adalah harga PER KEMASAN
           // yang dibebankan (groupUnitPrice quote adalah per satuan
@@ -303,11 +345,6 @@ export function useTerminalCheckout(params: {
       sessionId,
     });
     try {
-      const storage = getBrowserOfflineStorage({
-        companyId,
-        userId,
-        terminalId: payload.deviceId,
-      });
       await enqueueOfflineSale(storage, payload);
       void getOfflineQueueSummary(storage)
         .then((summary) => {
@@ -467,6 +504,8 @@ export function useTerminalCheckout(params: {
           qty: line.qty,
           discountType: line.discountType ?? null,
           discountValue: line.discountValue ?? 0,
+          promotionId: line.promotionId ?? null,
+          promotionVersion: line.promotionVersion ?? null,
           serialNumbers: line.serialNumbers?.filter((value) => value.trim()),
         })),
         payments,

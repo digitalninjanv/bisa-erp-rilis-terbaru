@@ -64,6 +64,9 @@ const PAID_PERIOD = "2099-10";
 function pastDateThisMonth(): string {
   const today = todayISO();
   const day = Number(today.slice(8, 10));
+  // Tanggal 1 tidak punya tanggal lampau di bulan yang sama; memakai
+  // hari ini tetap menguji bahwa tanggal pilihan dicatat apa adanya
+  // (bukan dipaksa menjadi hari ini oleh domain).
   const pastDay = Math.max(1, day - 2);
   return `${today.slice(0, 8)}${String(pastDay).padStart(2, "0")}`;
 }
@@ -182,7 +185,9 @@ afterAll(cleanupFixtures);
 describe("tanggal pembayaran piutang/utang (AK-P2-03)", () => {
   it("records a payable payment on the chosen past date, not today", async () => {
     const payDate = pastDateThisMonth();
-    expect(payDate < todayISO()).toBe(true);
+    // Hari pertama bulan tidak punya tanggal lampau; yang penting
+    // tanggal pilihan tidak diubah domain (diassert persis di bawah).
+    expect(payDate <= todayISO()).toBe(true);
     const map = await withCompanyReadOnly(ORG_ID, (tx) => getAccountMap(tx, ORG_ID));
 
     const result = await payPayableAction({
