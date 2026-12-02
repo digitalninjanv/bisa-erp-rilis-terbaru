@@ -41,7 +41,7 @@ env:
   BISA_TEST_DATABASE_URL: postgres://app_user:appdev@localhost:5432/bisa_test
   BISA_TEST_DIRECT_URL: postgres://erp:ci-owner-password@localhost:5432/bisa_test
   BISA_ALLOW_REMOTE_TEST_DATABASE: "1"
-  BETTER_AUTH_SECRET: <redacted>
+  BETTER_AUTH_SECRET: "ci-better-auth-secret-key-at-least-32-bytes"
   BETTER_AUTH_URL: http://localhost:3000
   NEXT_PUBLIC_APP_NAME: "Bisa ERP"
 
@@ -68,7 +68,7 @@ jobs:
         image: postgres:18-alpine
         env:
           POSTGRES_USER: erp
-          POSTGRES_PASSWORD: <redacted>
+          POSTGRES_PASSWORD: ci-owner-password
           POSTGRES_DB: bisa_test
         ports:
           - 5432:5432
@@ -130,7 +130,7 @@ jobs:
         image: postgres:18-alpine
         env:
           POSTGRES_USER: erp
-          POSTGRES_PASSWORD: <redacted>
+          POSTGRES_PASSWORD: ci-owner-password
           POSTGRES_DB: bisa_test
         ports:
           - 5432:5432

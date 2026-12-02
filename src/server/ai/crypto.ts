@@ -37,7 +37,9 @@ export function decryptApiKey(payload: string): string {
   }
   const [, ivB64, tagB64, dataB64] = parts;
   const key = deriveKey();
-  const decipher = createDecipheriv(ALGO, key, Buffer.from(ivB64, "base64url"));
+  const decipher = createDecipheriv(ALGO, key, Buffer.from(ivB64, "base64url"), {
+    authTagLength: 16,
+  });
   decipher.setAuthTag(Buffer.from(tagB64, "base64url"));
   const decrypted = Buffer.concat([
     decipher.update(Buffer.from(dataB64, "base64url")),
