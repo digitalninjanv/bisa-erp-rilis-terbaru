@@ -14,6 +14,7 @@ import {
 } from "@/server/employee-advances";
 import { listEmployees } from "@/server/hr";
 import { PageHeader } from "@/components/blocks/page-header";
+import { HrSubNav } from "@/components/akuntansi/hr/hr-tabs";
 import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { StatusBadge } from "@/components/blocks/status-badge";
@@ -60,8 +61,8 @@ export default async function KasbonPage() {
     <div>
       <PageHeader
         eyebrow="HR"
-        title="Kasbon Karyawan"
-        description="Uang muka karyawan yang menjadi piutang dan dipotong dari gaji mengikuti rencana potongan tiap kasbon."
+        title="Kasbon karyawan"
+        description="Uang muka gaji karyawan yang otomatis dipotong saat proses gaji sesuai rencana cicilan."
         actions={
           canManage ? (
             <AdvanceForm
@@ -71,6 +72,15 @@ export default async function KasbonPage() {
           ) : null
         }
       />
+      <HrSubNav
+        label="Navigasi kasbon dan klaim"
+        items={[
+          { href: "/app/akuntansi/kasbon", label: "Kasbon" },
+          { href: "/app/akuntansi/pinjaman", label: "Pinjaman" },
+          { href: "/app/akuntansi/klaim", label: "Klaim biaya" },
+        ]}
+      />
+      <div className="mt-4" />
 
       <SummaryStrip
         items={[

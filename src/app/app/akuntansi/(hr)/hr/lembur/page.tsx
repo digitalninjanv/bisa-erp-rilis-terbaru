@@ -5,6 +5,7 @@ import { periodRange } from "@/lib/hr";
 import { formatIDR } from "@/lib/money";
 import { formatDate, todayISO } from "@/lib/format";
 import { PageHeader } from "@/components/blocks/page-header";
+import { HrSubNav } from "@/components/akuntansi/hr/hr-tabs";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { DataList } from "@/components/blocks/data-list";
 import { TableScroll } from "@/components/blocks/table-scroll";
@@ -74,8 +75,9 @@ export default async function OvertimeThrPage({
   return (
     <div>
       <PageHeader
+        eyebrow="HR"
         title="Lembur & THR"
-        description="Pengajuan lembur dengan persetujuan atasan, dan perhitungan THR menjadi draf komponen payroll — draf tidak memposting jurnal apa pun."
+        description="Catat pengajuan lembur dan hitung draf THR karyawan untuk dimasukkan saat gajian."
         actions={
           <AutoFilterForm className="flex items-center gap-1.5" action="/app/akuntansi/hr/lembur">
             <label className="text-[12px] text-muted-foreground" htmlFor="period">Periode</label>
@@ -87,8 +89,17 @@ export default async function OvertimeThrPage({
           </AutoFilterForm>
         }
       />
-
+      <HrSubNav
+        label="Navigasi cuti dan lembur"
+        items={[
+          { href: "/app/akuntansi/hr/cuti", label: "Cuti & izin" },
+          { href: "/app/akuntansi/hr/lembur", label: "Lembur & THR" },
+          { href: "/app/akuntansi/hr/persetujuan", label: "Persetujuan" },
+        ]}
+      />
+      <div className="mt-4">
       {manageable ? <OvertimeRequestForm employees={data.staff} /> : null}
+      </div>
 
       <h2 className="mb-2 mt-5 text-[13px] font-semibold">Pengajuan lembur periode {period}</h2>
       <DataList

@@ -39,13 +39,9 @@ import { buildPalettePages } from "@/lib/palette";
 
 const HR_HREFS = [
   "/app/akuntansi/payroll",
-  "/app/akuntansi/hr/persetujuan",
   "/app/akuntansi/hr/absensi",
   "/app/akuntansi/hr/cuti",
-  "/app/akuntansi/hr/lembur",
-  "/app/akuntansi/klaim",
   "/app/akuntansi/kasbon",
-  "/app/akuntansi/pinjaman",
   "/app/akuntansi/hr/pengaturan",
 ];
 
@@ -61,7 +57,7 @@ describe("definisi modul HR (workflow ringkas)", () => {
     expect(MODULES.hr.href).toBe("/app/akuntansi/payroll");
   });
 
-  it("nav HR hanya menampilkan karyawan/gaji, kasbon, dan presensi", () => {
+  it("nav HR ringkas (5 menu utama) dengan seluruh sub-rute aktif terhubung", () => {
     const hrefs = MODULES.hr.nav.map((item) => item.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect([...hrefs].sort()).toEqual([...HR_HREFS].sort());
@@ -76,7 +72,6 @@ describe("definisi modul HR (workflow ringkas)", () => {
     const groups = groupNavItems(MODULES.hr.nav);
     expect(groups.map((group) => group.group)).toEqual([
       "Operasi tim",
-      "Pengajuan & saldo",
       "Pengaturan",
     ]);
   });
@@ -101,7 +96,7 @@ describe("sidebar akuntansi kehilangan grup SDM & Payroll", () => {
   it("gabungan href seluruh modul tidak memiliki tujuan duplikat", () => {
     const all = MODULE_LIST.flatMap((m) => m.nav.map((i) => i.href));
     expect(new Set(all).size).toBe(all.length);
-    expect(all).toHaveLength(61);
+    expect(all).toHaveLength(57);
   });
 });
 

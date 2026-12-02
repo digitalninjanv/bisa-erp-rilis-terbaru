@@ -14,6 +14,7 @@ import {
   listReimbursementClaims,
 } from "@/server/reimbursements";
 import { PageHeader } from "@/components/blocks/page-header";
+import { HrSubNav } from "@/components/akuntansi/hr/hr-tabs";
 import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { StatusBadge } from "@/components/blocks/status-badge";
@@ -51,8 +52,8 @@ export default async function KlaimPage() {
     <div>
       <PageHeader
         eyebrow="HR"
-        title="Klaim reimbursement"
-        description="Klaim pengembalian biaya perusahaan yang dibayar karyawan lebih dulu. Klaim disahkan atasan (bukan pengaju), lalu dibayar sebagai beban perusahaan — tidak pernah menjadi piutang karyawan."
+        title="Klaim biaya"
+        description="Pengajuan penggantian biaya operasional yang dibayar karyawan lebih dulu."
         actions={
           canManage ? (
             <ClaimForm
@@ -64,6 +65,15 @@ export default async function KlaimPage() {
           ) : null
         }
       />
+      <HrSubNav
+        label="Navigasi kasbon dan klaim"
+        items={[
+          { href: "/app/akuntansi/kasbon", label: "Kasbon" },
+          { href: "/app/akuntansi/pinjaman", label: "Pinjaman" },
+          { href: "/app/akuntansi/klaim", label: "Klaim biaya" },
+        ]}
+      />
+      <div className="mt-4" />
 
       <SummaryStrip
         items={[

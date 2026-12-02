@@ -14,6 +14,7 @@ import {
 } from "@/server/employee-loans";
 import { listEmployees } from "@/server/hr";
 import { PageHeader } from "@/components/blocks/page-header";
+import { HrSubNav } from "@/components/akuntansi/hr/hr-tabs";
 import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { StatusBadge } from "@/components/blocks/status-badge";
@@ -61,8 +62,8 @@ export default async function PinjamanPage() {
     <div>
       <PageHeader
         eyebrow="HR"
-        title="Pinjaman Karyawan"
-        description="Fasilitas kredit karyawan bertenor yang menjadi piutang dan dipotong dari gaji sebagai cicilan pinjaman — tercatat terpisah dari kasbon (uang muka operasional jangka pendek)."
+        title="Pinjaman karyawan"
+        description="Pinjaman bertenor tanpa bunga yang dicicil otomatis setiap bulan melalui potong gaji."
         actions={
           canManage ? (
             <LoanForm
@@ -72,6 +73,15 @@ export default async function PinjamanPage() {
           ) : null
         }
       />
+      <HrSubNav
+        label="Navigasi kasbon dan klaim"
+        items={[
+          { href: "/app/akuntansi/kasbon", label: "Kasbon" },
+          { href: "/app/akuntansi/pinjaman", label: "Pinjaman" },
+          { href: "/app/akuntansi/klaim", label: "Klaim biaya" },
+        ]}
+      />
+      <div className="mt-4" />
 
       <SummaryStrip
         items={[

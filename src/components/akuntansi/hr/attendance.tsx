@@ -109,9 +109,9 @@ export function AttendanceBatchForm({
                 : "Rekap tanggal ini belum lengkap. Muat ulang halaman sebelum mengisi massal agar cuti/alpa tidak tertimpa."
             }
             onClick={() => setDrafts((current) => fillMissingAttendance(current))}
-            className="h-8 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-8 rounded-md border border-primary/40 bg-primary/5 px-2.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Isi yang belum dicatat sebagai hadir
+            Tandai semua hadir
           </button>
           <label className="sr-only" htmlFor="attendance-roster-search">Cari karyawan</label>
           <input

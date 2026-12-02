@@ -36,8 +36,9 @@ export default async function HrSettingsPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="HR"
         title="Pengaturan HR"
-        description="Master departemen dan jabatan, parameter HR perusahaan, serta peringatan kontrak yang akan berakhir."
+        description="Atur departemen, jabatan, aturan kerja, dan pantau kontrak kerja yang hampir habis."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {can(ctx, "settings.manage") ? (
@@ -49,10 +50,10 @@ export default async function HrSettingsPage() {
               </Link>
             ) : null}
             <Link
-              href="/app/akuntansi/hr"
+              href="/app/akuntansi/payroll"
               className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
             >
-              Kembali ke ringkasan
+              Kembali ke Karyawan & gaji
             </Link>
           </div>
         }

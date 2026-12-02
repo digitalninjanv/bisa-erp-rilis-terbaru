@@ -4,6 +4,7 @@ import { can } from "@/lib/permissions";
 import { formatDate, todayISO } from "@/lib/format";
 import { formatQty } from "@/lib/money";
 import { PageHeader } from "@/components/blocks/page-header";
+import { HrSubNav } from "@/components/akuntansi/hr/hr-tabs";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { DataList } from "@/components/blocks/data-list";
 import { TableScroll } from "@/components/blocks/table-scroll";
@@ -67,11 +68,19 @@ export default async function LeavePage({
   return (
     <div>
       <PageHeader
-        title="Cuti"
-        description="Jenis cuti terkonfigurasi, saldo per karyawan, dan pengajuan dengan persetujuan atasan. Cuti tidak berbayar memotong payroll hanya bila saklarnya aktif."
+        eyebrow="HR"
+        title="Cuti & izin"
+        description="Atur jenis cuti, pantau sisa jatah cuti karyawan, dan kelola pengajuan cuti."
       />
-
-      <div className="grid gap-3 xl:grid-cols-2">
+      <HrSubNav
+        label="Navigasi cuti dan lembur"
+        items={[
+          { href: "/app/akuntansi/hr/cuti", label: "Cuti & izin" },
+          { href: "/app/akuntansi/hr/lembur", label: "Lembur & THR" },
+          { href: "/app/akuntansi/hr/persetujuan", label: "Persetujuan" },
+        ]}
+      />
+      <div className="mt-4 grid gap-3 xl:grid-cols-2">
         {manageable ? (
           <LeaveTypeManager
             rows={data.types.map((row) => ({

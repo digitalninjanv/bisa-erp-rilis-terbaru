@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/blocks/page-header";
 import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { AttendanceTools } from "@/components/akuntansi/attendance-tools";
+import { AttendanceWorkspace } from "@/components/akuntansi/attendance-workspace";
 import {
   AttendanceBatchForm,
   AttendanceEntryForm,
@@ -85,52 +86,24 @@ export default async function AttendancePage({
   const recordedDays = totals.present + totals.permit + totals.sick + totals.leave + totals.absent;
   const attendanceRate = recordedDays > 0 ? (totals.present / recordedDays) * 100 : null;
 
-  return (
-    <div>
-      <PageHeader
-        title="Absensi"
-        description="Isi status dan jam hadir dari satu daftar harian; rekap bulanan tersedia di bawah."
-        actions={
-          <AutoFilterForm className="flex items-center gap-1.5" action="/app/akuntansi/hr/absensi">
-            <label className="text-[12px] text-muted-foreground" htmlFor="date">
-              Tanggal
-            </label>
-            <DateField
-              id="date"
-              name="date"
-              defaultValue={activeDate}
-              aria-label="Tanggal absensi"
-            />
-            <button
-              type="submit"
-              className="h-8 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium transition-colors hover:bg-muted"
-            >
-              Tampilkan
-            </button>
-          </AutoFilterForm>
-        }
-      />
+  const todayContent = manageable ? (
+    <AttendanceBatchForm
+      key={activeDate}
+      date={activeDate}
+      employees={data.staff}
+      recordsComplete
+      records={data.recent.map((row) => ({
+        employeeId: row.employeeId,
+        status: row.status as "present" | "permit" | "sick" | "leave" | "absent",
+        checkIn: row.checkIn,
+        checkOut: row.checkOut,
+        note: row.note,
+      }))}
+    />
+  ) : null;
 
-      {manageable ? (
-        <div className="mt-3">
-          <AttendanceBatchForm
-            key={activeDate}
-            date={activeDate}
-            employees={data.staff}
-            // HR-15: listRecentAttendance kini memuat SELURUH record
-            // tanggal ini (tanpa batas 100), jadi bulk-fill aman.
-            recordsComplete
-            records={data.recent.map((row) => ({
-              employeeId: row.employeeId,
-              status: row.status as "present" | "permit" | "sick" | "leave" | "absent",
-              checkIn: row.checkIn,
-              checkOut: row.checkOut,
-              note: row.note,
-            }))}
-          />
-        </div>
-      ) : null}
-
+  const recapContent = (
+    <div className="space-y-3">
       <SummaryStrip
         items={[
           {
@@ -169,7 +142,7 @@ export default async function AttendancePage({
         ]}
       />
 
-      <section className="mt-3 overflow-hidden rounded-lg border border-border bg-card">
+      <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div>
             <h2 className="text-[13px] font-semibold">Rekap {formatMonth(activePeriod)}</h2>
@@ -188,8 +161,8 @@ export default async function AttendancePage({
               title="Belum ada catatan"
               description={
                 manageable
-                  ? "Catat absensi pertama lewat formulir di atas."
-                  : "Belum ada absensi tercatat pada periode ini."
+                  ? "Catat daftar hadir pertama di tab \"Catat hari ini\"."
+                  : "Belum ada daftar hadir tercatat pada periode ini."
               }
             />
           </div>
@@ -273,7 +246,7 @@ export default async function AttendancePage({
         )}
       </section>
 
-      <section className="mt-3 overflow-hidden rounded-lg border border-border bg-card">
+      <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex items-center gap-2 px-4 py-3">
           <h2 className="text-[13px] font-semibold">Catatan tanggal {formatDate(activeDate)}</h2>
           <span className="num rounded-full bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">
@@ -325,67 +298,95 @@ export default async function AttendancePage({
       </section>
 
       {manageable ? (
-        <details className="mt-3 rounded-lg border border-border bg-card">
+        <details className="rounded-lg border border-border bg-card">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
-            <span className="text-[13px] font-semibold">Koreksi satu catatan</span>
-            <span className="ml-auto text-[11px] text-muted-foreground">Termasuk catatan tambahan</span>
+            <span className="text-[13px] font-semibold">Koreksi satu catatan & tambah keterangan</span>
           </summary>
           <div className="border-t border-border p-3">
             <AttendanceEntryForm employees={data.staff} defaultDate={activeDate} />
           </div>
         </details>
       ) : null}
+    </div>
+  );
 
-      {manageable ? (
-        <details className="mt-3 rounded-lg border border-border bg-card">
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
-            <span className="text-[13px] font-semibold">Alat shift & impor</span>
-            <span className="ml-auto text-[11px] text-muted-foreground">
-              Penugasan, master shift, impor CSV
-            </span>
-          </summary>
-          <div className="border-t border-border px-4 pb-4">
-            <AttendanceTools
-              tabs={[
-                {
-                  key: "penugasan",
-                  label: "Penugasan shift",
-                  content: (
-                    <ShiftAssignmentForm
-                      employees={data.staff}
-                      shifts={data.shifts
-                        .filter((row) => row.isActive)
-                        .map((row) => ({ id: row.id, name: row.name }))}
-                    />
-                  ),
-                },
-                {
-                  key: "shift",
-                  label: "Master shift",
-                  content: (
-                    <WorkShiftManager
-                      rows={data.shifts.map((row) => ({
-                        id: row.id,
-                        code: row.code,
-                        name: row.name,
-                        startTime: row.startTime,
-                        endTime: row.endTime,
-                        workDays: row.workDays,
-                        isActive: row.isActive,
-                      }))}
-                    />
-                  ),
-                },
-                {
-                  key: "impor",
-                  label: "Impor CSV",
-                  content: <AttendanceImportForm />,
-                },
-              ]}
+  const toolsContent = manageable ? (
+    <div className="rounded-lg border border-border bg-card px-4 pb-4 pt-2">
+      <AttendanceTools
+        tabs={[
+          {
+            key: "penugasan",
+            label: "Penugasan shift",
+            content: (
+              <ShiftAssignmentForm
+                employees={data.staff}
+                shifts={data.shifts
+                  .filter((row) => row.isActive)
+                  .map((row) => ({ id: row.id, name: row.name }))}
+              />
+            ),
+          },
+          {
+            key: "shift",
+            label: "Master shift",
+            content: (
+              <WorkShiftManager
+                rows={data.shifts.map((row) => ({
+                  id: row.id,
+                  code: row.code,
+                  name: row.name,
+                  startTime: row.startTime,
+                  endTime: row.endTime,
+                  workDays: row.workDays,
+                  isActive: row.isActive,
+                }))}
+              />
+            ),
+          },
+          {
+            key: "impor",
+            label: "Impor CSV",
+            content: <AttendanceImportForm />,
+          },
+        ]}
+      />
+    </div>
+  ) : null;
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="HR"
+        title="Daftar hadir"
+        description="Catat kehadiran harian karyawan, lihat rekap bulanan, dan atur jadwal shift."
+        actions={
+          <AutoFilterForm className="flex items-center gap-1.5" action="/app/akuntansi/hr/absensi">
+            <label className="text-[12px] text-muted-foreground" htmlFor="date">
+              Tanggal
+            </label>
+            <DateField
+              id="date"
+              name="date"
+              defaultValue={activeDate}
+              aria-label="Tanggal daftar hadir"
             />
-          </div>
-        </details>
-      ) : null}
+            <button
+              type="submit"
+              className="h-8 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium transition-colors hover:bg-muted"
+            >
+              Tampilkan
+            </button>
+          </AutoFilterForm>
+        }
+      />
+
+      <AttendanceWorkspace
+        manageable={manageable}
+        todayContent={todayContent}
+        recapContent={recapContent}
+        toolsContent={toolsContent}
+        recordedCount={data.recent.length}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions";
 import { formatIDR } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/blocks/page-header";
+import { HrSubNav } from "@/components/akuntansi/hr/hr-tabs";
 import { ApprovalInbox, APPROVAL_KIND_LABELS, type ApprovalItem } from "@/components/blocks/approval-inbox";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { listLeaveRequests, listOvertimeRequests } from "@/server/hr";
@@ -94,9 +95,19 @@ export default async function ApprovalPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="HR"
         title="Persetujuan"
-        description="Satu antrean untuk cuti, lembur, dan klaim reimbursement yang menunggu keputusan. Kasbon & pinjaman tidak melalui persetujuan — dokumennya langsung terposting saat dibuat, lalu dipotong dari gaji."
+        description="Satu tempat untuk menyetujui atau menolak pengajuan cuti, lembur, dan klaim biaya."
       />
+      <HrSubNav
+        label="Navigasi cuti dan lembur"
+        items={[
+          { href: "/app/akuntansi/hr/cuti", label: "Cuti & izin" },
+          { href: "/app/akuntansi/hr/lembur", label: "Lembur & THR" },
+          { href: "/app/akuntansi/hr/persetujuan", label: "Persetujuan", badge: items.length },
+        ]}
+      />
+      <div className="mt-4" />
 
       {manageable ? (
         <ApprovalInbox

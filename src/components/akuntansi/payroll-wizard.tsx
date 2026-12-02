@@ -53,10 +53,9 @@ export function PayrollPostedPanel({
       <div className="flex flex-wrap items-start gap-3">
         <CheckCircle2 className="mt-0.5 size-6 text-tone-green" />
         <div className="min-w-0 flex-1">
-          <h2 className="text-[14px] font-semibold">Payroll {posted.number} terposting</h2>
+          <h2 className="text-[14px] font-semibold">Gaji {posted.number} selesai diproses</h2>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
-            {posted.employees} karyawan · total gaji bersih {formatIDR(posted.totalNet)}. Jurnal beban dan utang gaji
-            sudah dibuat otomatis.
+            {posted.employees} karyawan · total gaji bersih {formatIDR(posted.totalNet)}. Siap dibayarkan dan cetak slip gaji.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link
@@ -200,30 +199,35 @@ export function PayrollWizard({
         <div>
           <h2 className="text-[13px] font-semibold">Proses gaji bulanan</h2>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Pratinjau dihitung server: bruto − seluruh potongan (BPJS, PPh 21, kasbon, pinjaman, potongan lain) = bersih.
+            Perhitungan otomatis dari gaji pokok, tunjangan, potongan, BPJS, PPh 21, kasbon, dan pinjaman.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <label className="space-y-1">
-            <span className={labelClass}>Periode gaji</span>
+            <span className={labelClass}>Bulan gaji</span>
             <input type="month" value={period} onChange={(event) => setPeriod(event.target.value)} className={fieldClass} />
           </label>
-          <label className="flex min-h-9 items-center gap-2 text-[11px]">
-            <input
-              type="checkbox"
-              checked={finalPeriod}
-              onChange={(event) => setFinalPeriod(event.target.checked)}
-            />
-            Masa pajak terakhir (Pasal 17)
-          </label>
-          <label className="flex min-h-9 items-center gap-2 text-[11px]">
-            <input
-              type="checkbox"
-              checked={acknowledgeMinWage}
-              onChange={(event) => setAcknowledgeMinWage(event.target.checked)}
-            />
-            Saya sadar ada upah di bawah minimum
-          </label>
+          <details className="rounded-md border border-border px-2.5 py-1.5 text-[11px]">
+            <summary className="cursor-pointer font-medium text-muted-foreground">Opsi lanjutan</summary>
+            <div className="mt-2 flex flex-col gap-1.5">
+              <label className="flex items-center gap-2 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={finalPeriod}
+                  onChange={(event) => setFinalPeriod(event.target.checked)}
+                />
+                Masa pajak terakhir (Pasal 17)
+              </label>
+              <label className="flex items-center gap-2 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={acknowledgeMinWage}
+                  onChange={(event) => setAcknowledgeMinWage(event.target.checked)}
+                />
+                Abaikan peringatan upah minimum
+              </label>
+            </div>
+          </details>
         </div>
       </div>
 

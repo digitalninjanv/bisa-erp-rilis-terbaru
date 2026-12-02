@@ -75,7 +75,7 @@ const COMPACT_DENSITY_SURFACES = [
   "app/app/gudang/pemasok/page.tsx",
   "app/app/akuntansi/(akuntansi)/akun/page.tsx",
   "app/app/akuntansi/(akuntansi)/jurnal/riwayat/page.tsx",
-  "app/app/akuntansi/(hr)/payroll/page.tsx",
+  "components/akuntansi/payroll-workspace.tsx",
   "components/akuntansi/period-manager.tsx",
 ];
 

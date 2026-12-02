@@ -197,18 +197,26 @@ export function ClaimForm({
 export function ClaimDecisionButtons({ id, number, claimed }: { id: string; number: string; claimed: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  /* G1 (FRM-02): alur sahkan dua langkah (nominal → catatan) dan
-     tolak beralasan kini dialog bersama; sebelumnya dua window.prompt
-     berurutan untuk satu keputusan. */
-  const [step, setStep] = useState<{ approve: boolean; phase: "amount" | "note"; amount?: string } | null>(null);
+  const [step, setStep] = useState<{ approve: boolean; amount: string; note: string } | null>(null);
 
-  async function submit(approve: boolean, approvedAmount: string | undefined, note: string) {
+  async function submit() {
+    if (!step) return;
+    if (step.approve) {
+      const digits = step.amount.replace(/[^\d]/g, "");
+      if (!digits || Number(digits) <= 0) {
+        toast.error("Nominal disahkan harus lebih dari nol.");
+        return;
+      }
+    } else if (step.note.trim().length < 3) {
+      toast.error("Alasan penolakan minimal 3 karakter.");
+      return;
+    }
     setBusy(true);
     const result = await decideReimbursementClaimAction({
       id,
-      approve,
-      approvedAmount,
-      note: note || undefined,
+      approve: step.approve,
+      approvedAmount: step.approve ? step.amount.replace(/[^\d]/g, "") : undefined,
+      note: step.note.trim() || undefined,
     });
     setBusy(false);
     setStep(null);
@@ -216,24 +224,15 @@ export function ClaimDecisionButtons({ id, number, claimed }: { id: string; numb
       toast.error(result.message);
       return;
     }
-    toast.success(approve ? `Klaim ${number} disahkan.` : `Klaim ${number} ditolak.`);
+    toast.success(step.approve ? `Klaim ${number} disahkan.` : `Klaim ${number} ditolak.`);
     router.refresh();
-  }
-
-  function confirmAmount(raw: string) {
-    const digits = raw.replace(/[^\d]/g, "");
-    if (!digits || Number(digits) <= 0) {
-      toast.error("Nominal disahkan harus lebih dari nol.");
-      return;
-    }
-    setStep({ approve: true, phase: "note", amount: digits });
   }
 
   return (
     <span className="inline-flex gap-1">
       <button
         type="button"
-        onClick={() => setStep({ approve: true, phase: "amount" })}
+        onClick={() => setStep({ approve: true, amount: claimed, note: "" })}
         disabled={busy}
         className="inline-flex h-8 items-center rounded border border-border px-1.5 text-[11px] transition-colors hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40"
       >
@@ -241,36 +240,52 @@ export function ClaimDecisionButtons({ id, number, claimed }: { id: string; numb
       </button>
       <button
         type="button"
-        onClick={() => setStep({ approve: false, phase: "note" })}
+        onClick={() => setStep({ approve: false, amount: claimed, note: "" })}
         disabled={busy}
         className="inline-flex h-8 items-center rounded border border-border px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
       >
         Tolak
       </button>
       <ConfirmDialog
-        open={step?.approve === true && step.phase === "amount"}
-        title={`Sahkan klaim ${number}?`}
-        description={`Klaim diajukan sebesar ${formatIDR(claimed)}. Periksa nominal yang disahkan sebelum melanjutkan.`}
-        confirmLabel="Lanjut"
-        busy={busy}
-        reason={{ label: "Nominal yang disahkan", initialValue: claimed }}
-        onConfirm={confirmAmount}
-        onCancel={() => setStep(null)}
-      />
-      <ConfirmDialog
-        open={step !== null && step.phase === "note"}
+        open={step !== null}
         title={step?.approve ? `Sahkan klaim ${number}?` : `Tolak klaim ${number}?`}
+        description={
+          step ? (
+            <div className="space-y-2.5 text-left">
+              {step.approve ? (
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Nominal disahkan (diajukan {formatIDR(claimed)})
+                  </span>
+                  <input
+                    value={step.amount}
+                    onChange={(event) =>
+                      setStep((prev) => (prev ? { ...prev, amount: event.target.value } : prev))
+                    }
+                    className={fieldClass}
+                  />
+                </label>
+              ) : null}
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {step.approve ? "Catatan (opsional)" : "Alasan penolakan (wajib)"}
+                </span>
+                <input
+                  value={step.note}
+                  onChange={(event) =>
+                    setStep((prev) => (prev ? { ...prev, note: event.target.value } : prev))
+                  }
+                  placeholder={step.approve ? "Opsional…" : "Minimal 3 karakter…"}
+                  className={fieldClass}
+                />
+              </label>
+            </div>
+          ) : undefined
+        }
         confirmLabel={step?.approve ? "Sahkan klaim" : "Tolak klaim"}
         danger={!step?.approve}
         busy={busy}
-        reason={
-          step?.approve
-            ? { label: "Catatan persetujuan (opsional)", minLength: 0 }
-            : { label: "Alasan penolakan", minLength: 3 }
-        }
-        onConfirm={(note) => {
-          if (step) void submit(step.approve, step.amount, note);
-        }}
+        onConfirm={() => void submit()}
         onCancel={() => setStep(null)}
       />
     </span>

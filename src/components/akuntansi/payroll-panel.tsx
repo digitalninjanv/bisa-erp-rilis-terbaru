@@ -60,15 +60,17 @@ export function EmployeeForm({
   orgOptions,
   userOptions = [],
   canManageUsers = false,
+  suggestedCode,
 }: {
   employee?: Employee;
   orgOptions?: EmployeeOrgOptions;
   userOptions?: LinkableUser[];
   canManageUsers?: boolean;
+  suggestedCode?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [code, setCode] = useState(employee?.code ?? "");
+  const [code, setCode] = useState(employee?.code ?? suggestedCode ?? "");
   const [name, setName] = useState(employee?.name ?? "");
   const [position, setPosition] = useState(employee?.position ?? "");
   const [baseSalary, setBaseSalary] = useState(employee?.baseSalary ?? "0");
@@ -203,10 +205,40 @@ export function EmployeeForm({
                 <span className={labelClass}>Nama lengkap <span className="text-destructive">*</span></span>
                 <input value={name} onChange={(event) => setName(event.target.value)} className={fieldClass} />
               </label>
-              <label className="space-y-1 sm:col-span-2">
+              <div className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Jabatan</span>
-                <input value={position} onChange={(event) => setPosition(event.target.value)} className={fieldClass} placeholder="Kasir, staf gudang…" />
-              </label>
+                {orgOptions && orgOptions.positions.some((row) => row.isActive) ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <NativeSelect
+                      value={positionId}
+                      onChange={(event) => {
+                        const nextId = event.target.value;
+                        setPositionId(nextId);
+                        const match = orgOptions.positions.find((row) => row.id === nextId);
+                        if (match) setPosition(match.name);
+                      }}
+                      className={fieldClass}
+                    >
+                      <option value="">— Pilih dari master jabatan —</option>
+                      {orgOptions.positions
+                        .filter((row) => row.isActive)
+                        .map((row) => (
+                          <option key={row.id} value={row.id}>
+                            {row.name}
+                          </option>
+                        ))}
+                    </NativeSelect>
+                    <input
+                      value={position}
+                      onChange={(event) => setPosition(event.target.value)}
+                      className={fieldClass}
+                      placeholder="Atau ketik jabatan (mis. Kasir)"
+                    />
+                  </div>
+                ) : (
+                  <input value={position} onChange={(event) => setPosition(event.target.value)} className={fieldClass} placeholder="Kasir, staf gudang…" />
+                )}
+              </div>
               <label className="space-y-1">
                 <span className={labelClass}>Tanggal masuk</span>
                 <DateField value={joinedAt} onChange={setJoinedAt} aria-label="Tanggal masuk" />
