@@ -22,6 +22,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 /** Kontrol yang layak menerima fokus awal pada form pindai. */
 export const MODAL_AUTO_FOCUS_SELECTOR =
@@ -138,9 +139,9 @@ export function Modal({
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onClose]);
 
-  return (
+  const dialog = (
     <div
-      className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-black/40 p-4 py-10"
+      className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-black/40 p-4 py-10 text-left"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -168,4 +169,7 @@ export function Modal({
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return dialog;
+  return createPortal(dialog, document.body);
 }
