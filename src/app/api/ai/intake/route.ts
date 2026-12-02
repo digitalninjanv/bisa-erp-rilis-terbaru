@@ -9,7 +9,7 @@ import { assertModuleEnabled } from "@/lib/modules";
 import { assertCan } from "@/lib/permissions";
 import { readFormDataWithLimit, RequestBodyTooLargeError } from "@/lib/request-body";
 import { requireAuth } from "@/lib/session";
-import { runAiDocumentIntake } from "@/server/ai/intake";
+import { runAiDocumentIntakeWithDb } from "@/server/ai/intake";
 import { ATTACHMENT_MAX_BYTES } from "@/server/attachments";
 
 export const runtime = "nodejs";
@@ -81,15 +81,16 @@ async function POSTHandler(request: NextRequest) {
     throw new AppError("VALIDATION", "Dokumen kosong.");
   }
 
-  const data = await withCompany(ctx.company.id, (tx) =>
-    runAiDocumentIntake(tx, {
+  const data = await runAiDocumentIntakeWithDb(
+    (fn) => withCompany(ctx.company.id, fn),
+    {
       companyId: ctx.company.id,
       userId: ctx.user.id,
       docType: fields.docType,
       fileName: file.name || "dokumen",
       mimeType: file.type,
       buffer,
-    }),
+    },
   );
 
   return Response.json(

@@ -103,7 +103,17 @@ export async function resolveAiRuntimeConfig(
     };
   }
 
-  const dbKey = row.apiKeyEncrypted ? decryptApiKey(row.apiKeyEncrypted) : null;
+  let dbKey: string | null = null;
+  if (row.apiKeyEncrypted) {
+    try {
+      dbKey = decryptApiKey(row.apiKeyEncrypted);
+    } catch {
+      throw new AppError(
+        "VALIDATION",
+        "API Key Gemini tersimpan tidak dapat didekripsi. Masukkan ulang API Key lalu simpan.",
+      );
+    }
+  }
   return {
     enabled: row.enabled,
     apiKey: dbKey || envKey,

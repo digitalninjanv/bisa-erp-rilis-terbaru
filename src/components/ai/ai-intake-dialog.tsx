@@ -1,6 +1,44 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+const MAX_OCR_IMAGE_DIMENSION = 1800;
+const MIN_COMPRESS_BYTES = 600 * 1024;
+const CLIENT_SCAN_TIMEOUT_MS = 45_000;
+
+/** Perkecil foto kamera besar sebelum diunggah agar OCR lebih cepat & hemat token. */
+async function compressImageForOcr(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const { width, height } = bitmap;
+      const longest = Math.max(width, height);
+      if (longest <= MAX_OCR_IMAGE_DIMENSION && file.size <= MIN_COMPRESS_BYTES) {
+        return file;
+      }
+      const scale = longest > MAX_OCR_IMAGE_DIMENSION ? MAX_OCR_IMAGE_DIMENSION / longest : 1;
+      const targetW = Math.max(1, Math.round(width * scale));
+      const targetH = Math.max(1, Math.round(height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return file;
+      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.85),
+      );
+      if (!blob || blob.size >= file.size) return file;
+      const baseName = file.name.replace(/\.[^.]+$/, "") || "dokumen";
+      return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return file;
+  }
+}
 import {
   AlertTriangle,
   CheckCircle2,
@@ -55,6 +93,7 @@ export function AiIntakeDialog({
   const [file, setFile] = useState<File | null>(null);
   const [scanning, setScanning] = useState(false);
   const [response, setResponse] = useState<AiIntakeResponse | null>(null);
+  const scanAbortRef = useRef<AbortController | null>(null);
 
   const previewUrl = useMemo(() => {
     if (!file || file.type === "application/pdf") return null;
@@ -67,7 +106,15 @@ export function AiIntakeDialog({
     };
   }, [previewUrl]);
 
+  useEffect(() => {
+    return () => {
+      scanAbortRef.current?.abort("unmount");
+    };
+  }, []);
+
   function resetState() {
+    scanAbortRef.current?.abort("reset");
+    scanAbortRef.current = null;
     setFile(null);
     setResponse(null);
     setScanning(false);
@@ -78,16 +125,25 @@ export function AiIntakeDialog({
       toast.error("Pilih foto atau PDF dokumen terlebih dahulu.");
       return;
     }
+    scanAbortRef.current?.abort("superseded");
+    const controller = new AbortController();
+    scanAbortRef.current = controller;
+    const timer = setTimeout(() => controller.abort("timeout"), CLIENT_SCAN_TIMEOUT_MS);
+
     setScanning(true);
     setResponse(null);
     try {
+      const uploadFile = await compressImageForOcr(file);
+      if (controller.signal.aborted) return;
+
       const formData = new FormData();
       formData.append("docType", docType);
-      formData.append("file", file);
+      formData.append("file", uploadFile);
 
       const res = await fetch(`/api/ai/intake?docType=${encodeURIComponent(docType)}`, {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
@@ -96,10 +152,21 @@ export function AiIntakeDialog({
       }
       setResponse(json.data as AiIntakeResponse);
       toast.success("Dokumen berhasil diekstrak. Periksa hasil sebelum diterapkan.");
-    } catch {
+    } catch (err) {
+      if (controller.signal.aborted) {
+        if (controller.signal.reason === "timeout") {
+          toast.error("Pemindaian AI melebihi batas waktu. Coba foto ulang yang lebih ringkas.");
+        }
+        return;
+      }
+      void err;
       toast.error("Terjadi gangguan jaringan saat menghubungi layanan AI.");
     } finally {
-      setScanning(false);
+      clearTimeout(timer);
+      if (scanAbortRef.current === controller) {
+        scanAbortRef.current = null;
+        setScanning(false);
+      }
     }
   }
 

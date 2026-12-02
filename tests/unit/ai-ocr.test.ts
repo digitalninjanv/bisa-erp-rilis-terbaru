@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { AppError } from "@/lib/errors";
 import { sanitizeAiFeatures } from "@/lib/ai-config";
 import { settingsActiveHref } from "@/lib/settings-nav";
 import { decryptApiKey, encryptApiKey, maskApiKey } from "@/server/ai/crypto";
+import {
+  mapGeminiErrorToAppError,
+  shouldFallbackGeminiError,
+  thinkingConfigForModel,
+} from "@/server/ai/gemini";
 import {
   normalizeIsoDate,
   verifyAkuntansiBank,
@@ -135,5 +141,32 @@ describe("AI & OCR centralized helpers", () => {
     expect(normalized.documentDate).toBe("2026-12-01");
     expect(warnings.length).toBe(1);
     expect(warnings[0]).toContain("Total struk");
+  });
+
+  it("disables thinking on Gemini 2.5 Flash variants but preserves Pro thinking", () => {
+    expect(thinkingConfigForModel("gemini-2.5-flash")).toEqual({ thinkingBudget: 0 });
+    expect(thinkingConfigForModel("gemini-2.5-flash-lite")).toEqual({ thinkingBudget: 0 });
+    expect(thinkingConfigForModel("gemini-2.5-pro")).toBeUndefined();
+  });
+
+  it("only falls back on transient/upstream Gemini errors, not validation or auth", () => {
+    expect(shouldFallbackGeminiError(new AppError("VALIDATION", "bad schema"))).toBe(false);
+    expect(shouldFallbackGeminiError({ status: 401, message: "API_KEY_INVALID" })).toBe(false);
+    expect(shouldFallbackGeminiError({ status: 403, message: "PERMISSION_DENIED" })).toBe(false);
+    expect(shouldFallbackGeminiError({ status: 429, message: "Too Many Requests" })).toBe(true);
+    expect(shouldFallbackGeminiError({ status: 503, message: "Unavailable" })).toBe(true);
+    expect(shouldFallbackGeminiError(new Error("fetch failed"))).toBe(true);
+  });
+
+  it("maps Gemini API errors to actionable Indonesian AppError messages", () => {
+    expect(mapGeminiErrorToAppError({ status: 401, message: "API_KEY_INVALID" }).message).toContain(
+      "API Key Gemini tidak valid",
+    );
+    expect(mapGeminiErrorToAppError({ status: 429, message: "RESOURCE_EXHAUSTED" }).message).toContain(
+      "Rate Limit",
+    );
+    expect(mapGeminiErrorToAppError({ status: 404, message: "not found" }).message).toContain(
+      "Model Gemini tidak ditemukan",
+    );
   });
 });

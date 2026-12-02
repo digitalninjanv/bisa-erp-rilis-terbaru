@@ -1,10 +1,9 @@
-import { GoogleGenAI } from "@google/genai";
-import { z } from "zod";
 import type { Tx } from "@/db";
 import { aiDocumentJobs } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { writeAudit } from "@/server/audit";
 import { countAiJobsToday, resolveAiRuntimeConfig } from "./config";
+import { generateStructuredText } from "./gemini";
 import { AnalisaSummaryOutputSchema, type AnalisaSummaryOutput } from "./schemas";
 
 export type AnalisaAssistResult = {
@@ -12,6 +11,85 @@ export type AnalisaAssistResult = {
   modelUsed: string;
   summary: AnalisaSummaryOutput;
 };
+
+export async function runAnalisaAiSummaryWithDb(
+  runDb: <R>(fn: (tx: Tx) => Promise<R>) => Promise<R>,
+  input: {
+    companyId: string;
+    userId: string;
+    question?: string;
+    loadMetricsSnapshot: (tx: Tx) => Promise<Record<string, unknown>>;
+  },
+): Promise<AnalisaAssistResult> {
+  const { config, metricsSnapshot } = await runDb(async (tx) => {
+    const cfg = await resolveAiRuntimeConfig(tx, input.companyId);
+    if (!cfg.enabled) {
+      throw new AppError("VALIDATION", "Fitur AI & OCR belum diaktifkan. Aktifkan di Pengaturan → AI & OCR.");
+    }
+    if (!cfg.features.analisa_summary) {
+      throw new AppError("VALIDATION", "Fitur Ringkasan Bisnis AI sedang dinonaktifkan di Pengaturan.");
+    }
+    if (!cfg.apiKey) {
+      throw new AppError("VALIDATION", "API Key Gemini belum diisi di Pengaturan → AI & OCR.");
+    }
+    const usedToday = await countAiJobsToday(tx, input.companyId);
+    if (usedToday >= cfg.dailyLimit) {
+      throw new AppError("VALIDATION", `Batas pemakaian AI harian (${cfg.dailyLimit}/hari) telah tercapai.`);
+    }
+    const snapshot = await input.loadMetricsSnapshot(tx);
+    return { config: cfg, metricsSnapshot: snapshot };
+  });
+
+  const payloadJson = JSON.stringify(metricsSnapshot);
+  const ext = await generateStructuredText({
+    apiKey: config.apiKey!,
+    model: config.model,
+    fallbackModel: config.fallbackModel,
+    systemInstruction:
+      "Anda adalah konsultan bisnis ritel/minimarket Indonesia yang praktis dan ramah. Berikan saran konkret dalam bahasa Indonesia sederhana sesuai skema JSON.",
+    prompt: `${input.question ? `Pertanyaan khusus pemilik: "${input.question}"` : "Buat ringkasan eksekutif kondisi toko."}\n\nData metrik (JSON):\n${payloadJson}`,
+    temperature: 0.2,
+    schema: AnalisaSummaryOutputSchema,
+  });
+
+  const jobId = await runDb(async (tx) => {
+    const [job] = await tx
+      .insert(aiDocumentJobs)
+      .values({
+        companyId: input.companyId,
+        userId: input.userId,
+        module: "analisa",
+        docType: "analisa_summary",
+        fileName: "analisa-bisnis-snapshot",
+        mimeType: "application/json",
+        sizeBytes: Buffer.byteLength(payloadJson),
+        modelUsed: ext.modelUsed,
+        status: "applied",
+        promptTokens: ext.promptTokens,
+        outputTokens: ext.outputTokens,
+        latencyMs: ext.latencyMs,
+        warnings: [],
+      })
+      .returning({ id: aiDocumentJobs.id });
+
+    await writeAudit(tx, {
+      companyId: input.companyId,
+      userId: input.userId,
+      action: "ai.analisa.summary",
+      entityType: "ai_document_job",
+      entityId: job.id,
+      after: { modelUsed: ext.modelUsed, latencyMs: ext.latencyMs },
+    });
+
+    return job.id;
+  });
+
+  return {
+    jobId,
+    modelUsed: ext.modelUsed,
+    summary: ext.data,
+  };
+}
 
 export async function runAnalisaAiSummary(
   tx: Tx,
@@ -22,82 +100,10 @@ export async function runAnalisaAiSummary(
     metricsSnapshot: Record<string, unknown>;
   },
 ): Promise<AnalisaAssistResult> {
-  const config = await resolveAiRuntimeConfig(tx, input.companyId);
-  if (!config.enabled) {
-    throw new AppError("VALIDATION", "Fitur AI & OCR belum diaktifkan. Aktifkan di Pengaturan → AI & OCR.");
-  }
-  if (!config.features.analisa_summary) {
-    throw new AppError("VALIDATION", "Fitur Ringkasan Bisnis AI sedang dinonaktifkan di Pengaturan.");
-  }
-  if (!config.apiKey) {
-    throw new AppError("VALIDATION", "API Key Gemini belum diisi di Pengaturan → AI & OCR.");
-  }
-
-  const usedToday = await countAiJobsToday(tx, input.companyId);
-  if (usedToday >= config.dailyLimit) {
-    throw new AppError("VALIDATION", `Batas pemakaian AI harian (${config.dailyLimit}/hari) telah tercapai.`);
-  }
-
-  const startedAt = Date.now();
-  const ai = new GoogleGenAI({ apiKey: config.apiKey });
-  const prompt = `Anda adalah konsultan bisnis ritel/minimarket Indonesia yang praktis dan ramah.
-Analisis ringkasan metrik bisnis toko berikut dan berikan saran yang langsung bisa dieksekusi pemilik minimarket dalam bahasa Indonesia yang sederhana.
-${input.question ? `Pertanyaan khusus pemilik: "${input.question}"` : "Buat ringkasan eksekutif kondisi toko."}
-
-Data metrik (JSON):
-${JSON.stringify(input.metricsSnapshot)}`;
-
-  const response = await ai.models.generateContent({
-    model: config.model,
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseJsonSchema: z.toJSONSchema(AnalisaSummaryOutputSchema),
-      temperature: 0.2,
-    },
-  });
-
-  if (!response.text) {
-    throw new AppError("INTERNAL", "Gemini tidak mengembalikan ringkasan analisa.");
-  }
-
-  const parsed = AnalisaSummaryOutputSchema.safeParse(JSON.parse(response.text));
-  if (!parsed.success) {
-    throw new AppError("INTERNAL", "Format ringkasan AI tidak valid.");
-  }
-
-  const latencyMs = Date.now() - startedAt;
-  const [job] = await tx
-    .insert(aiDocumentJobs)
-    .values({
-      companyId: input.companyId,
-      userId: input.userId,
-      module: "analisa",
-      docType: "analisa_summary",
-      fileName: "analisa-bisnis-snapshot",
-      mimeType: "application/json",
-      sizeBytes: Buffer.byteLength(JSON.stringify(input.metricsSnapshot)),
-      modelUsed: config.model,
-      status: "applied",
-      promptTokens: response.usageMetadata?.promptTokenCount ?? null,
-      outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
-      latencyMs,
-      warnings: [],
-    })
-    .returning({ id: aiDocumentJobs.id });
-
-  await writeAudit(tx, {
+  return runAnalisaAiSummaryWithDb((fn) => fn(tx), {
     companyId: input.companyId,
     userId: input.userId,
-    action: "ai.analisa.summary",
-    entityType: "ai_document_job",
-    entityId: job.id,
-    after: { modelUsed: config.model, latencyMs },
+    question: input.question,
+    loadMetricsSnapshot: async () => input.metricsSnapshot,
   });
-
-  return {
-    jobId: job.id,
-    modelUsed: config.model,
-    summary: parsed.data,
-  };
 }

@@ -9,7 +9,7 @@ import { assertModuleEnabled } from "@/lib/modules";
 import { assertCan } from "@/lib/permissions";
 import { requireAuth } from "@/lib/session";
 import { getBusinessAnalytics } from "@/server/analytics";
-import { runAnalisaAiSummary } from "@/server/ai/assist";
+import { runAnalisaAiSummaryWithDb } from "@/server/ai/assist";
 
 export const runtime = "nodejs";
 
@@ -31,29 +31,31 @@ async function POSTHandler(request: NextRequest) {
   let to = validISODateParam(input.to) ?? today;
   if (from > to) [from, to] = [to, from];
 
-  const data = await withCompany(ctx.company.id, async (tx) => {
-    const analytics = await getBusinessAnalytics(tx, ctx.company.id, from, to);
-    const metricsSnapshot = {
-      period: analytics.period,
-      health: analytics.health,
-      drivers: {
-        abcCounts: analytics.drivers.abcCounts,
-        topAbcFsn: analytics.drivers.abcFsn.slice(0, 10),
-        cogs: analytics.drivers.cogs,
-        grossProfit: analytics.drivers.grossProfit,
-        inventoryValue: analytics.drivers.inventoryValue,
-        inventoryTurnover: analytics.drivers.inventoryTurnover,
-        gmroi: analytics.drivers.gmroi,
-      },
-      risk: analytics.risk,
-    };
-    return runAnalisaAiSummary(tx, {
+  const data = await runAnalisaAiSummaryWithDb(
+    (fn) => withCompany(ctx.company.id, fn),
+    {
       companyId: ctx.company.id,
       userId: ctx.user.id,
       question: input.question,
-      metricsSnapshot,
-    });
-  });
+      loadMetricsSnapshot: async (tx) => {
+        const analytics = await getBusinessAnalytics(tx, ctx.company.id, from, to);
+        return {
+          period: analytics.period,
+          health: analytics.health,
+          drivers: {
+            abcCounts: analytics.drivers.abcCounts,
+            topAbcFsn: analytics.drivers.abcFsn.slice(0, 10),
+            cogs: analytics.drivers.cogs,
+            grossProfit: analytics.drivers.grossProfit,
+            inventoryValue: analytics.drivers.inventoryValue,
+            inventoryTurnover: analytics.drivers.inventoryTurnover,
+            gmroi: analytics.drivers.gmroi,
+          },
+          risk: analytics.risk,
+        };
+      },
+    },
+  );
 
   return Response.json(
     { ok: true, data },
