@@ -2,12 +2,13 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowDownUp, RefreshCw, Wallet } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, RefreshCw, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { getCurrentSessionSummaryAction } from "@/server/actions/pos-sessions";
 import { formatIDR } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
 import { CashMovementDialog } from "@/components/pos/terminal/cash-movement-dialog";
+import { ShiftSwitchDialog } from "@/components/pos/terminal/shift-switch-dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 type SessionSummary = {
@@ -59,6 +60,7 @@ export function SessionSummaryDrawer({
   const [data, setData] = useState<SessionSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [movementOpen, setMovementOpen] = useState(false);
+  const [shiftOpen, setShiftOpen] = useState(false);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -224,13 +226,21 @@ export function SessionSummaryDrawer({
             )}
           </div>
 
-          <div className="border-t border-border bg-muted/30 px-4 py-2.5 text-right">
+          <div className="flex items-center justify-between gap-2 border-t border-border bg-muted/30 px-4 py-2.5">
+            <button
+              type="button"
+              onClick={() => setShiftOpen(true)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-semibold text-foreground hover:bg-muted"
+            >
+              <ArrowLeftRight className="size-3.5 text-[var(--pos-action)]" aria-hidden="true" />
+              Ganti Shift / Kasir
+            </button>
             <Link
               href="/app/pos/sesi"
               onClick={() => onOpenChange(false)}
               className="text-xs font-medium text-primary hover:underline"
             >
-              Buka halaman sesi kas lengkap →
+              Buka halaman sesi kas →
             </Link>
           </div>
         </SheetContent>
@@ -243,6 +253,16 @@ export function SessionSummaryDrawer({
           if (!next) setNonce((n) => n + 1);
         }}
         sessionId={session?.id ?? null}
+      />
+
+      <ShiftSwitchDialog
+        open={shiftOpen}
+        onOpenChange={setShiftOpen}
+        themeStyle={themeStyle}
+        onSwitched={() => {
+          onOpenChange(false);
+          setNonce((n) => n + 1);
+        }}
       />
     </>
   );

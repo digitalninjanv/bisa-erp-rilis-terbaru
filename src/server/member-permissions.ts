@@ -152,3 +152,14 @@ export async function revokeEmployeeUserAccess(
 
   return { revoked: true, userId: matched.id };
 }
+
+export async function setMemberPosPinHash(memberId: string, posPinHash: string | null) {
+  await db.update(member).set({ posPinHash }).where(eq(member.id, memberId));
+}
+
+export async function switchAuthSessionUser(sessionId: string, targetUserId: string) {
+  await db
+    .update(session)
+    .set({ userId: targetUserId, updatedAt: new Date() })
+    .where(eq(session.id, sessionId));
+}

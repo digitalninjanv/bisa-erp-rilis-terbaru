@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   CloudOff,
   LayoutDashboard,
   MonitorSmartphone,
@@ -20,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { UserMenu } from "@/components/shell/user-menu";
 import { PosOverlayHistory } from "@/components/pos/pos-overlay-history";
+import { ShiftSwitchDialog } from "@/components/pos/terminal/shift-switch-dialog";
 import { POS_DISPLAY_DEFAULTS, posDisplayStyle, resolvePosActionTheme, useHydrated, usePosDisplayPrefs } from "@/components/pos/pos-display";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SidebarFooter, SidebarHeader, sidebarMenuButtonVariants } from "@/components/ui/sidebar";
@@ -82,6 +84,7 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
   const activePrefs = hydrated ? display : POS_DISPLAY_DEFAULTS;
   const activeTheme = resolvePosActionTheme(activePrefs);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [shiftOpen, setShiftOpen] = useState(false);
   const isTerminal = pathname === "/app/pos";
   const title = pageTitle(pathname);
   const moreActive = MORE.some((item) => isActive(pathname, item.href));
@@ -175,9 +178,20 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
               <p className="truncate text-[11px] text-[var(--pos-command-muted)]">{ctx.roleName}</p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setShiftOpen(true)}
+            title="Ganti Shift / Kasir"
+            aria-label="Ganti Shift atau Kasir"
+            className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-white/10 text-xs font-semibold text-white hover:bg-white/15 xl:justify-start xl:px-2.5 xl:text-[12px]"
+          >
+            <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
+            <span className="truncate xl:hidden">Shift</span>
+            <span className="hidden truncate xl:inline">Ganti Shift</span>
+          </button>
           <Link
             href="/app"
-            className="mt-2 flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-medium text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white xl:justify-start xl:px-2 xl:text-[12px]"
+            className="mt-1 flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-medium text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white xl:justify-start xl:px-2 xl:text-[12px]"
           >
             <LayoutDashboard className="size-4" aria-hidden="true" />
             <span className="truncate xl:hidden">ERP</span>
@@ -304,6 +318,17 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
               <LayoutDashboard className="size-4" aria-hidden="true" />
               Dashboard ERP
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false);
+                setShiftOpen(true);
+              }}
+              className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-semibold text-foreground hover:bg-muted"
+            >
+              <ArrowLeftRight className="size-4 text-[var(--pos-action)]" aria-hidden="true" />
+              Ganti Shift / Kasir
+            </button>
             <div className="mt-2 border-t border-border pt-2">
               <UserMenu
                 name={ctx.user.name}
@@ -316,6 +341,8 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
           </nav>
         </SheetContent>
       </Sheet>
+
+      <ShiftSwitchDialog open={shiftOpen} onOpenChange={setShiftOpen} />
     </div>
   );
 }

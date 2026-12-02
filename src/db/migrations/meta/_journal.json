@@ -715,6 +715,13 @@
       "when": 1796114810393,
       "tag": "0101_ai_ocr_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796178000000,
+      "tag": "0102_pos_cashier_pin",
+      "breakpoints": true
     }
   ]
 }

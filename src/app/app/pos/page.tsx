@@ -189,6 +189,7 @@ export default async function PosPage({
           offline perusahaan yang sama dengan antrean offline. */}
       <PosServiceWorker enabled={data.settings?.posOfflineEnabled ?? false} />
       <PosTerminal
+      key={ctx.user.id}
       companyId={ctx.company.id}
       userId={ctx.user.id}
       canReprint={can(ctx, "pos.receipt.reprint")}
