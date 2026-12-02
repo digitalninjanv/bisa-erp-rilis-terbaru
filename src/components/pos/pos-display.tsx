@@ -10,22 +10,21 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { ColorTokenEditor } from "./pos-color-editor";
 import {
   POS_ACTION_THEMES,
   POS_DISPLAY_DEFAULTS,
+  POS_FONT_FAMILIES,
   POS_SURFACE_PRESETS,
   contrastRatio,
   posDisplayStyle,
   resolvePosActionTheme,
   resolvePosSurfaceTokens,
   type PosActionTheme,
-  type PosCardShape,
   type PosColumns,
-  type PosDensity,
   type PosDisplayPrefs,
-  type PosFontScale,
+  type PosFontFamily,
   type PosSurfacePreset,
-  type PosView,
 } from "./pos-display-theme";
 
 export * from "./pos-display-theme";
@@ -120,6 +119,25 @@ function readPrefs(): PosDisplayPrefs {
         /^#[0-9a-f]{6}$/i.test(parsed.customCardColor)
           ? parsed.customCardColor
           : null,
+      fontFamily:
+        parsed.fontFamily && parsed.fontFamily in POS_FONT_FAMILIES
+          ? parsed.fontFamily
+          : POS_DISPLAY_DEFAULTS.fontFamily,
+      customInkColor:
+        typeof parsed.customInkColor === "string" &&
+        /^#[0-9a-f]{6}$/i.test(parsed.customInkColor)
+          ? parsed.customInkColor
+          : null,
+      customActionTextColor:
+        typeof parsed.customActionTextColor === "string" &&
+        /^#[0-9a-f]{6}$/i.test(parsed.customActionTextColor)
+          ? parsed.customActionTextColor
+          : null,
+      customPriceColor:
+        typeof parsed.customPriceColor === "string" &&
+        /^#[0-9a-f]{6}$/i.test(parsed.customPriceColor)
+          ? parsed.customPriceColor
+          : null,
     };
   } catch {
     return POS_DISPLAY_DEFAULTS;
@@ -205,6 +223,9 @@ const QUICK_FULL_THEMES: {
 const ACTION_SWATCHES = ["#047857", "#0f766e", "#2563eb", "#4f46e5", "#b45309", "#be123c"] as const;
 const CANVAS_SWATCHES = ["#e7ddcc", "#f1f5f9", "#e7e5e4", "#ecfdf5", "#eff6ff", "#0f172a"] as const;
 const CARD_SWATCHES = ["#fffdf8", "#ffffff", "#f8fafc", "#fefce8", "#f0fdf4", "#1e293b"] as const;
+const INK_SWATCHES = ["#1c1917", "#0f172a", "#1e293b", "#064e3b", "#f8fafc", "#fef3c7"] as const;
+const PRICE_SWATCHES = ["#065f46", "#0f766e", "#1d4ed8", "#b45309", "#be123c", "#6ee7b7"] as const;
+const ACTION_FG_SWATCHES = ["#ffffff", "#f8fafc", "#fef3c7", "#ecfdf5", "#0f172a", "#1c1917"] as const;
 
 export function PosDisplayControls({
   prefs,
@@ -227,6 +248,8 @@ export function PosDisplayControls({
   const activeCanvasHex = activeSurface["--pos-canvas"] ?? "#e7ddcc";
   const activeCardHex = activeSurface["--pos-panel"] ?? "#fffdf8";
   const activeInkHex = activeSurface["--pos-ink"] ?? "#1c1917";
+  const activePriceHex = prefs.customPriceColor ?? activeAction.softText;
+  const activeActionFgHex = prefs.customActionTextColor ?? activeAction.foreground;
   const cardContrast = contrastRatio(activeInkHex, activeCardHex);
 
   return (
@@ -321,9 +344,16 @@ export function PosDisplayControls({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-foreground">Pratinjau langsung</span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-tone-green-soft px-2 py-0.5 text-[11px] font-semibold text-tone-green">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                        cardContrast >= 4.5
+                          ? "bg-tone-green-soft text-tone-green"
+                          : "bg-amber-500/15 text-amber-800 dark:text-amber-200",
+                      )}
+                    >
                       <Check className="size-3" aria-hidden="true" />
-                      Kontras {cardContrast}:1 · {cardContrast >= 7 ? "AAA" : cardContrast >= 4.5 ? "AA" : "Cek"}
+                      Kontras {cardContrast}:1 · {cardContrast >= 7 ? "AAA" : cardContrast >= 4.5 ? "AA" : "Rendah"}
                     </span>
                   </div>
                   <div
@@ -366,7 +396,10 @@ export function PosDisplayControls({
                       const active =
                         prefs.actionTheme === item.actionTheme &&
                         prefs.surfacePreset === item.surfacePreset &&
-                        !prefs.customCardColor;
+                        !prefs.customCardColor &&
+                        !prefs.customInkColor &&
+                        !prefs.customActionTextColor &&
+                        !prefs.customPriceColor;
                       const themeColor = POS_ACTION_THEMES[item.actionTheme].primary;
                       const surfaceColor = POS_SURFACE_PRESETS[item.surfacePreset].canvas;
                       const cardColor = POS_SURFACE_PRESETS[item.surfacePreset].card;
@@ -381,6 +414,9 @@ export function PosDisplayControls({
                               surfacePreset: item.surfacePreset,
                               customCanvasColor: surfaceColor,
                               customCardColor: null,
+                              customInkColor: null,
+                              customActionTextColor: null,
+                              customPriceColor: null,
                             })
                           }
                           aria-pressed={active}
@@ -448,6 +484,68 @@ export function PosDisplayControls({
                     onReset={prefs.customCardColor ? () => onChange({ customCardColor: null }) : undefined}
                     onChange={(hex) => onChange({ customCardColor: hex })}
                   />
+                  <ColorTokenEditor
+                    id="pos-color-ink"
+                    label="Warna teks utama"
+                    description="Nama produk, label kasir, dan total keranjang"
+                    value={activeInkHex}
+                    swatches={INK_SWATCHES}
+                    onReset={prefs.customInkColor ? () => onChange({ customInkColor: null }) : undefined}
+                    onChange={(hex) => onChange({ customInkColor: hex })}
+                  />
+                  <ColorTokenEditor
+                    id="pos-color-price"
+                    label="Warna teks harga"
+                    description="Nominal harga di kartu/tabel produk"
+                    value={activePriceHex}
+                    swatches={PRICE_SWATCHES}
+                    onReset={prefs.customPriceColor ? () => onChange({ customPriceColor: null }) : undefined}
+                    onChange={(hex) => onChange({ customPriceColor: hex })}
+                  />
+                  <ColorTokenEditor
+                    id="pos-color-action-fg"
+                    label="Warna teks header & tombol"
+                    description="Teks di sidebar kasir, header keranjang, dan tombol Bayar"
+                    value={activeActionFgHex}
+                    swatches={ACTION_FG_SWATCHES}
+                    onReset={
+                      prefs.customActionTextColor
+                        ? () => onChange({ customActionTextColor: null })
+                        : undefined
+                    }
+                    onChange={(hex) => onChange({ customActionTextColor: hex })}
+                  />
+                </section>
+
+                <section className="space-y-2.5" aria-labelledby="pos-font-family">
+                  <h3 id="pos-font-family" className="text-xs font-semibold text-foreground">
+                    Gaya huruf (Font)
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(Object.entries(POS_FONT_FAMILIES) as [PosFontFamily, { label: string; css: string }][]).map(
+                      ([key, item]) => {
+                        const active = (prefs.fontFamily ?? "sans") === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => onChange({ fontFamily: key })}
+                            aria-pressed={active}
+                            style={{ fontFamily: item.css }}
+                            className={cn(
+                              "flex min-h-10 items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              active
+                                ? "border-primary bg-primary/5 font-bold text-foreground ring-1 ring-primary/30"
+                                : "border-border bg-card font-medium text-foreground hover:bg-muted/50",
+                            )}
+                          >
+                            <span>{item.label}</span>
+                            <span className="text-[11px] text-muted-foreground">Aa 12</span>
+                          </button>
+                        );
+                      },
+                    )}
+                  </div>
                 </section>
               </div>
             ) : (
@@ -542,118 +640,6 @@ export function PosDisplayControls({
           </div>
         </SheetContent>
       </Sheet>
-    </div>
-  );
-}
-
-function ColorTokenEditor({
-  id,
-  label,
-  description,
-  value,
-  swatches,
-  onChange,
-  onReset,
-}: {
-  id: string;
-  label: string;
-  description: string;
-  value: string;
-  swatches: readonly string[];
-  onChange: (hex: string) => void;
-  onReset?: () => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const shownValue = draft ?? value.toUpperCase();
-
-  function commitHex(raw: string) {
-    const normalized = raw.trim().startsWith("#") ? raw.trim() : `#${raw.trim()}`;
-    if (/^#[0-9a-f]{6}$/i.test(normalized)) {
-      onChange(normalized.toLowerCase());
-    }
-  }
-
-  return (
-    <div className="rounded-xl border border-border bg-card p-3 shadow-2xs">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <label htmlFor={`${id}-hex`} className="block text-xs font-semibold text-foreground">
-            {label}
-          </label>
-          <p className="text-[11px] text-muted-foreground">{description}</p>
-        </div>
-        {onReset ? (
-          <button
-            type="button"
-            onClick={() => {
-              setDraft(null);
-              onReset();
-            }}
-            className="shrink-0 rounded px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            Reset
-          </button>
-        ) : null}
-      </div>
-
-      <div className="mt-2.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5" role="group" aria-label={`Pilihan cepat ${label}`}>
-          {swatches.map((swatch) => {
-            const active = swatch.toLowerCase() === value.toLowerCase();
-            return (
-              <button
-                key={swatch}
-                type="button"
-                onClick={() => {
-                  setDraft(null);
-                  onChange(swatch);
-                }}
-                aria-label={`Pilih warna ${swatch}`}
-                aria-pressed={active}
-                className={cn(
-                  "size-6 rounded-full border border-black/15 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active && "ring-2 ring-primary ring-offset-2 ring-offset-card",
-                )}
-                style={{ backgroundColor: swatch }}
-              />
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <label
-            className="relative grid size-8 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-lg border border-black/15 shadow-2xs focus-within:ring-2 focus-within:ring-ring"
-            style={{ backgroundColor: value }}
-            title="Buka pemilih warna"
-          >
-            <input
-              type="color"
-              aria-label={`Pemilih warna ${label}`}
-              value={value}
-              onChange={(event) => {
-                setDraft(null);
-                onChange(event.target.value);
-              }}
-              className="absolute inset-0 size-full cursor-pointer opacity-0"
-            />
-          </label>
-          <input
-            id={`${id}-hex`}
-            type="text"
-            inputMode="text"
-            maxLength={7}
-            value={shownValue}
-            onChange={(event) => {
-              const next = event.target.value;
-              setDraft(next);
-              commitHex(next);
-            }}
-            onBlur={() => setDraft(null)}
-            aria-label={`Kode hex ${label}`}
-            className="num h-8 w-[84px] rounded-md border border-input bg-background px-2 font-mono text-xs uppercase text-foreground focus:border-ring focus:outline-none"
-          />
-        </div>
-      </div>
     </div>
   );
 }

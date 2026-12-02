@@ -4,9 +4,32 @@ export type PosDensity = "comfortable" | "compact";
 export type PosColumns = "auto" | "4" | "5" | "6";
 export type PosView = "grid" | "list";
 export type PosFontScale = "normal" | "large" | "xl";
+export type PosFontFamily = "sans" | "humanist" | "mono" | "serif";
 export type PosCardShape = "rounded" | "square";
 export type PosActionTheme = "odoo" | "teal" | "accurate" | "graphite" | "custom";
 export type PosSurfacePreset = "warm" | "clean" | "stone" | "dark" | "custom";
+
+export const POS_FONT_FAMILIES: Record<
+  PosFontFamily,
+  { label: string; css: string }
+> = {
+  sans: {
+    label: "Standar",
+    css: "var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif",
+  },
+  humanist: {
+    label: "Tegas Ritel",
+    css: '"Plus Jakarta Sans", "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif',
+  },
+  mono: {
+    label: "Struk / Mono",
+    css: "var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
+  },
+  serif: {
+    label: "Klasik",
+    css: 'Georgia, Cambria, "Times New Roman", serif',
+  },
+};
 
 export type PosThemeTokens = {
   label: string;
@@ -94,7 +117,8 @@ export const POS_SURFACE_PRESETS: Record<
 };
 
 export function resolvePosSurfaceTokens(
-  prefs: Pick<PosDisplayPrefs, "surfacePreset" | "customCanvasColor" | "customCardColor">,
+  prefs: Pick<PosDisplayPrefs, "surfacePreset" | "customCanvasColor" | "customCardColor"> &
+    Partial<Pick<PosDisplayPrefs, "customInkColor">>,
 ): CSSProperties {
   const preset =
     prefs.surfacePreset !== "custom"
@@ -130,8 +154,13 @@ export function resolvePosSurfaceTokens(
   const cardRgb = parseHexRgb(cardHex) ?? [255, 253, 248];
   const darkCard = relativeLuminance(cardRgb) < 0.28;
 
-  const ink = darkCard ? "#f8fafc" : "#1c1917";
-  const muted = darkCard ? "#cbd5e1" : "#4f4a42";
+  const customInkRgb = prefs.customInkColor ? parseHexRgb(prefs.customInkColor) : null;
+  const ink = customInkRgb ? toHex(...customInkRgb) : darkCard ? "#f8fafc" : "#1c1917";
+  const muted = customInkRgb
+    ? mixRgb(customInkRgb, cardRgb, 0.32)
+    : darkCard
+      ? "#cbd5e1"
+      : "#4f4a42";
   const borderStrong = darkCard ? "#64748b" : "#6f6658";
   const borderSoft = darkCard ? "#334155" : "#d3c8b6";
 
@@ -161,11 +190,19 @@ export function posDisplayStyle(
   prefs: Pick<
     PosDisplayPrefs,
     "actionTheme" | "customColor" | "surfacePreset" | "customCanvasColor" | "customCardColor"
-  >,
+  > &
+    Partial<
+      Pick<
+        PosDisplayPrefs,
+        "customInkColor" | "customActionTextColor" | "customPriceColor" | "fontFamily"
+      >
+    >,
 ): CSSProperties {
+  const font = POS_FONT_FAMILIES[prefs.fontFamily ?? "sans"] ?? POS_FONT_FAMILIES.sans;
   return {
-    ...posActionStyle(resolvePosActionTheme(prefs)),
+    ...posActionStyle(resolvePosActionTheme(prefs), prefs),
     ...resolvePosSurfaceTokens(prefs),
+    fontFamily: font.css,
   };
 }
 
@@ -176,14 +213,26 @@ export function resolvePosActionTheme(prefs: Pick<PosDisplayPrefs, "actionTheme"
   return POS_ACTION_THEMES[prefs.actionTheme] ?? POS_ACTION_THEMES.accurate;
 }
 
-export function posActionStyle(theme: PosThemeTokens): CSSProperties {
+export function posActionStyle(
+  theme: PosThemeTokens,
+  overrides?: Partial<Pick<PosDisplayPrefs, "customActionTextColor" | "customPriceColor">>,
+): CSSProperties {
+  const actionFg =
+    overrides?.customActionTextColor && parseHexRgb(overrides.customActionTextColor)
+      ? overrides.customActionTextColor
+      : theme.foreground;
+  const priceText =
+    overrides?.customPriceColor && parseHexRgb(overrides.customPriceColor)
+      ? overrides.customPriceColor
+      : theme.softText;
   return {
     "--pos-action": theme.primary,
     "--pos-action-deep": theme.deep,
     "--pos-action-soft": theme.soft,
-    "--pos-action-text": theme.softText,
-    "--pos-action-fg": theme.foreground,
+    "--pos-action-text": priceText,
+    "--pos-action-fg": actionFg,
     "--pos-command": theme.deep,
+    "--pos-command-fg": actionFg,
     "--pos-command-muted": theme.mutedOnCommand ?? "#d1fae5",
   } as CSSProperties;
 }
@@ -208,6 +257,7 @@ export type PosDisplayPrefs = {
   showPrice: boolean;
   view: PosView;
   fontScale: PosFontScale;
+  fontFamily: PosFontFamily;
   cardShape: PosCardShape;
   cardTint: boolean;
   showCategory: boolean;
@@ -217,6 +267,9 @@ export type PosDisplayPrefs = {
   surfacePreset: PosSurfacePreset;
   customCanvasColor: string;
   customCardColor: string | null;
+  customInkColor: string | null;
+  customActionTextColor: string | null;
+  customPriceColor: string | null;
 };
 
 export const POS_DISPLAY_DEFAULTS: PosDisplayPrefs = {
@@ -229,6 +282,7 @@ export const POS_DISPLAY_DEFAULTS: PosDisplayPrefs = {
   showPrice: true,
   view: "grid",
   fontScale: "large",
+  fontFamily: "sans",
   cardShape: "rounded",
   cardTint: true,
   showCategory: false,
@@ -238,4 +292,7 @@ export const POS_DISPLAY_DEFAULTS: PosDisplayPrefs = {
   surfacePreset: "warm",
   customCanvasColor: "#e7ddcc",
   customCardColor: null,
+  customInkColor: null,
+  customActionTextColor: null,
+  customPriceColor: null,
 };

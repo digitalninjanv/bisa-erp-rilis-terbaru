@@ -112,7 +112,6 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
       style={
         {
           ...posDisplayStyle(activePrefs),
-          "--pos-command-fg": "#ffffff",
           "--pos-gold": "#f3b63f",
           "--pos-gold-soft": "#fde68a",
           "--pos-gold-ink": "#3f2c05",

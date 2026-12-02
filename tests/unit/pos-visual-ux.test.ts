@@ -176,6 +176,19 @@ describe("POS visual/UX — dialog & shell", () => {
   it("pemicu modul menyertakan nama & tagline yang terlihat", () => {
     expect(switcher).toContain("aria-label={`Navigasi aplikasi — ${active.name} ${active.tagline}`}");
   });
+
+  it("tema POS mendukung kustomisasi warna teks, harga, header/tombol, dan font", () => {
+    const theme = source("components/pos/pos-display-theme.ts");
+    const display = source("components/pos/pos-display.tsx");
+    expect(theme).toContain("customInkColor");
+    expect(theme).toContain("customPriceColor");
+    expect(theme).toContain("customActionTextColor");
+    expect(theme).toContain("POS_FONT_FAMILIES");
+    expect(display).toContain("pos-color-ink");
+    expect(display).toContain("pos-color-price");
+    expect(display).toContain("pos-color-action-fg");
+    expect(display).toContain("pos-font-family");
+  });
 });
 
 describe("POS visual/UX — target sentuh bersama", () => {
