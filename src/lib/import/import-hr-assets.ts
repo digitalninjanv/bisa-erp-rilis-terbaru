@@ -3,7 +3,7 @@
  * `registerFixedAsset` saat commit sehingga jurnal perolehan tetap
  * dibuat oleh aturan bisnis yang sama dengan form manual.
  */
-import { cellText, numericCell, type ImportFieldDef } from "./import-cells";
+import { cellText, numericCell, parseActive, type ImportFieldDef } from "./import-cells";
 
 export const EMPLOYEE_FIELDS: ImportFieldDef[] = [
   { key: "code", label: "Kode karyawan", aliases: ["kode karyawan", "kode", "code", "employee code", "nip"] },
@@ -77,10 +77,6 @@ export type MappedFixedAsset = {
   sourceAccountCode: string;
   notes: string | null;
 };
-
-function parseActive(value: string): boolean {
-  return !/^(nonaktif|tidak aktif|tidak|false|0|no|n)$/i.test(value.trim());
-}
 
 function normalizeGender(value: string): "male" | "female" | null {
   const normalized = value.trim().toLowerCase();

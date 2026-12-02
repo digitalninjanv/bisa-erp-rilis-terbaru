@@ -13,6 +13,7 @@ import { MoneyInput } from "@/components/money-input";
 import { PercentInput } from "@/components/percent-input";
 import { fieldClass, labelClass } from "@/components/blocks/field-classes";
 import { SettingsSection, useSettingsSection } from "@/components/blocks/settings-layout";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type WarehouseOption = { id: string; name: string };
 
@@ -157,12 +158,12 @@ export function SettingsForm({
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Gudang default</span>
-          <select value={form.defaultWarehouseId ?? ""} onChange={(event) => setForm({ ...form, defaultWarehouseId: event.target.value || null })} className={fieldClass}>
+          <NativeSelect value={form.defaultWarehouseId ?? ""} onChange={(event) => setForm({ ...form, defaultWarehouseId: event.target.value || null })} className={fieldClass}>
             <option value="">Ikuti gudang utama</option>
             {warehouses.map((row) => (
               <option key={row.id} value={row.id}>{row.name}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="space-y-1 sm:col-span-2">
           <span className={labelClass}>Catatan atas laporan keuangan</span>
@@ -209,7 +210,7 @@ export function SettingsForm({
             className="h-9 px-2.5 text-[12px]"
             placeholder="0"
           />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Sisa piutang/utang sampai nominal ini boleh ditutup sebagai write-off dari halaman Piutang &amp; utang (wajib alasan, butuh izin Akuntansi: COA &amp; pengaturan). 0 = fitur mati.
           </span>
         </label>
@@ -227,7 +228,7 @@ export function SettingsForm({
             onChange={(event) => setForm({ ...form, payableDefaultTermDays: Number(event.target.value) })}
             className={`${fieldClass} num text-right`}
           />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Jatuh tempo penerimaan barang = tanggal terima + termin pemasok; angka ini dipakai bila pemasok tidak punya termin sendiri.
           </span>
         </label>
@@ -241,7 +242,7 @@ export function SettingsForm({
             onChange={(event) => setForm({ ...form, receivableDefaultTermDays: Number(event.target.value) })}
             className={`${fieldClass} num text-right`}
           />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Bawaan tanggal tempo saat kasir mencatat penjualan utang di POS (sebelumnya tetap +7 hari).
           </span>
         </label>
@@ -255,7 +256,7 @@ export function SettingsForm({
             onChange={(event) => setForm({ ...form, reservationDefaultExpiryDays: Number(event.target.value) })}
             className={`${fieldClass} num text-right`}
           />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Reservasi stok tanpa tanggal kedaluwarsa sendiri berhenti mengunci stok sesudah jumlah hari ini.
           </span>
         </label>
@@ -269,13 +270,13 @@ export function SettingsForm({
             onChange={(event) => setForm({ ...form, expiryWarningDays: Number(event.target.value) })}
             className={`${fieldClass} num text-right`}
           />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Batch yang berakhir dalam jumlah hari ini (atau sudah lewat) muncul di antrean kerja beranda Gudang.
           </span>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Saldo kas/bank negatif</span>
-          <select
+          <NativeSelect
             value={form.cashNegativePolicy ?? "warn"}
             onChange={(event) =>
               setForm({ ...form, cashNegativePolicy: event.target.value as "allow" | "warn" | "block" })
@@ -285,48 +286,48 @@ export function SettingsForm({
             <option value="allow">Boleh — tanpa pemeriksaan</option>
             <option value="warn">Peringatkan — posting jalan, peringatan tampil</option>
             <option value="block">Tolak — posting yang membuat saldo negatif dibatalkan</option>
-          </select>
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          </NativeSelect>
+          <span className="block text-xs leading-4 text-muted-foreground">
             Berlaku untuk semua pengeluaran dari akun kas/bank/QRIS (beban, bayar utang & gaji, transfer keluar, refund).
             Jurnal pembalik selalu dikecualikan agar koreksi tetap bisa dilakukan.
           </span>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Pembulatan total transaksi</span>
-          <select value={form.roundingMode} onChange={(event) => setForm({ ...form, roundingMode: event.target.value })} className={fieldClass}>
+          <NativeSelect value={form.roundingMode} onChange={(event) => setForm({ ...form, roundingMode: event.target.value })} className={fieldClass}>
             <option value="none">Tidak ada</option>
             <option value="nearest_100">Terdekat Rp100</option>
             <option value="nearest_500">Terdekat Rp500</option>
             <option value="nearest_1000">Terdekat Rp1.000</option>
             <option value="up_500">Ke atas Rp500</option>
             <option value="up_1000">Ke atas Rp1.000</option>
-          </select>
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          </NativeSelect>
+          <span className="block text-xs leading-4 text-muted-foreground">
             Berlaku di kasir bila kelompok harga tidak punya aturan pembulatan total sendiri.
           </span>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Ambang diskon manual POS (%)</span>
           <PercentInput value={form.posDiscountThresholdPercent} onChange={(value) => setForm({ ...form, posDiscountThresholdPercent: value })} className="h-9 text-[12px]" />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Diskon manual per baris di atas ambang ini memerlukan izin &ldquo;Diskon manual POS&rdquo; (supervisor/manajer) dan tercatat di audit.
           </span>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Toleransi selisih kas tutup sesi POS (Rp)</span>
           <MoneyInput value={form.posSessionDifferenceTolerance ?? ""} onChange={(value) => setForm({ ...form, posSessionDifferenceTolerance: value })} className="h-9 px-2.5 text-[12px]" placeholder="0" />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Selisih antara kas seharusnya dan hitungan fisik kasir saat tutup sesi sampai nominal ini tidak wajib disertai alasan; selisih di atasnya ditolak server sampai kasir mengisi alasan selisih. 0 = semua selisih wajib alasan.
           </span>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Ambang approval jurnal manual (Rp)</span>
           <MoneyInput value={form.journalApprovalThreshold ?? ""} onChange={(value) => setForm({ ...form, journalApprovalThreshold: value })} className="h-9 px-2.5 text-[12px]" placeholder="Kosong = nonaktif" />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Jurnal manual dengan total debit di atas nominal ini tidak langsung diposting: jurnal disimpan sebagai draf menunggu persetujuan pengguna lain yang berizin mengelola akuntansi. Pembuat tidak dapat menyetujui sendiri. Kosongkan untuk menonaktifkan.
           </span>
           {form.journalApprovalThreshold?.trim() === "" ? (
-            <span className="block rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10px] leading-4 text-amber-900">
+            <span className="block rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs leading-4 text-amber-900">
               Peringatan: approval jurnal NONAKTIF — jurnal manual bernilai berapa pun langsung diposting oleh pembuatnya.
             </span>
           ) : null}
@@ -334,14 +335,14 @@ export function SettingsForm({
         <label className="space-y-1">
           <span className={labelClass}>Ambang persetujuan penyesuaian stok (Rp)</span>
           <MoneyInput value={form.adjustmentApprovalThreshold} onChange={(value) => setForm({ ...form, adjustmentApprovalThreshold: value })} className="h-9 px-2.5 text-[12px]" placeholder="Kosong = nonaktif" />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Penyesuaian stok (koreksi, rusak, kedaluwarsa, hilang) dengan nilai dampak di atas nominal ini tidak langsung terposting: dokumen menunggu persetujuan pengguna lain yang berizin mengelola gudang, dan pembuatnya tidak dapat menyetujui sendiri. Retur pembelian dan karantina selalu langsung terposting. Perusahaan baru otomatis terisi Rp1.000.000. Kosongkan untuk menonaktifkan persetujuan.
           </span>
           {/* FIX-GDG Tahap 3 (GDG3-10): peringatan sadar saat gerbang
               mati — mengosongkan ambang adalah keputusan berisiko yang
               harus terlihat, bukan keadaan bawaan yang tak disadari. */}
           {form.adjustmentApprovalThreshold.trim() === "" ? (
-            <span className="block rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10px] leading-4 text-amber-900">
+            <span className="block rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs leading-4 text-amber-900">
               Peringatan: ambang kosong berarti persetujuan NONAKTIF — penyesuaian stok bernilai
               berapa pun langsung terposting oleh pembuatnya tanpa pemeriksa kedua. Isi nominal
               (mis. 1000000) untuk mengaktifkan maker-checker.
@@ -351,7 +352,7 @@ export function SettingsForm({
         <label className="space-y-1 sm:col-span-2">
           <span className={labelClass}>Ambang persetujuan Permintaan Pembelian (Rp)</span>
           <MoneyInput value={form.prApprovalThreshold ?? ""} onChange={(value) => setForm({ ...form, prApprovalThreshold: value })} className="h-9 px-2.5 text-[12px]" placeholder="Kosong = nonaktif" />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             PR dengan total perkiraan di atas nominal ini hanya boleh disahkan peran owner/admin/manager. Pengesah tetap wajib pengguna lain selain pembuat PR.
           </span>
         </label>
@@ -387,7 +388,7 @@ export function SettingsForm({
           />
           <span>
             Mode offline POS
-            <span className="block text-[10px] font-normal text-muted-foreground">
+            <span className="block text-xs font-normal text-muted-foreground">
               Kasir dapat mengantre penjualan saat koneksi putus; antrean disinkronkan lewat
               jalur checkout normal dengan kunci idempotensi per transaksi sesudah online
               kembali. Di terminal web, mode ini menyelesaikan keranjang yang produknya sudah
@@ -405,7 +406,7 @@ export function SettingsForm({
           />
           <span>
             Wajibkan 2FA untuk akses POS
-            <span className="block text-[10px] font-normal text-muted-foreground">
+            <span className="block text-xs font-normal text-muted-foreground">
               Akun yang belum mengaktifkan verifikasi dua langkah tidak dapat masuk ke
               aplikasi POS native. Pengguna tetap dapat masuk ke aplikasi web untuk
               mengaktifkan 2FA di menu Keamanan akun.
@@ -421,7 +422,7 @@ export function SettingsForm({
           />
           <span>
             Transfer gudang dua tahap
-            <span className="block text-[10px] font-normal text-muted-foreground">
+            <span className="block text-xs font-normal text-muted-foreground">
               Transfer berhenti sebagai “Dalam Perjalanan” sesudah dikirim dan baru menambah stok tujuan saat diterima. Nonaktif = transfer satu tahap langsung selesai.
             </span>
           </span>

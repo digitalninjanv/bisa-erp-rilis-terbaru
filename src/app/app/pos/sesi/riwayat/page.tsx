@@ -12,6 +12,7 @@ import { Pagination } from "@/components/blocks/pagination";
 import { SessionHistoryTable } from "@/components/pos/session-history-list";
 import { DateRangeField } from "@/components/date-field";
 import { AutoFilterForm } from "@/components/blocks/auto-filter-form";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Riwayat sesi kasir" };
 export const dynamic = "force-dynamic";
@@ -80,7 +81,7 @@ export default async function SessionHistoryPage({
         }
         toolbar={
           <AutoFilterForm className="flex flex-wrap items-center gap-2" action="/app/pos/sesi/riwayat">
-            <select
+            <NativeSelect
               name="status"
               defaultValue={status ?? ""}
               className={dataListFilterClass}
@@ -89,8 +90,8 @@ export default async function SessionHistoryPage({
               <option value="">Semua status</option>
               <option value="open">Masih terbuka</option>
               <option value="closed">Ditutup</option>
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               name="kasir"
               defaultValue={userId ?? ""}
               className={dataListFilterClass}
@@ -102,8 +103,8 @@ export default async function SessionHistoryPage({
                   {cashier.userName ?? cashier.userId}
                 </option>
               ))}
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               name="cabang"
               defaultValue={branchId ?? ""}
               className={dataListFilterClass}
@@ -115,7 +116,7 @@ export default async function SessionHistoryPage({
                   {branch.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <DateRangeField
               from={{ name: "dari", defaultValue: from ?? "" }}
               to={{ name: "sampai", defaultValue: to ?? "" }}

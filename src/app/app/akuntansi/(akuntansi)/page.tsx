@@ -138,7 +138,7 @@ function PositionCell({
 }) {
   return (
     <div className="bg-card px-4 py-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </p>
       <p
@@ -154,7 +154,7 @@ function PositionCell({
       >
         {value}
       </p>
-      <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">{hint}</p>
+      <p className="mt-1.5 text-xs leading-4 text-muted-foreground">{hint}</p>
     </div>
   );
 }

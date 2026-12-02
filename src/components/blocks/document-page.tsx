@@ -22,7 +22,7 @@ export function StatusSteps({ steps, className }: { steps: FlowStep[]; className
             <span
               aria-hidden
               className={cn(
-                "grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold",
+                "grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold",
                 step.state === "done" && "bg-primary-soft text-primary",
                 step.state === "current" && "bg-primary text-primary-foreground",
                 step.state === "todo" && "bg-muted text-muted-foreground",

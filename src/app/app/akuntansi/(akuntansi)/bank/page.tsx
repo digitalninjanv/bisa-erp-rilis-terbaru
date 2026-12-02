@@ -142,7 +142,7 @@ export default async function BankPage({
                   <p className="truncate text-[12px] font-medium">
                     {row.name}
                     {!row.isActive ? (
-                      <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                         Nonaktif
                       </span>
                     ) : null}

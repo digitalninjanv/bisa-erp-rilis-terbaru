@@ -15,9 +15,10 @@ import {
   voidEmployeeAdvanceAction,
 } from "@/server/actions/employee-advances";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
-import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
-import { RowMenu } from "@/components/blocks/row-menu";
+import { VoidActionButton } from "@/components/akuntansi/void-action-button";
+
 import { Modal } from "@/components/blocks/modal";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type AdvanceEmployeeOption = { id: string; code: string; name: string };
 export type AdvanceAccountOption = { id: string; label: string };
@@ -110,13 +111,13 @@ export function AdvanceForm({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Karyawan</span>
-                <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
                   {employees.map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.code} · {person.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Tanggal</span>
@@ -128,13 +129,13 @@ export function AdvanceForm({
               </label>
               <label className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Dibayar dari kas / bank</span>
-                <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
                   {accounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <fieldset className="space-y-1.5 sm:col-span-2">
                 <legend className={labelClass}>Rencana potongan gaji</legend>
@@ -253,13 +254,13 @@ export function RepayAdvanceForm({
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Masuk ke kas / bank</span>
-          <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
+          <NativeSelect value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Catatan</span>
@@ -292,64 +293,17 @@ export function AdvanceVoidButton({
   /** G3 (UX4-01): menu ⋯ satu item destruktif — lihat LoanVoidButton. */
   asMenu?: boolean;
 }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
-
-  async function remove(reason: string) {
-    setBusy(true);
-    const result = await voidEmployeeAdvanceAction({ id, reason });
-    setBusy(false);
-    setOpen(false);
-    if (!result.ok) {
-      toast.error(result.message);
-      return;
-    }
-    toast.success("Kasbon dibatalkan dan jurnal pembalik dibuat.");
-    router.refresh();
-  }
-
   return (
-    <>
-      {asMenu ? (
-        <RowMenu
-          label={`Aksi untuk kasbon ${number}`}
-          items={[
-            {
-              key: "void",
-              label: "Batalkan kasbon",
-              danger: true,
-              disabled: busy || disabled,
-              note: disabled ? "Sudah memiliki potongan/setoran — tidak dapat dibatalkan" : undefined,
-            },
-          ]}
-          onAction={(key) => {
-            if (key === "void") setOpen(true);
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          disabled={busy || disabled}
-          title={disabled ? "Kasbon yang sudah memiliki potongan/setoran tidak dapat dibatalkan" : undefined}
-          className="inline-flex h-8 items-center rounded border border-border px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
-        >
-          {busy ? "…" : "Batalkan"}
-        </button>
-      )}
-      <ConfirmDialog
-        open={open}
-        title={`Batalkan kasbon ${number}?`}
-        description="Jurnal pembalik akan dibuat. Dokumen tetap tersimpan berstatus Dibatalkan."
-        confirmLabel="Batalkan kasbon"
-        danger
-        busy={busy}
-        reason={{ label: "Alasan pembatalan", initialValue: "Salah input", minLength: 3 }}
-        onConfirm={(reason) => void remove(reason)}
-        onCancel={() => setOpen(false)}
-      />
-    </>
+    <VoidActionButton
+      id={id}
+      number={number}
+      disabled={disabled}
+      asMenu={asMenu}
+      noun="kasbon"
+      blockedReason="Sudah memiliki potongan/setoran — tidak dapat dibatalkan"
+      successMessage="Kasbon dibatalkan dan jurnal pembalik dibuat."
+      onVoid={voidEmployeeAdvanceAction}
+    />
   );
 }
 

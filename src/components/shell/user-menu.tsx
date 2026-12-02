@@ -55,7 +55,7 @@ export function UserMenu({
         </span>
         <span className="hidden text-left leading-tight sm:block">
           <span className="block max-w-[140px] truncate text-xs font-medium">{name}</span>
-          <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+          <span className="block text-xs uppercase tracking-wide text-muted-foreground">
             {role}
           </span>
         </span>
@@ -65,7 +65,7 @@ export function UserMenu({
         <div className="border-b border-border px-3 py-2.5">
           <p className="text-xs font-medium">{name}</p>
           <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{email}</p>
-          <p className="mt-2 inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="mt-2 inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <ShieldCheck className="size-3" /> {role}
           </p>
         </div>

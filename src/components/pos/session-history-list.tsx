@@ -90,16 +90,16 @@ export function SessionHistoryTable({
             <th scope="col">Kasir</th>
             <th scope="col">
               Waktu
-              <span className="block text-[10px] font-normal text-muted-foreground">buka / tutup</span>
+              <span className="block text-xs font-normal text-muted-foreground">buka / tutup</span>
             </th>
             <th scope="col" className="text-right">
               Transaksi
-              <span className="block text-[10px] font-normal text-muted-foreground">non-tunai</span>
+              <span className="block text-xs font-normal text-muted-foreground">non-tunai</span>
             </th>
             <th scope="col" className="text-right">Modal awal</th>
             <th scope="col" className="text-right">
               Mutasi
-              <span className="block text-[10px] font-normal text-muted-foreground">masuk / keluar</span>
+              <span className="block text-xs font-normal text-muted-foreground">masuk / keluar</span>
             </th>
             <th scope="col" className="text-right">Seharusnya</th>
             <th scope="col" className="text-right">Dihitung</th>
@@ -148,7 +148,7 @@ export function SessionHistoryTable({
               </td>
               <td className="num text-right">
                 <span className="block">{row.transactionCount}</span>
-                <span className="block text-[10px] text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   {formatIDR(row.nonCashSalesTotal ?? "0")}
                 </span>
               </td>
@@ -166,7 +166,7 @@ export function SessionHistoryTable({
               <td className="num text-right">
                 {maskOpen ? "—" : <DifferenceText difference={row.difference} />}
                 {!maskOpen && row.difference != null && row.totalIn && d(row.totalIn).gt(0) ? (
-                  <span className="block text-[10px] text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground">
                     {d(row.difference).div(d(row.totalIn)).mul(100).toFixed(1)}%
                   </span>
                 ) : null}
@@ -232,7 +232,7 @@ export function SessionHistoryTable({
             </div>
           </dl>
           {row.longOpen ? (
-            <p className="mt-1 text-[10px] font-medium text-destructive">Terbuka &gt;24 jam</p>
+            <p className="mt-1 text-xs font-medium text-destructive">Terbuka &gt;24 jam</p>
           ) : null}
         </div>
         );

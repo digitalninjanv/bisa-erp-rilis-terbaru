@@ -173,6 +173,11 @@ const ACTIVE_FALSE = new Set([
   "false",
 ]);
 
+/** Status aktif dari teks sel master (kosong/tak dikenal negatif -> aktif). */
+export function parseActive(value: string): boolean {
+  return !/^(nonaktif|tidak aktif|tidak|false|0|no|n)$/i.test(value.trim());
+}
+
 /** Status aktif/nonaktif dari sel; kosong = aktif (bawaan master). */
 export function activeCell(
   row: Record<string, unknown>,

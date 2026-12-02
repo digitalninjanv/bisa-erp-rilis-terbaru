@@ -25,10 +25,10 @@
  * dari globals.css agar tidak ada dua tinggi yang bersaing.
  */
 export const labelClass =
-  "field-label block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground";
+  "field-label block text-xs font-medium tracking-normal text-foreground/85";
 
 export const fieldClass =
-  "field-control h-11 w-full rounded-md border border-input bg-background px-2.5 text-[12px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 disabled:opacity-60 lg:h-9";
+  "field-control h-11 w-full rounded-lg border border-input bg-background px-2.5 text-[13px] outline-none focus:border-ring focus:ring-3 focus:ring-ring/20 disabled:opacity-60 lg:h-9";
 
 /** Alias historis: sebagian komponen menamai gaya field-nya berbeda. */
 export const inputClass = fieldClass;

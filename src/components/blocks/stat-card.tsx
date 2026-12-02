@@ -59,7 +59,7 @@ export function StatCard({
       >
         {value}
       </p>
-      {hint ? <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="mt-1.5 text-xs leading-4 text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }

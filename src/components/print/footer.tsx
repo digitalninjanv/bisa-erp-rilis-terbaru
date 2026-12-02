@@ -37,9 +37,10 @@ export function PrintFooter({
         ]
       : []);
 
+  const isReceipt = variant === "receipt";
   return (
-    <footer className={`break-inside-avoid print:break-inside-avoid ${style.dense ? "text-[10px]" : ""}`}>
-      <TemplateDivider settings={settings} dashed={variant === "receipt"} />
+    <footer className={`break-inside-avoid print:break-inside-avoid ${isReceipt ? "pb-[4mm]" : ""} ${style.dense && !isReceipt ? "text-[11px]" : ""}`}>
+      <TemplateDivider settings={settings} dashed={isReceipt} />
       {variant === "document" && settings.showSignature && signatureRows.length > 0 ? (
         <div
           className="mt-2 grid gap-4 text-center text-[11px]"
@@ -54,26 +55,26 @@ export function PrintFooter({
         </div>
       ) : null}
       {text ? (
-        <p className="mt-3 whitespace-pre-line text-center text-[11px]">{text}</p>
+        <p className="mt-2 whitespace-pre-line text-center text-[11px] leading-snug">{text}</p>
       ) : null}
       {settings.showQr ? (
-        <div className="mt-3 flex flex-col items-center gap-1">
+        <div className="mt-2.5 flex flex-col items-center gap-1">
           {qrDataUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={qrDataUrl} alt={`QR ${documentNumber}`} style={{ width: `${qrSizeMm}mm`, height: `${qrSizeMm}mm` }} />
           ) : (
             <div
-              className="flex items-center justify-center border border-dashed border-black/40 text-[8px] uppercase tracking-wide opacity-60"
+              className={`flex items-center justify-center border border-dashed text-[11px] font-medium ${isReceipt ? "border-black" : "border-black/40 opacity-60"}`}
               style={{ width: `${qrSizeMm}mm`, height: `${qrSizeMm}mm` }}
             >
               QR
             </div>
           )}
-          <p className="num text-[9px] opacity-70">{documentNumber}</p>
+          <p className={`num text-[11px] ${isReceipt ? "" : "opacity-70"}`}>{documentNumber}</p>
         </div>
       ) : null}
       {settings.showBranding ? (
-        <p className="mt-2 text-center text-[9px] opacity-50">Dicetak dari Bisa ERP · {documentNumber}</p>
+        <p className={`mt-2 text-center text-[11px] ${isReceipt ? "" : "opacity-55"}`}>Dicetak dari Bisa ERP · {documentNumber}</p>
       ) : null}
     </footer>
   );

@@ -11,6 +11,7 @@ import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import { DateField } from "@/components/date-field";
 import { Modal } from "@/components/blocks/modal";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export function PayrollPaymentForm({
   runId,
@@ -123,11 +124,11 @@ export function PayrollPaymentForm({
               </label>
               <label className="block space-y-1">
                 <span className={labelClass}>Dibayar dari</span>
-                <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
                   {accounts.map((row) => (
                     <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             </div>
         </Modal>

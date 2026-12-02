@@ -7,7 +7,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, CloudOff, Search, Wifi, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,7 @@ import { ShortcutHelp } from "@/components/pos/terminal/shortcut-help";
 import { playScannerBeep } from "@/lib/pos/scanner-beep";
 import { PosActionMenu } from "@/components/pos/pos-action-menu";
 import { PrinterStatusButton } from "@/components/pos/printer-modal";
+import { NativeSelect } from "@/components/ui/native-select";
 
 // Warna kategori menjadi pita tipis di sisi kiri kartu, bukan isi penuh.
 // Kartu memakai kertas hangat agar harga tetap paling menonjol; warna
@@ -52,7 +53,7 @@ function categoryTone(
   return CATEGORY_TONES[hash % CATEGORY_TONES.length];
 }
 
-export function ProductCatalog(props: {
+function ProductCatalogImpl(props: {
   searchRef: RefObject<HTMLInputElement | null>;
   search: string;
   setSearch: Dispatch<SetStateAction<string>>;
@@ -94,6 +95,11 @@ export function ProductCatalog(props: {
   fullscreen: boolean;
   setFullscreenOverride: Dispatch<SetStateAction<boolean | null>>;
   allowNegativeStock?: boolean;
+  onOpenHeldDrawer?: () => void;
+  onOpenHistoryDrawer?: () => void;
+  onOpenSessionDrawer?: () => void;
+  menuOpen?: boolean;
+  onMenuOpenChange?: (open: boolean) => void;
 }) {
   const { searchRef, search, setSearch, products, searching, page, pageFull, goToPage, scanBarcode, addProduct, warehouses, categories, selectedWarehouse, setSelectedWarehouse, selectedCategory, setSelectedCategory, setReservationId, reservations, reservationId, applyReservation, sessionOpen, sessionId = null, cashierName = "Kasir", sessionOpenedAt = null, canReturn = true, canSession = true, heldCount = 0, posOfflineEnabled, online, queuedCount, oldestQueuedAt, syncing, syncOfflineQueue, cart = [], display, updateDisplay, resetDisplay, fullscreen, setFullscreenOverride, allowNegativeStock = false } = props;
   const searchBurstRef = useRef<BurstState>(createBurstState());
@@ -193,7 +199,7 @@ export function ProductCatalog(props: {
           role="status"
           aria-live="polite"
           className={cn(
-            "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-[10px] sm:gap-x-3 sm:px-3 sm:text-[11px]",
+            "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-xs sm:gap-x-3 sm:px-3 sm:text-[11px]",
             sessionOpen
               ? "border-[var(--pos-border-strong)] bg-[var(--pos-panel)] text-[var(--pos-muted)]"
               : "border-tone-amber/40 bg-tone-amber-soft text-tone-amber",
@@ -328,7 +334,7 @@ export function ProductCatalog(props: {
                 </button>
               ) : null}
             </div>
-            <select
+            <NativeSelect
               value={selectedWarehouse}
               onChange={(event) => {
                 setSelectedWarehouse(event.target.value);
@@ -343,14 +349,14 @@ export function ProductCatalog(props: {
                   {warehouse.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             {/* FIX-GDG Tahap 4 (butir b): pemilih reservasi aktif gudang
                 ini — hanya tampil bila ada reservasi aktif; memilihnya
                 menautkan penjualan (stok tereservasi dipakai lebih dulu)
                 dan memasukkan produknya ke keranjang sejumlah qty
                 reservasi. Tanpa pilihan, alur kasir tidak berubah. */}
             {reservations.some((row) => row.warehouseId === selectedWarehouse) ? (
-              <select
+              <NativeSelect
                 value={reservationId ?? ""}
                 onChange={(event) => {
                   const value = event.target.value;
@@ -374,7 +380,7 @@ export function ProductCatalog(props: {
                       {row.reason ? ` · ${row.reason}` : ""}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             ) : null}
             {/* Status sehat disembunyikan agar area scan tetap lapang.
                 Masalah koneksi dan antrean tetap terlihat dengan satu
@@ -436,6 +442,11 @@ export function ProductCatalog(props: {
                 canSession={canSession}
                 heldCount={heldCount}
                 queuedCount={queuedCount}
+                onOpenHeldDrawer={props.onOpenHeldDrawer}
+                onOpenHistoryDrawer={props.onOpenHistoryDrawer}
+                onOpenSessionDrawer={props.onOpenSessionDrawer}
+                open={props.menuOpen}
+                onOpenChange={props.onMenuOpenChange}
               >
                 <ShortcutHelp />
               </PosActionMenu>
@@ -540,7 +551,7 @@ export function ProductCatalog(props: {
                         !soldOut && tone?.accent,
                         display.density === "compact" ? "px-2.5 py-1.5" : "px-3 py-2",
                         soldOut && "cursor-not-allowed border-stone-400 bg-stone-100 text-stone-500 hover:border-stone-400 hover:shadow-none",
-                        quantity > 0 && "border-[var(--pos-command)] bg-[#eef8f2]",
+                        quantity > 0 && "border-[var(--pos-command)] bg-[var(--pos-action-soft)]",
                         highlighted && "border-[var(--pos-command)] ring-2 ring-[var(--pos-command)]/25 hover:border-[var(--pos-command)]",
                       )}
                     >
@@ -621,7 +632,7 @@ export function ProductCatalog(props: {
                       !soldOut && tone?.accent,
                       display.density === "compact" ? "p-2" : "p-2.5",
                       display.density === "compact" ? "min-h-[120px]" : "min-h-[126px]",
-                      quantity > 0 && "border-[var(--pos-command)] bg-[#eef8f2] ring-2 ring-[var(--pos-command)]/20",
+                      quantity > 0 && "border-[var(--pos-command)] bg-[var(--pos-action-soft)] ring-2 ring-[var(--pos-command)]/20",
                       soldOut && "cursor-not-allowed border-stone-400 bg-stone-100 text-stone-500 hover:border-stone-400 hover:shadow-none",
                       highlighted &&
                         "border-[var(--pos-command)] ring-2 ring-[var(--pos-command)]/25 hover:border-[var(--pos-command)]",
@@ -709,3 +720,5 @@ export function ProductCatalog(props: {
       </section>
   );
 }
+
+export const ProductCatalog = memo(ProductCatalogImpl);

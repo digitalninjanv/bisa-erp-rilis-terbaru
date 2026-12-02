@@ -39,7 +39,7 @@ function Badge({ tone, children }: { tone: "teal" | "amber" | "red"; children: R
         ? "bg-tone-amber-soft text-tone-amber"
         : "bg-tone-red-soft text-tone-red";
   return (
-    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${classes}`}>{children}</span>
+    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${classes}`}>{children}</span>
   );
 }
 

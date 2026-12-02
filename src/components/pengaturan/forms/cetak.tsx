@@ -35,6 +35,7 @@ import {
   type PrintTemplate,
 } from "@/components/print/types";
 import { formatIDR } from "@/lib/money";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type PrintSettingsValues = {
   printTemplate: string;
@@ -244,19 +245,19 @@ export function PrintSettingsForm({
         <div className="grid gap-3 p-4 sm:grid-cols-2">
           <label className="space-y-1">
             <span className={labelClass}>Template</span>
-            <select value={form.printTemplate} onChange={(event) => setForm({ ...form, printTemplate: event.target.value })} className={fieldClass}>
+            <NativeSelect value={form.printTemplate} onChange={(event) => setForm({ ...form, printTemplate: event.target.value })} className={fieldClass}>
               {(Object.keys(PRINT_TEMPLATE_LABELS) as PrintTemplate[]).map((key) => (
                 <option key={key} value={key}>{PRINT_TEMPLATE_LABELS[key]}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className={labelClass}>Jenis huruf</span>
-            <select value={form.printFont} onChange={(event) => setForm({ ...form, printFont: event.target.value })} className={fieldClass}>
+            <NativeSelect value={form.printFont} onChange={(event) => setForm({ ...form, printFont: event.target.value })} className={fieldClass}>
               {(Object.keys(PRINT_FONT_LABELS) as PrintFontChoice[]).map((key) => (
                 <option key={key} value={key}>{PRINT_FONT_LABELS[key]}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className={labelClass}>Warna aksen</span>
@@ -311,19 +312,19 @@ export function PrintSettingsForm({
           </div>
           <label className="space-y-1">
             <span className={labelClass}>Kertas nota kasir</span>
-            <select value={form.printReceiptPaper} onChange={(event) => setForm({ ...form, printReceiptPaper: event.target.value })} className={fieldClass}>
+            <NativeSelect value={form.printReceiptPaper} onChange={(event) => setForm({ ...form, printReceiptPaper: event.target.value })} className={fieldClass}>
               {(Object.keys(PRINT_RECEIPT_PAPER_LABELS) as PrintReceiptPaper[]).map((key) => (
                 <option key={key} value={key}>{PRINT_RECEIPT_PAPER_LABELS[key]}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className={labelClass}>Kertas dokumen (GRN & PO)</span>
-            <select value={form.printDocumentPaper} onChange={(event) => setForm({ ...form, printDocumentPaper: event.target.value })} className={fieldClass}>
+            <NativeSelect value={form.printDocumentPaper} onChange={(event) => setForm({ ...form, printDocumentPaper: event.target.value })} className={fieldClass}>
               {(Object.keys(PRINT_DOCUMENT_PAPER_LABELS) as PrintDocumentPaper[]).map((key) => (
                 <option key={key} value={key}>{PRINT_DOCUMENT_PAPER_LABELS[key]}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <div className="rounded-md border border-border bg-muted/40 p-3 text-[11px] leading-5 sm:col-span-2">
             <p className="font-medium text-foreground">Cetak otomatis tanpa dialog</p>
@@ -449,7 +450,7 @@ export function PrintSettingsForm({
                   <tr key={doc.key}>
                     <td className="text-[11px] font-medium">{doc.label}</td>
                     <td>
-                      <select
+                      <NativeSelect
                         value={override.template ?? ""}
                         onChange={(event) =>
                           updateDocumentOverride(doc.key, {
@@ -463,10 +464,10 @@ export function PrintSettingsForm({
                         {(Object.keys(PRINT_TEMPLATE_LABELS) as PrintTemplate[]).map((key) => (
                           <option key={key} value={key}>{PRINT_TEMPLATE_LABELS[key]}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </td>
                     <td>
-                      <select
+                      <NativeSelect
                         value={override.font ?? ""}
                         onChange={(event) =>
                           updateDocumentOverride(doc.key, {
@@ -480,10 +481,10 @@ export function PrintSettingsForm({
                         {(Object.keys(PRINT_FONT_LABELS) as PrintFontChoice[]).map((key) => (
                           <option key={key} value={key}>{PRINT_FONT_LABELS[key]}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </td>
                     <td>
-                      <select
+                      <NativeSelect
                         value={paperValue ?? ""}
                         onChange={(event) => {
                           const value = event.target.value;
@@ -508,7 +509,7 @@ export function PrintSettingsForm({
                           : (Object.keys(PRINT_DOCUMENT_PAPER_LABELS) as PrintDocumentPaper[]).map((key) => (
                               <option key={key} value={key}>{PRINT_DOCUMENT_PAPER_LABELS[key]}</option>
                             ))}
-                      </select>
+                      </NativeSelect>
                     </td>
                     {([
                       ["showQr", "QR"],
@@ -516,7 +517,7 @@ export function PrintSettingsForm({
                       ["showBranding", "Merek"],
                     ] as const).map(([key, label]) => (
                       <td key={key}>
-                        <select
+                        <NativeSelect
                           value={override[key] === undefined ? "" : override[key] ? "1" : "0"}
                           onChange={(event) =>
                             updateDocumentOverride(doc.key, {
@@ -530,7 +531,7 @@ export function PrintSettingsForm({
                           <option value="">Global</option>
                           <option value="1">Tampil</option>
                           <option value="0">Sembunyi</option>
-                        </select>
+                        </NativeSelect>
                       </td>
                     ))}
                   </tr>
@@ -562,7 +563,7 @@ export function PrintSettingsForm({
               <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Dokumen contoh
               </span>
-              <select
+              <NativeSelect
                 value={previewDocType}
                 onChange={(event) => setPreviewDocType(event.target.value as PrintDocumentType)}
                 className="h-8 min-w-[220px] rounded-md border border-input bg-background px-2 text-[11px]"
@@ -570,7 +571,7 @@ export function PrintSettingsForm({
                 {PRINT_DOCUMENT_TYPES.map((doc) => (
                   <option key={doc.key} value={doc.key}>{doc.label}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           </div>
 

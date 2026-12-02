@@ -11,6 +11,7 @@ import { DataList, DataListToolbar, dataListFilterClass } from "@/components/blo
 import { EmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
 import { StatusBadge } from "@/components/blocks/status-badge";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Diagnostik integritas stok" };
 export const dynamic = "force-dynamic";
@@ -74,7 +75,7 @@ export default async function StockIntegrityPage({
               params.q || params.warehouse ? "/app/gudang/diagnostik" : undefined
             }
           >
-            <select
+            <NativeSelect
               name="warehouse"
               defaultValue={data.warehouseId ?? ""}
               className={dataListFilterClass}
@@ -86,7 +87,7 @@ export default async function StockIntegrityPage({
                   {row.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </DataListToolbar>
         }
         isEmpty={data.integrity.items.length === 0}
@@ -140,7 +141,7 @@ export default async function StockIntegrityPage({
                     >
                       {row.productName}
                     </Link>
-                    <p className="num text-[10px] text-muted-foreground">{row.sku}</p>
+                    <p className="num text-xs text-muted-foreground">{row.sku}</p>
                   </td>
                   <td className="text-[11px]">{row.warehouseName ?? "—"}</td>
                   <td className="num text-right">{formatQty(row.onHandQty)}</td>
@@ -182,7 +183,7 @@ export default async function StockIntegrityPage({
                   >
                     {row.productName}
                   </Link>
-                  <p className="num text-[10px] text-muted-foreground">
+                  <p className="num text-xs text-muted-foreground">
                     {row.sku} · {row.warehouseName ?? "—"}
                   </p>
                 </div>

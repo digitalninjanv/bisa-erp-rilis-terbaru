@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { fieldClass } from "@/components/blocks/field-classes";
+import { Input } from "@/components/ui/input";
 import type { AnalisaAssistResult } from "@/server/ai/assist";
 
 const PRESET_QUESTIONS = [
@@ -48,22 +48,22 @@ export function AnalisaAiPanel({ from, to }: { from: string; to: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-primary" />
-            <h2 className="text-[13px] font-semibold">Ringkasan Eksekutif AI</h2>
+            <Sparkles className="size-4 text-primary" />
+            <h2 className="text-sm font-semibold">Ringkasan Eksekutif AI</h2>
           </div>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             Ubah angka statistik periode {from} s.d. {to} menjadi saran tindakan praktis dalam bahasa sederhana.
           </p>
         </div>
         <Button type="button" size="sm" onClick={() => ask()} disabled={loading}>
           {loading ? (
             <>
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="mr-1.5 size-3.5 animate-spin" />
               Menganalisis...
             </>
           ) : (
             <>
-              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+              <Sparkles className="mr-1.5 size-3.5" />
               Ringkas Kondisi Bisnis
             </>
           )}
@@ -71,52 +71,54 @@ export function AnalisaAiPanel({ from, to }: { from: string; to: string }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <input
+        <Input
           type="text"
-          className={`${fieldClass} max-w-md`}
+          className="max-w-md text-[13px]"
           placeholder="Tanya kondisi bisnis (opsional), mis. stok mana yang macet?"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
         />
         {PRESET_QUESTIONS.map((q) => (
-          <button
+          <Button
             key={q}
             type="button"
+            variant="outline"
+            size="xs"
             disabled={loading}
             onClick={() => {
               setQuestion(q);
               void ask(q);
             }}
-            className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="rounded-full"
           >
             {q}
-          </button>
+          </Button>
         ))}
       </div>
 
       {result ? (
-        <div className="mt-3 space-y-2.5 rounded-md border border-border bg-muted/20 p-3 text-[12px]">
+        <div className="mt-3 space-y-2.5 rounded-md border border-border bg-muted/20 p-3 text-[13px]">
           <div className="flex items-center justify-between gap-2">
             <p className="font-semibold text-foreground">{result.summary.headline}</p>
-            <span className="shrink-0 text-[10px] text-muted-foreground">
+            <span className="shrink-0 text-xs text-muted-foreground">
               Model: {result.modelUsed}
             </span>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div>
-              <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Temuan Utama</p>
-              <ul className="space-y-1 text-[11px]">
+              <p className="mb-1 text-xs font-semibold text-muted-foreground">Temuan Utama</p>
+              <ul className="space-y-1 text-xs">
                 {result.summary.highlights.map((item, i) => (
                   <li key={i} className="flex items-start gap-1.5">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tone-green" />
+                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-tone-green" />
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
             </div>
             <div>
-              <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Saran Tindakan</p>
-              <ul className="list-disc space-y-1 pl-4 text-[11px]">
+              <p className="mb-1 text-xs font-semibold text-muted-foreground">Saran Tindakan</p>
+              <ul className="list-disc space-y-1 pl-4 text-xs">
                 {result.summary.actionItems.map((item, i) => (
                   <li key={i}>{item}</li>
                 ))}
@@ -124,9 +126,9 @@ export function AnalisaAiPanel({ from, to }: { from: string; to: string }) {
             </div>
           </div>
           {result.summary.riskAlerts.length > 0 ? (
-            <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-200">
+            <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">
               <div className="mb-0.5 flex items-center gap-1 font-semibold">
-                <AlertTriangle className="h-3.5 w-3.5" />
+                <AlertTriangle className="size-3.5" />
                 <span>Perhatian Risiko</span>
               </div>
               <ul className="list-disc pl-4">

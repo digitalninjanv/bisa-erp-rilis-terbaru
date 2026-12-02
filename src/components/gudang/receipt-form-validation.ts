@@ -125,11 +125,6 @@ export function validateReceiptBasics({
       message: `Nomor batch wajib diisi untuk ${missingBatch.name} karena produk ini dilacak per batch.`,
     });
   }
-  const parseSerials = (text?: string) =>
-    (text ?? "")
-      .split(/[\n,]/)
-      .map((value) => value.trim())
-      .filter(Boolean);
   const badSerial = lines.find(
     (line) =>
       line.trackSerial &&
@@ -142,6 +137,13 @@ export function validateReceiptBasics({
     });
   }
   return errs;
+}
+
+function parseSerials(text?: string): string[] {
+  return (text ?? "")
+    .split(/[\n,]/)
+    .map((value) => value.trim())
+    .filter(Boolean);
 }
 
 export function buildReceiptActionPayload(input: {
@@ -170,11 +172,6 @@ export function buildReceiptActionPayload(input: {
   notes: string;
   lines: DocLine[];
 }) {
-  const parseSerials = (text?: string) =>
-    (text ?? "")
-      .split(/[\n,]/)
-      .map((value) => value.trim())
-      .filter(Boolean);
   return {
     warehouseId: input.warehouseId,
     idempotencyKey: input.idempotencyKey,

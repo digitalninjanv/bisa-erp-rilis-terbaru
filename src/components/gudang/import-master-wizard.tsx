@@ -19,6 +19,7 @@ import {
   ImportUploadCard,
   type ImportHistoryJob,
 } from "./import/wizard-shell";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type MasterEntity = Exclude<ImportEntity, "products">;
 type MasterAnalysis = {
@@ -155,7 +156,7 @@ export function MasterImportWizard({
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-[11px]">
             Gudang tujuan
-            <select
+            <NativeSelect
               value={warehouseId}
               onChange={(event) => {
                 setWarehouseId(event.target.value);
@@ -167,7 +168,7 @@ export function MasterImportWizard({
               {warehouses.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <span className="flex items-center gap-1.5 text-[11px]">
             <span>Tanggal cut-off</span>
@@ -257,7 +258,7 @@ export function MasterImportWizard({
             <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
               <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 Tampilkan
-                <select
+                <NativeSelect
                   value={rowsFilter}
                   disabled={rowsLoading}
                   onChange={(event) => {
@@ -268,7 +269,7 @@ export function MasterImportWizard({
                   <option value="all">Semua baris</option>
                   <option value="problem">Bermasalah saja</option>
                   <option value="valid">Siap saja</option>
-                </select>
+                </NativeSelect>
               </label>
               {excluded.size > 0 ? (
                 <span className="text-[11px] text-muted-foreground">

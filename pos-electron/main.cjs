@@ -15,10 +15,27 @@ const POS_SUB_PATHS = [
   POS_PATH + "/ditahan/",
   POS_PATH + "/sesi",
   POS_PATH + "/sesi/",
+  POS_PATH + "/sesi/riwayat",
+  POS_PATH + "/sesi/riwayat/",
   POS_PATH + "/retur",
   POS_PATH + "/retur/",
   POS_PATH + "/piutang",
   POS_PATH + "/piutang/",
+  POS_PATH + "/piutang/cetak",
+  POS_PATH + "/piutang/cetak/",
+  POS_PATH + "/offline",
+  POS_PATH + "/offline/",
+  POS_PATH + "/promo",
+  POS_PATH + "/promo/",
+  POS_PATH + "/grup",
+  POS_PATH + "/grup/",
+  POS_PATH + "/terminal",
+  POS_PATH + "/terminal/",
+];
+const POS_DYNAMIC_SUB_PATHS = [
+  /^\/app\/pos\/nota\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/faktur)?\/?$/i,
+  /^\/app\/pos\/retur\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/cetak\/?$/i,
+  /^\/app\/pos\/sesi\/riwayat\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/cetak)?\/?$/i,
 ];
 const POS_NOTA_PATH = /^\/app\/pos\/nota\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i;
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -67,7 +84,7 @@ function isBundledPage(url, expected) {
 
 function isAllowedPosPath(pathname, paths = POS_SUB_PATHS) {
   if (paths.includes(pathname)) return true;
-  if (paths === POS_SUB_PATHS && POS_NOTA_PATH.test(pathname)) return true;
+  if (paths === POS_SUB_PATHS && POS_DYNAMIC_SUB_PATHS.some((re) => re.test(pathname))) return true;
   return false;
 }
 
@@ -353,28 +370,42 @@ async function openTerminal() {
     if (!isMainFrame || errorCode === -3 || isBundledPage(validatedURL, OFFLINE_FILE_URL)) return;
     void terminal.loadURL(OFFLINE_FILE_URL);
   });
-  Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: "Bisa POS", submenu: [
-    { label: "Buka kasir", click: () => void loadTerminal() },
-    { label: "Atur printer & server...", click: () => openSettingsModal() },
-    { type: "separator" },
-    { role: "togglefullscreen", label: "Layar penuh (F11)" },
-    { role: "reload", label: "Muat ulang" },
-    { label: "Bersihkan cache & muat ulang", click: () => void clearAppCacheAndReload() },
-    { type: "separator" },
-    { role: "quit", label: "Keluar" },
-  ] }]));
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: "Bisa POS", submenu: [
+      { label: "Buka kasir", click: () => void loadTerminal() },
+      { label: "Atur printer & server...", click: () => openSettingsModal() },
+      { type: "separator" },
+      { role: "togglefullscreen", label: "Layar penuh (F11)" },
+      { role: "reload", label: "Muat ulang" },
+      { label: "Bersihkan cache & muat ulang", click: () => void clearAppCacheAndReload() },
+      { type: "separator" },
+      { role: "quit", label: "Keluar" },
+    ] },
+    { label: "Navigasi POS", submenu: [
+      { label: "Kasir utama", accelerator: "Alt+1", click: () => void loadTerminalPath(POS_PATH) },
+      { label: "Pesanan ditahan", accelerator: "Alt+2", click: () => void loadTerminalPath(POS_PATH + "/ditahan") },
+      { label: "Riwayat transaksi", accelerator: "Alt+3", click: () => void loadTerminalPath(POS_PATH + "/riwayat") },
+      { label: "Retur penjualan", accelerator: "Alt+4", click: () => void loadTerminalPath(POS_PATH + "/retur") },
+      { label: "Sesi kas", accelerator: "Alt+5", click: () => void loadTerminalPath(POS_PATH + "/sesi") },
+      { label: "Peninjauan offline", accelerator: "Alt+6", click: () => void loadTerminalPath(POS_PATH + "/offline") },
+    ] },
+  ]));
   terminal.maximize();
   await loadTerminal();
 }
 
-async function loadTerminal() {
-  if (!terminal || terminal.isDestroyed()) return;
+async function loadTerminalPath(subPath) {
+  if (!terminal || terminal.isDestroyed() || !isAllowedPosPath(subPath)) return;
   try {
-    await terminal.loadURL(new URL(POS_PATH, settings.origin).href);
+    await terminal.loadURL(new URL(subPath, settings.origin).href);
   } catch (error) {
     if (error.code === "ERR_ABORTED") return;
     void terminal.loadURL(OFFLINE_FILE_URL);
   }
+}
+
+async function loadTerminal() {
+  await loadTerminalPath(POS_PATH);
 }
 
 if (!app.requestSingleInstanceLock()) {

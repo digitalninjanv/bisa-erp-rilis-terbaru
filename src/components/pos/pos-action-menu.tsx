@@ -92,6 +92,11 @@ export function PosActionMenu({
   canSession,
   heldCount,
   queuedCount,
+  onOpenHeldDrawer,
+  onOpenHistoryDrawer,
+  onOpenSessionDrawer,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
   children,
 }: {
   sessionOpen: boolean;
@@ -100,9 +105,16 @@ export function PosActionMenu({
   canSession: boolean;
   heldCount: number;
   queuedCount: number;
+  onOpenHeldDrawer?: () => void;
+  onOpenHistoryDrawer?: () => void;
+  onOpenSessionDrawer?: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = controlledOnOpenChange ?? setInternalOpen;
   const [cashMovementOpen, setCashMovementOpen] = useState(false);
   const hydrated = useHydrated();
 
@@ -170,7 +182,7 @@ export function PosActionMenu({
           "flex h-11 min-w-11 items-center justify-center gap-2 rounded-md border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:justify-start",
           open
             ? "border-primary bg-primary/5 text-foreground"
-            : "border-[var(--pos-border-strong)] bg-background text-slate-700 hover:bg-muted",
+            : "border-[var(--pos-border-strong)] bg-background text-[var(--pos-ink)] hover:bg-muted",
         )}
       >
         <Menu className="size-4" />
@@ -193,11 +205,57 @@ export function PosActionMenu({
               key={group.title}
               className="space-y-0.5 border-b border-border py-2 last:border-b-0"
             >
-              <h3 className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <h3 className="px-2 py-1 text-xs font-semibold text-muted-foreground">
                 {group.title}
               </h3>
               {group.items.map((item) => {
                 const Icon = item.icon;
+                const badgeEl =
+                  item.badge !== undefined ? (
+                    <span
+                      className={cn(
+                        "num shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                        item.tone === "green"
+                          ? "bg-tone-green-soft text-tone-green"
+                          : item.tone === "amber"
+                            ? "bg-tone-amber-soft text-tone-amber"
+                            : item.tone === "red"
+                              ? "bg-tone-red-soft text-tone-red"
+                              : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  ) : null;
+                const drawerAction =
+                  item.href === "/app/pos/ditahan"
+                    ? onOpenHeldDrawer
+                    : item.href === "/app/pos/riwayat"
+                      ? onOpenHistoryDrawer
+                      : item.href === "/app/pos/sesi"
+                        ? onOpenSessionDrawer
+                        : undefined;
+                if (drawerAction) {
+                  return (
+                    <button
+                      key={item.href}
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        drawerAction();
+                      }}
+                      className="flex min-h-11 w-full items-center gap-3 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-foreground">
+                        <Icon className="size-4" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+                        {item.label}
+                      </span>
+                      {badgeEl}
+                    </button>
+                  );
+                }
                 return (
                   <Link
                     key={item.href}
@@ -212,22 +270,7 @@ export function PosActionMenu({
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
                       {item.label}
                     </span>
-                    {item.badge !== undefined ? (
-                      <span
-                        className={cn(
-                          "num shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                          item.tone === "green"
-                            ? "bg-tone-green-soft text-tone-green"
-                            : item.tone === "amber"
-                              ? "bg-tone-amber-soft text-tone-amber"
-                              : item.tone === "red"
-                                ? "bg-tone-red-soft text-tone-red"
-                                : "bg-muted text-muted-foreground",
-                        )}
-                      >
-                        {item.badge}
-                      </span>
-                    ) : null}
+                    {badgeEl}
                   </Link>
                 );
               })}

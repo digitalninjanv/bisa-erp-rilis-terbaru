@@ -14,6 +14,7 @@ import { MoneyInput } from "@/components/money-input";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { Modal } from "@/components/blocks/modal";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type Party = { id: string; name: string };
 
@@ -119,11 +120,11 @@ export function OpeningBalanceForm({
             <div className="space-y-2">
               <label className="block space-y-1">
                 <span className={labelClass}>{partyLabel}</span>
-                <select value={partyId} onChange={(event) => setPartyId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={partyId} onChange={(event) => setPartyId(event.target.value)} className={fieldClass}>
                   {parties.map((party) => (
                     <option key={party.id} value={party.id}>{party.name}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="block space-y-1">
                 <span className={labelClass}>Tanggal dokumen</span>

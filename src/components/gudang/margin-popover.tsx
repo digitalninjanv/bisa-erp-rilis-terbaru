@@ -48,7 +48,7 @@ export function MarginPopover({
       <PopoverContent align="end" className="w-64 p-3">
         <div>
           <p className="text-[11px] font-semibold">Hitung dari target margin</p>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             HPP {formatIDR(cost)} / {unitLabel} · harga jual sekarang{" "}
             {formatIDR(salePrice || 0)}
           </p>
@@ -61,6 +61,7 @@ export function MarginPopover({
               value={target}
               onChange={(event) => setTarget(event.target.value)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                 if (event.key === "Enter" && preview) {
                   event.preventDefault();
                   onApply(preview);
@@ -72,7 +73,7 @@ export function MarginPopover({
               aria-label="Target margin (%)"
               className="num h-8 w-16 rounded-md border border-input bg-background px-2 text-right text-[11px] outline-none focus:border-ring"
             />
-            <span className="text-[10px] text-muted-foreground">%</span>
+            <span className="text-xs text-muted-foreground">%</span>
           </span>
         </label>
         <div className="flex items-center justify-between border-t border-border pt-2 text-[11px]">
@@ -80,7 +81,7 @@ export function MarginPopover({
           <span className="num font-semibold">
             {preview ? formatIDR(preview) : "—"}
             {previewMargin !== null ? (
-              <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+              <span className="ml-1 text-xs font-normal text-muted-foreground">
                 ({formatMargin(previewMargin)})
               </span>
             ) : null}

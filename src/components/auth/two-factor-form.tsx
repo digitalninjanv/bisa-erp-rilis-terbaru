@@ -73,7 +73,7 @@ export function TwoFactorForm() {
         />
         <span>
           Percayai perangkat ini selama 7 hari
-          <span className="block text-[10px] font-normal leading-4 text-muted-foreground">
+          <span className="block text-xs font-normal leading-4 text-muted-foreground">
             Hanya aktifkan pada perangkat pribadi. Jangan centang pada komputer bersama —
             tanpa opsi ini 2FA diminta setiap kali masuk.
           </span>

@@ -57,14 +57,14 @@ export function AppSwitcher({
         aria-label={`Navigasi aplikasi — ${active.name} ${active.tagline}`}
         title={collapsed ? `Area: ${active.name} — klik untuk berpindah` : undefined}
         className={cn(
-          "flex cursor-pointer items-center gap-2.5 rounded-lg border border-sidebar-border bg-card text-left shadow-[var(--shadow-card)] outline-none transition-colors hover:bg-shell-hover",
+          "flex cursor-pointer items-center gap-2.5 rounded-md border border-sidebar-border bg-shell-track/55 text-left outline-none transition-colors hover:bg-shell-hover focus-visible:ring-2 focus-visible:ring-sidebar-ring",
           // Validasi 2 (V-01): mode ringkas — pemicu menyusut menjadi
           // ubin ikon modul aktif saja; menu isinya tidak berubah.
-          collapsed ? "mx-auto size-11 justify-center px-0 py-0" : "w-full px-2.5 py-2",
+          collapsed ? "mx-auto size-10 justify-center px-0 py-0" : "w-full px-2 py-1.5",
         )}
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">
-          <ActiveIcon className="size-5" />
+        <span className="grid size-7 shrink-0 place-items-center rounded bg-primary-soft text-primary">
+          <ActiveIcon className="size-4" />
         </span>
         {collapsed ? null : (
           <>
@@ -74,7 +74,7 @@ export function AppSwitcher({
               </span>
               <span className="block truncate text-[11px] text-shell-muted">{active.tagline}</span>
             </span>
-            <ChevronDown className="size-4 shrink-0 text-shell-muted" />
+            <ChevronDown className="size-3.5 shrink-0 text-shell-muted" />
           </>
         )}
       </DropdownMenuTrigger>

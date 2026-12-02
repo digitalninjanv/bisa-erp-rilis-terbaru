@@ -52,7 +52,7 @@ export function RowMenu({
     const content = item.note ? (
       <span>
         {item.label}
-        <span className="block max-w-56 text-[10px] font-normal leading-3.5 text-muted-foreground">{item.note}</span>
+        <span className="block max-w-56 text-xs font-normal leading-4 text-muted-foreground">{item.note}</span>
       </span>
     ) : (
       item.label

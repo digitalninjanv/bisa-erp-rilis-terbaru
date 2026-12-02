@@ -9,6 +9,7 @@ import { createReturnAction } from "@/server/actions/pos";
 import { newUuid } from "@/lib/uuid";
 import { QtyInput } from "@/components/qty-input";
 import { useActionRunner } from "@/components/use-action-runner";
+import { NativeSelect } from "@/components/ui/native-select";
 
 const REASON_PRESETS = [
   "Kemasan rusak",
@@ -281,7 +282,7 @@ export function ReturnForm({
                     {Math.round((qty[line.saleLineId] ?? 0) * line.isi)} dipilih)
                   </span>
                 </p>
-                <select
+                <NativeSelect
                   multiple
                   value={serialSelections[line.saleLineId] ?? []}
                   onChange={(event) =>
@@ -301,7 +302,7 @@ export function ReturnForm({
                       {serial}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   Gunakan Ctrl/Cmd untuk memilih beberapa seri. Jumlah harus sama dengan qty
                   retur × isi kemasan.
@@ -327,7 +328,7 @@ export function ReturnForm({
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             Berlaku untuk seluruh barang pada retur ini. Pisahkan retur jika kondisi barang berbeda.
           </p>
-          <select
+          <NativeSelect
             aria-label="Kondisi dan penanganan barang"
             value={disposition}
             onChange={(event) => setDisposition(event.target.value as typeof disposition)}
@@ -335,7 +336,7 @@ export function ReturnForm({
           >
             <option value="sellable">Layak jual — kembalikan ke stok</option>
             <option value="write_off">Rusak / kedaluwarsa — tidak masuk stok, catat beban</option>
-          </select>
+          </NativeSelect>
         </div>
 
         <div className="border-t border-border pt-3">
@@ -377,8 +378,8 @@ export function ReturnForm({
           </p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <label className="space-y-1">
-              <span className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Jenis</span>
-              <select
+              <span className="text-xs font-semibold text-muted-foreground">Jenis</span>
+              <NativeSelect
                 value={type}
                 onChange={(event) => {
                   const next = event.target.value as "return" | "exchange";
@@ -391,11 +392,11 @@ export function ReturnForm({
               >
                 <option value="return">Retur dana</option>
                 <option value="exchange">Tukar barang</option>
-              </select>
+              </NativeSelect>
             </label>
             <label className="space-y-1">
-              <span className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Pengembalian</span>
-              <select
+              <span className="text-xs font-semibold text-muted-foreground">Pengembalian</span>
+              <NativeSelect
                 value={refundMethod}
                 onChange={(event) => setRefundMethod(event.target.value as typeof refundMethod)}
                 disabled={type === "exchange"}
@@ -412,7 +413,7 @@ export function ReturnForm({
                     <option value="store_credit">Kredit toko (kredit pelanggan)</option>
                   </>
                 )}
-              </select>
+              </NativeSelect>
             </label>
           </div>
           {tenders.length > 0 ? (

@@ -28,6 +28,7 @@ import { inputClass, labelClass, selectClass } from "@/components/akuntansi/fiel
 import { MoneyInput } from "@/components/money-input";
 import { DateField } from "@/components/date-field";
 import { EmptyState } from "@/components/blocks/empty-state";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export { ImportStatementDialog, ImportStatementForm } from "./bank-reconciliation/import-form";
 
@@ -130,7 +131,7 @@ function GroupedAccountSelect({
 }) {
   const groups = groupContraAccounts(accounts);
   return (
-    <select
+    <NativeSelect
       className={selectClass}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -145,7 +146,7 @@ function GroupedAccountSelect({
           ))}
         </optgroup>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 
@@ -452,7 +453,7 @@ export function StatementLinesTable({
                             <span className={labelClass}>
                               Baris jurnal pasangan (nominal sama persis)
                             </span>
-                            <select
+                            <NativeSelect
                               className={selectClass}
                               value={journalLineId}
                               onChange={(event) => setJournalLineId(event.target.value)}
@@ -468,7 +469,7 @@ export function StatementLinesTable({
                                   </option>
                                 ))
                               )}
-                            </select>
+                            </NativeSelect>
                           </label>
                           <button
                             type="button"

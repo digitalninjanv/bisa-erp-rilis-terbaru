@@ -75,16 +75,18 @@ export function renderReceiptHtml(data: ReceiptData): string {
   <title>Nota ${escapeHtml(data.saleNumber)}</title>
   <style>
     @page { size: ${pageWidthMm}mm 297mm; margin: 2mm; }
-    body { margin: 0; padding: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: ${fontSizePx}px; line-height: 1.32; color: #000; background: #fff; }
-    .print-doc { width: ${contentWidthMm}mm; max-width: 100%; margin: 0 auto; box-sizing: border-box; padding: 2px; }
+    body { margin: 0; padding: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: ${fontSizePx}px; line-height: 1.4; font-variant-numeric: tabular-nums; color: #000; background: #fff; }
+    .print-doc { width: ${contentWidthMm}mm; max-width: 100%; margin: 0 auto; box-sizing: border-box; padding: 2px 2px 5mm; }
     .text-center { text-align: center; }
-    .bold { font-weight: bold; }
-    .divider { border-top: 1px dashed #000; margin: 4px 0; }
-    .row { display: flex; justify-content: space-between; gap: 4px; }
-    .item { margin-bottom: 2px; }
-    .copy-banner { border-top: 2px double #000; border-bottom: 2px double #000; padding: 2px 0; margin: 4px 0; text-align: center; font-weight: bold; letter-spacing: 0.08em; }
-    .ref { text-align: right; word-break: break-all; }
-    .qr { display: flex; flex-direction: column; align-items: center; margin-top: 6px; }
+    .bold { font-weight: 700; }
+    .divider { border-top: 1px dashed #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+    .row > span:last-child { text-align: right; white-space: nowrap; }
+    .item { margin-bottom: 4px; }
+    .total-row { border-top: 2px solid #000; border-bottom: 1px solid #000; padding: 4px 0; margin: 4px 0; }
+    .copy-banner { border-top: 2px double #000; border-bottom: 2px double #000; padding: 3px 0; margin: 6px 0; text-align: center; font-weight: 700; letter-spacing: 0.06em; }
+    .ref { text-align: right; word-break: break-all; white-space: normal !important; }
+    .qr { display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
     .qr img { width: ${is58 ? 18 : 22}mm; height: auto; image-rendering: pixelated; }
   </style>
 </head>
@@ -117,7 +119,7 @@ export function renderReceiptHtml(data: ReceiptData): string {
     ${(data.discountTotal ?? 0) > 0 ? `<div class="row"><span>Diskon:</span><span>-${escapeHtml(formatIDR(data.discountTotal ?? 0))}</span></div>` : ""}
     ${showTax && (data.taxTotal ?? 0) > 0 ? `<div class="row"><span>PPN (termasuk):</span><span>${escapeHtml(formatIDR(data.taxTotal ?? 0))}</span></div>` : ""}
     ${(data.roundingAdjustment ?? 0) !== 0 ? `<div class="row"><span>Pembulatan:</span><span>${data.roundingAdjustment && data.roundingAdjustment > 0 ? "+" : "-"}${escapeHtml(formatIDR(Math.abs(data.roundingAdjustment ?? 0)))}</span></div>` : ""}
-    <div class="row bold" style="font-size: ${headerSizePx}px;"><span>TOTAL:</span><span>${escapeHtml(formatIDR(data.total))}</span></div>
+    <div class="row bold total-row" style="font-size: ${headerSizePx}px;"><span>TOTAL:</span><span>${escapeHtml(formatIDR(data.total))}</span></div>
     <div class="divider"></div>
     ${paymentsHtml}
     ${outstanding > 0 ? `<div class="row bold"><span>Sisa utang:</span><span>${escapeHtml(formatIDR(outstanding))}</span></div>` : ""}

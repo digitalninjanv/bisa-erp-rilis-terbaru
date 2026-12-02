@@ -471,7 +471,7 @@
 /* Print-template emphasis for the shared total bar (CT-20, D-18).
    The shell exposes the accent as --print-accent; only the modern
    template paints the bar, classic rules it, minimal hairlines it. */
-.print-doc--modern .print-total-bar {
+.paged-print.print-doc--modern .print-total-bar {
   background: var(--print-accent);
   color: #fff;
   padding: 4px 10px;
@@ -493,7 +493,7 @@
 .print-doc--corporate table thead tr {
   background: #f3f4f6;
 }
-.print-doc--corporate .print-total-bar {
+.paged-print.print-doc--corporate .print-total-bar {
   background: var(--print-accent);
   color: #fff;
   padding: 5px 8px;
@@ -566,32 +566,8 @@
   }
 }
 
-/* Validasi 2 (V-01): mode ciut sidebar. Kepala & kartu pengguna
-   sidebar adalah komponen server, jadi penyesuaian tampilannya pada
-   mode ikon diatur di sini lewat atribut data-collapsed pada <aside>
-   (SidebarFrame): teks perusahaan & identitas pengguna hilang, logo
-   dan avatar berpusat, padding menyempit mengikuti lebar 64px.
-   Nav & pengalih aplikasi adalah komponen klien dan mengurus
-   tampilannya sendiri lewat konteks. */
-.module-sidebar[data-collapsed="true"] .sb-head {
-  padding-inline: 0.375rem;
-}
-.module-sidebar[data-collapsed="true"] .sb-head-row {
-  justify-content: center;
-  padding-inline: 0;
-}
-.module-sidebar[data-collapsed="true"] .sb-head-text,
-.module-sidebar[data-collapsed="true"] .sb-user-text {
-  display: none;
-}
-.module-sidebar[data-collapsed="true"] .sb-user-card {
-  padding-inline: 0.5rem;
-}
-.module-sidebar[data-collapsed="true"] .sb-user-row {
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.5rem;
-}
+/* Mode ciut sidebar kini ditangani langsung oleh primitif ui/sidebar
+   melalui group/sidebar + group-data-[collapsed=true]/sidebar. */
 
 /* Print-only blocks (formal report heads, neutral empty-state lines):
    hidden on screen, shown on paper. */
@@ -812,10 +788,10 @@
 .pos-toolbar-control button[aria-pressed="true"] {
   border-color: #ffffff;
   background: #ffffff;
-  color: #064e3b;
+  color: var(--pos-command, #064e3b);
 }
 .pos-toolbar-control button[aria-pressed="true"] svg {
-  color: #064e3b;
+  color: var(--pos-command, #064e3b);
 }
 .pos-toolbar-control button svg {
   color: #ffffff;

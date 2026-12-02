@@ -29,9 +29,10 @@ export function PrintHeader({
   dateLabel?: string;
 }) {
   const style = PRINT_TEMPLATE_STYLES[settings.template];
+  const isReceipt = variant === "receipt";
   const nameStyle: CSSProperties = {
     fontFamily: headingFont(settings),
-    ...(style.accentHeading ? { color: settings.accentColor } : {}),
+    ...(!isReceipt && style.accentHeading ? { color: settings.accentColor } : {}),
     ...(settings.template === "minimal" ? { fontWeight: 600 } : {}),
   };
 
@@ -51,14 +52,14 @@ export function PrintHeader({
         />
       ) : (
         <p
-          className={`font-bold uppercase ${
-            variant === "receipt"
+          className={`font-bold ${
+            isReceipt
               ? style.dense
-                ? "text-[12px] tracking-wide"
-                : "text-[13px] tracking-wide"
+                ? "text-[13px] leading-tight"
+                : "text-[14px] leading-tight"
               : style.dense
-                ? "text-[13px] tracking-wide"
-                : "text-[15px] tracking-wide"
+                ? "text-[13px] uppercase tracking-wide"
+                : "text-[15px] uppercase tracking-wide"
           }`}
           style={nameStyle}
         >
@@ -67,20 +68,20 @@ export function PrintHeader({
       )}
       {branchName ? (
         <p
-          className={`mt-0.5 font-semibold uppercase tracking-wide ${
-            variant === "receipt" ? "text-[10px]" : "text-[11px]"
+          className={`mt-0.5 font-semibold ${
+            isReceipt ? "text-[11px]" : "text-[11px] uppercase tracking-wide"
           }`}
         >
           {branchName}
         </p>
       ) : null}
       {settings.template === "minimal" || style.dense ? (
-        address || phone || (variant === "document" && taxId) ? (
-          <p className={`mt-0.5 ${variant === "receipt" ? "text-[10px]" : "text-[11px]"}`}>
+        address || phone || (!isReceipt && taxId) ? (
+          <p className="mt-0.5 text-[11px]">
             {[
               address?.replace(/\s*\n\s*/g, ", "),
               phone ? `Telp. ${phone}` : null,
-              variant === "document" && taxId ? `NPWP ${taxId}` : null,
+              !isReceipt && taxId ? `NPWP ${taxId}` : null,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -89,14 +90,14 @@ export function PrintHeader({
       ) : (
         <>
           {address ? (
-            <p className={`mt-0.5 whitespace-pre-line ${variant === "receipt" ? "" : "text-[11px]"}`}>{address}</p>
+            <p className="mt-0.5 whitespace-pre-line text-[11px]">{address}</p>
           ) : null}
-          {phone ? <p className={variant === "receipt" ? "" : "text-[11px]"}>Telp. {phone}</p> : null}
-          {variant === "document" && taxId ? <p className="text-[11px]">NPWP {taxId}</p> : null}
+          {phone ? <p className="text-[11px]">Telp. {phone}</p> : null}
+          {!isReceipt && taxId ? <p className="text-[11px]">NPWP {taxId}</p> : null}
         </>
       )}
       {settings.headerText ? (
-        <p className="mt-1 whitespace-pre-line text-[11px] opacity-80">{settings.headerText}</p>
+        <p className={`mt-1 whitespace-pre-line text-[11px] ${isReceipt ? "" : "opacity-80"}`}>{settings.headerText}</p>
       ) : null}
     </>
   );

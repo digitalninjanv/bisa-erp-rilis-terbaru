@@ -166,7 +166,7 @@ export async function applySaleStockMovements(
   // POS-009: urutkan garis penjualan berdasarkan productId ASC untuk
   // memastikan urutan perolehan kunci fisik (stockOnHand / stockBatches)
   // seragam pada transaksi konkuren dan mencegah circular wait (deadlock).
-  const sortedLines = [...quote.lines].sort((a, b) => a.productId.localeCompare(b.productId));
+  const sortedLines = quote.lines.toSorted((a, b) => a.productId.localeCompare(b.productId));
   for (const line of sortedLines) {
     // Non-stock products (services) are sold without touching the stock
     // ledger; moving them would pile up negative on-hand balances for goods

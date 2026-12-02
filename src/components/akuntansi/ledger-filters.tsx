@@ -6,6 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { AccountCombobox } from "@/components/akuntansi/account-combobox";
 import { DateField } from "@/components/date-field";
 import { fieldClass, labelClass } from "@/components/blocks/field-classes";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type LedgerFilterAccount = {
   id: string;
@@ -167,7 +168,7 @@ export function LedgerFilters({
           </summary>
           <div className="mt-3 max-w-xs">
             <label className={labelClass} htmlFor="ledger-type">Tipe akun</label>
-            <select
+            <NativeSelect
               id="ledger-type"
               value={typeValue}
               onChange={(event) => {
@@ -187,7 +188,7 @@ export function LedgerFilters({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </details>
 

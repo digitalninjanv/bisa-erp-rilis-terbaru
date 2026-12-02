@@ -14,6 +14,7 @@ import { d, formatIDR } from "@/lib/money";
 import { WITHHOLDING_CORE_NOTE } from "@/lib/payment-settlement";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import { formatRate, type Bootstrap, type FormState } from "./form-state";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /** Kolom bidang isian per jenis transaksi (kolom kiri form). */
 export function KindFields(props: {
@@ -55,7 +56,7 @@ export function KindFields(props: {
           {form.kind === "expense" ? (
             <label className="block space-y-1">
               <span className={labelClass}>Mode pembayaran</span>
-              <select
+              <NativeSelect
                 value={form.expenseMode}
                 onChange={(event) => set("expenseMode", event.target.value as "cash" | "accrual")}
                 className={fieldClass}
@@ -65,7 +66,7 @@ export function KindFields(props: {
                 <option value="accrual" disabled={bootstrap.supplierOptions.length === 0}>
                   Terutang — belum dibayar (menjadi utang pemasok)
                 </option>
-              </select>
+              </NativeSelect>
             </label>
           ) : null}
 
@@ -74,7 +75,7 @@ export function KindFields(props: {
               {form.kind === "expense" && form.expenseMode === "accrual" ? (
                 <label className="space-y-1">
                   <span className={labelClass}>Terutang ke pemasok</span>
-                  <select
+                  <NativeSelect
                     value={form.expenseSupplierId}
                     onChange={(event) => set("expenseSupplierId", event.target.value)}
                     className={fieldClass}
@@ -86,7 +87,7 @@ export function KindFields(props: {
                         {supplier.code} · {supplier.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               ) : (
                 <label className="space-y-1">
@@ -131,7 +132,7 @@ export function KindFields(props: {
               {form.kind === "receive" || form.kind === "pay" ? (
                 <label className="space-y-1">
                   <span className={labelClass}>{form.kind === "receive" ? "Pelanggan" : "Pemasok"}</span>
-                  <select
+                  <NativeSelect
                     value={form.partyId}
                     onChange={(event) => set("partyId", event.target.value)}
                     className={fieldClass}
@@ -143,7 +144,7 @@ export function KindFields(props: {
                         {party.name} — sisa {formatIDR(party.totalOutstanding)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               ) : null}
             </div>
@@ -163,7 +164,7 @@ export function KindFields(props: {
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Pelanggan (opsional)</span>
-                <select
+                <NativeSelect
                   value={form.partyId}
                   onChange={(event) => set("partyId", event.target.value)}
                   className={fieldClass}
@@ -175,7 +176,7 @@ export function KindFields(props: {
                       {customer.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             </div>
           ) : null}
@@ -242,7 +243,7 @@ export function KindFields(props: {
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="space-y-1">
                   <span className={labelClass}>Jenis</span>
-                  <select
+                  <NativeSelect
                     value={form.withholdingType}
                     onChange={(event) => set("withholdingType", event.target.value)}
                     className={fieldClass}
@@ -250,7 +251,7 @@ export function KindFields(props: {
                   >
                     <option value="pph23">PPh 23</option>
                     <option value="pph42">PPh 4(2)</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1">
                   <span className={labelClass}>Tarif (%)</span>

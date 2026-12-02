@@ -12,15 +12,8 @@ import { updateImportRowAction } from "@/server/actions/import/rows";
 import { StatCard } from "@/components/blocks/stat-card";
 import { StatusSteps } from "@/components/blocks/document-page";
 import { useImportWizard } from "./import/use-import-wizard";
-import {
-  ImportCancelDialog,
-  ImportHistoryTable,
-  ImportMappingCard,
-  ImportProgressBar,
-  ImportRowsPager,
-  ImportUploadCard,
-  type ImportHistoryJob,
-} from "./import/wizard-shell";
+import { ImportCancelDialog, ImportHistoryTable, ImportMappingCard, ImportProgressBar, ImportRowsPager, ImportUploadCard, type ImportHistoryJob } from "./import/wizard-shell";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /**
  * A-26 Q6 (P-07/D-03): wizard impor produk — alur unggah→commit kini
@@ -318,7 +311,7 @@ export function ImportWizard({
                   Impor stok awal
                 </label>
                 {importStock && warehouses.length > 0 ? (
-                  <select
+                  <NativeSelect
                     value={warehouseId}
                     onChange={(event) => setWarehouseId(event.target.value)}
                     aria-label="Gudang bawaan untuk baris tanpa Gudang Saldo Awal"
@@ -327,10 +320,10 @@ export function ImportWizard({
                     {warehouses.map((row) => (
                       <option key={row.id} value={row.id}>{row.name}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 ) : null}
                 {importStock ? (
-                  <select
+                  <NativeSelect
                     value={stockMode}
                     onChange={(event) => setStockMode(event.target.value as "add" | "set")}
                     className="h-9 rounded border border-input bg-background px-1.5 text-[11px]"
@@ -340,7 +333,7 @@ export function ImportWizard({
                     <option value="set" disabled={Boolean(flow.mapping.openingWarehouse)}>
                       Setel ke qty impor
                     </option>
-                  </select>
+                  </NativeSelect>
                 ) : null}
                 {importStock ? (
                   <span className="flex items-center gap-1.5">
@@ -590,7 +583,7 @@ export function ImportWizard({
                             </span>
                           )}
                           {row.edited ? (
-                            <span className="ml-1.5 rounded bg-tone-amber-soft px-1 py-0.5 text-[10px] font-medium text-tone-amber">
+                            <span className="ml-1.5 rounded bg-tone-amber-soft px-1 py-0.5 text-xs font-medium text-tone-amber">
                               diubah
                             </span>
                           ) : null}
@@ -745,6 +738,7 @@ function MoneyCellInput({
   return (
     <div
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "Enter") (event.target as HTMLInputElement).blur();
       }}
       onBlur={() => {
@@ -791,6 +785,7 @@ function CellInput({
         if (draft !== initial) onSave(draft);
       }}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "Enter") (event.target as HTMLInputElement).blur();
       }}
       aria-label={ariaLabel}

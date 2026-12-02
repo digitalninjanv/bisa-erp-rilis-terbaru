@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { posAutoColumnCount } from "@/components/pos/pos-display";
+import { buildCustomPosTheme, contrastRatio, posAutoColumnCount, resolvePosActionTheme, resolvePosSurfaceTokens } from "@/components/pos/pos-display";
 
 /**
  * Regression visual/UX POS 2026-11-23.
@@ -210,5 +210,32 @@ describe("POS visual/UX — kolom katalog adaptif", () => {
 
   it("mempertahankan 2 kolom untuk layar sempit", () => {
     expect(posAutoColumnCount(390)).toBe(2);
+  });
+
+  it("tema kustom menurunkan palet kontras aman untuk warna terang sekalipun", () => {
+    const bright = buildCustomPosTheme("#facc15");
+    expect(bright.primary).not.toBe("#facc15");
+    expect(bright.foreground).toBe("#ffffff");
+    const resolved = resolvePosActionTheme({ actionTheme: "custom", customColor: "#0f766e" });
+    expect(resolved.primary).toBe("#0f766e");
+  });
+
+  it("latar & kartu produk kustom otomatis menyesuaikan warna teks kontras", () => {
+    const darkTokens = resolvePosSurfaceTokens({
+      surfacePreset: "custom",
+      customCanvasColor: "#0f172a",
+      customCardColor: "#1e293b",
+    }) as Record<string, string>;
+    expect(darkTokens["--pos-ink"]).toBe("#f8fafc");
+    expect(darkTokens["--pos-panel"]).toBe("#1e293b");
+
+    const lightTokens = resolvePosSurfaceTokens({
+      surfacePreset: "clean",
+      customCanvasColor: "#f1f5f9",
+      customCardColor: "#fef9c3",
+    }) as Record<string, string>;
+    expect(lightTokens["--pos-ink"]).toBe("#1c1917");
+    expect(lightTokens["--pos-panel"]).toBe("#fef9c3");
+    expect(contrastRatio(darkTokens["--pos-ink"], darkTokens["--pos-panel"])).toBeGreaterThanOrEqual(7);
   });
 });

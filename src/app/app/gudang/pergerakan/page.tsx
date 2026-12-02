@@ -17,6 +17,7 @@ import { Pagination } from "@/components/blocks/pagination";
 import { DataList, DataListToolbar, dataListFilterClass } from "@/components/blocks/data-list";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { DateRangeField } from "@/components/date-field";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Pergerakan stok" };
 export const dynamic = "force-dynamic";
@@ -97,17 +98,17 @@ export default async function MovementsPage({
                 : undefined
             }
           >
-            <select name="warehouse" defaultValue={params.warehouse ?? ""} className={dataListFilterClass} aria-label="Gudang">
+            <NativeSelect name="warehouse" defaultValue={params.warehouse ?? ""} className={dataListFilterClass} aria-label="Gudang">
               <option value="">Semua gudang</option>
               {data.warehouses.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
-            <select name="type" defaultValue={params.type ?? ""} className={dataListFilterClass} aria-label="Jenis">
+            </NativeSelect>
+            <NativeSelect name="type" defaultValue={params.type ?? ""} className={dataListFilterClass} aria-label="Jenis">
               {STOCK_MOVEMENT_TYPE_OPTIONS.map((row) => (
                 <option key={row.value} value={row.value}>{row.label}</option>
               ))}
-            </select>
+            </NativeSelect>
             <DateRangeField
               from={{ name: "from", defaultValue: params.from ?? "" }}
               to={{ name: "to", defaultValue: params.to ?? "" }}
@@ -149,7 +150,7 @@ export default async function MovementsPage({
                   <td className="num whitespace-nowrap text-[11px] text-muted-foreground">{formatDateTime(row.createdAt)}</td>
                   <td>
                     <p className="text-[12px] font-medium">{row.productName ?? "—"}</p>
-                    <p className="num text-[10px] text-muted-foreground">{row.sku}</p>
+                    <p className="num text-xs text-muted-foreground">{row.sku}</p>
                   </td>
                   <td className="text-[11px]">{row.warehouseName ?? "—"}</td>
                   <td className="text-[11px]">{stockMovementTypeLabel(row.movementType)}</td>
@@ -174,7 +175,7 @@ export default async function MovementsPage({
                       ? `${Number(row.qty) > 0 ? "+" : Number(row.qty) < 0 ? "-" : ""}${row.packagingInputLabel} (${formatQty(Math.abs(Number(row.qty)))}${row.unitName ? ` ${row.unitName}` : ""})`
                       : `${Number(row.qty) > 0 ? "+" : ""}${formatQty(row.qty)}`}
                     {row.countBreakdownLabel ? (
-                      <span className="block text-[10px] font-normal text-muted-foreground">
+                      <span className="block text-xs font-normal text-muted-foreground">
                         Hitungan: {row.countBreakdownLabel}
                       </span>
                     ) : null}

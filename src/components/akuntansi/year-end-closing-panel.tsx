@@ -12,6 +12,7 @@ import {
   reverseYearEndClosingAction,
 } from "@/server/actions/accounting/periode";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type ClosingPreview = {
   totalRevenue: number;
@@ -196,7 +197,7 @@ export function YearEndClosingPanel({
                 <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Akun laba ditahan
                 </span>
-                <select
+                <NativeSelect
                   value={retainedId}
                   onChange={(event) => setRetainedId(event.target.value)}
                   className="h-9 min-w-[240px] rounded-md border border-input bg-background px-2 text-[12px]"
@@ -204,7 +205,7 @@ export function YearEndClosingPanel({
                   {equityAccounts.map((row) => (
                     <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <button
                 type="button"

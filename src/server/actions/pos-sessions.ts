@@ -1,20 +1,57 @@
 "use server";
 
+import { desc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { withCompany } from "@/db/tenant";
+import { withCompany, withCompanyReadOnly } from "@/db/tenant";
+import { cashMovements } from "@/db/schema";
 import { AppError, guard } from "@/lib/errors";
 import { parseInput } from "@/lib/action-validation";
-import { requirePermissionInModule } from "@/lib/session";
+import { requirePermission, requirePermissionInModule } from "@/lib/session";
 import { toDb } from "@/lib/money";
 import {
   cashDrawerMovement,
   closeCashSession,
+  getOpenCashSession,
   issueSessionCloseToken,
   openCashSession,
   previewCashSession,
   verifySessionCloseToken,
 } from "@/server/pos";
+
+export async function getCurrentSessionSummaryAction() {
+  return guard(async () => {
+    const ctx = await requirePermission("pos.sell");
+    return withCompanyReadOnly(ctx.company.id, async (tx) => {
+      const session = await getOpenCashSession(tx, ctx.company.id, ctx.user.id);
+      if (!session) return { session: null, movements: [] };
+      const movements = await tx
+        .select({
+          id: cashMovements.id,
+          type: cashMovements.type,
+          amount: cashMovements.amount,
+          notes: cashMovements.notes,
+          createdAt: cashMovements.createdAt,
+        })
+        .from(cashMovements)
+        .where(eq(cashMovements.sessionId, session.id))
+        .orderBy(desc(cashMovements.createdAt))
+        .limit(15);
+      return {
+        session: {
+          id: session.id,
+          openingCash: session.openingCash,
+          openedAt: session.openedAt.toISOString(),
+          branchName: session.branchName ?? null,
+        },
+        movements: movements.map((m) => ({
+          ...m,
+          createdAt: m.createdAt.toISOString(),
+        })),
+      };
+    });
+  });
+}
 
 export async function openSessionAction(input: {
   openingCash: string | number;

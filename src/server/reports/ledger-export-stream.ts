@@ -47,14 +47,10 @@ export async function createLedgerCsvExport(
   let requestedChunks = 0;
   let demandWaiter: (() => void) | null = null;
   let readySettled = false;
-  let resolveReady!: (value: { accountCode: string } | null) => void;
-  let rejectReady!: (error: unknown) => void;
   let streamTask: Promise<void> | undefined;
 
-  const ready = new Promise<{ accountCode: string } | null>((resolve, reject) => {
-    resolveReady = resolve;
-    rejectReady = reject;
-  });
+  const { promise: ready, resolve: resolveReady, reject: rejectReady } =
+    Promise.withResolvers<{ accountCode: string } | null>();
   const settleReady = (value: { accountCode: string } | null) => {
     if (readySettled) return;
     readySettled = true;

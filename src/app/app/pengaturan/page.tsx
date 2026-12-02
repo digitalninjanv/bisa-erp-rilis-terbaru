@@ -269,7 +269,7 @@ export default async function SettingsPage({
                         <td className="text-[12px] font-medium">
                           {row.name}
                           {row.feeEnabled ? (
-                            <span className="block text-[10px] font-normal text-muted-foreground">
+                            <span className="block text-xs font-normal text-muted-foreground">
                               Fee {row.feeType === "percent" ? `${row.feeValue}%` : `Rp${Number(row.feeValue).toLocaleString("id-ID")}`} / transaksi
                             </span>
                           ) : null}
@@ -279,7 +279,7 @@ export default async function SettingsPage({
                         <td className="max-w-[280px] truncate text-[11px] text-muted-foreground">{row.instructions ?? "—"}</td>
                         <td className="num text-[11px]">{row.sortOrder}</td>
                         <td>
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${row.isActive ? "bg-tone-green-soft text-tone-green" : "bg-muted text-muted-foreground"}`}>
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.isActive ? "bg-tone-green-soft text-tone-green" : "bg-muted text-muted-foreground"}`}>
                             {row.isActive ? "Aktif" : "Nonaktif"}
                           </span>
                         </td>
@@ -367,7 +367,7 @@ export default async function SettingsPage({
                       <td className="text-[11px] capitalize">{row.type}</td>
                       <td className="text-[11px]">{data.branches.find((b) => b.id === row.branchId)?.name ?? "—"}</td>
                       <td>
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${row.isActive ? "bg-tone-green-soft text-tone-green" : "bg-muted text-muted-foreground"}`}>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.isActive ? "bg-tone-green-soft text-tone-green" : "bg-muted text-muted-foreground"}`}>
                           {row.isActive ? "Aktif" : "Nonaktif"}
                         </span>
                       </td>
@@ -419,7 +419,7 @@ export default async function SettingsPage({
                       <td className="num text-[11px]">{row.phone ?? "—"}</td>
                       <td className="max-w-[220px] truncate text-[11px] text-muted-foreground">{row.address ?? "—"}</td>
                       <td>
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${row.isActive ? "bg-tone-green-soft text-tone-green" : "bg-muted text-muted-foreground"}`}>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.isActive ? "bg-tone-green-soft text-tone-green" : "bg-muted text-muted-foreground"}`}>
                           {row.isActive ? "Aktif" : "Nonaktif"}
                         </span>
                       </td>
@@ -461,7 +461,7 @@ export default async function SettingsPage({
               <div className="flex items-center gap-2">
                 <h2 className="text-[13px] font-semibold">Kebijakan Stok Minus Gudang</h2>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                     settings.allowNegativeStock
                       ? "bg-tone-yellow-soft text-tone-yellow"
                       : "bg-tone-green-soft text-tone-green"

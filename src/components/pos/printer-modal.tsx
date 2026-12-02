@@ -42,6 +42,7 @@ import { toast } from "sonner";
 import { getDesktopPrintBridge, type DesktopPrinterConfig } from "@/lib/pos/desktop-print";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export function PrinterStatusButton({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -557,7 +558,7 @@ export function PrinterConfigModal({ onClose }: { onClose: () => void }) {
                 {/* Kecepatan Serial (COM/SPP) */}
                 <div className="flex items-center justify-between gap-2 text-[12px]">
                   <span className="text-muted-foreground">Baud Rate Serial / COM</span>
-                  <select
+                  <NativeSelect
                     value={prefs.serialBaudRate ?? 9600}
                     onChange={(event) => updateBaudRate(Number(event.target.value) as SerialBaudRate)}
                     aria-label="Baud Rate Serial"
@@ -568,7 +569,7 @@ export function PrinterConfigModal({ onClose }: { onClose: () => void }) {
                         {rate} bps
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
 
               </div>

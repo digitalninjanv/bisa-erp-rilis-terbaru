@@ -16,6 +16,7 @@ import { formatIDR } from "@/lib/money";
 import { DateField } from "@/components/date-field";
 import { MoneyInput } from "@/components/money-input";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /* Terminasi & pembayaran akhir (§6G)                                  */
 /* ------------------------------------------------------------------ */
@@ -292,11 +293,11 @@ export function TerminationPanel({
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Alasan</span>
-          <select value={terminationReason} onChange={(event) => setTerminationReason(event.target.value)} className={fieldClass}>
+          <NativeSelect value={terminationReason} onChange={(event) => setTerminationReason(event.target.value)} className={fieldClass}>
             {reasons.map((reason) => (
               <option key={reason.code} value={reason.code}>{reason.label}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="min-w-44 flex-1 space-y-1">
           <span className={labelClass}>Catatan</span>

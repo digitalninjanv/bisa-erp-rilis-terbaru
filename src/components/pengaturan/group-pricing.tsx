@@ -18,6 +18,7 @@ import { PercentInput } from "@/components/percent-input";
 import { useSettingsSection } from "@/components/blocks/settings-layout";
 import { requireFilled, runActionResult, useActionRunner } from "@/components/use-action-runner";
 import { clearGroupProductPricesAction, deleteCustomerGroupAction, saveCustomerGroupAction, saveGroupProductPriceAction } from "@/server/actions/settings/kelompok-harga";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type GroupRecord = {
   id: string;
@@ -158,7 +159,7 @@ export function CustomerGroupManager({
                     <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">Nonaktif</span>
                   ) : null}
                 </p>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {group.productCount} produk beraturan · pembulatan {group.roundingStep === 0 ? "tanpa" : group.roundingStep.toLocaleString("id-ID")}
                   {group.roundingStep > 0
                     ? ` ${group.roundingDirection === "down" ? "ke bawah" : group.roundingDirection === "up" ? "ke atas" : "terdekat"}`
@@ -228,7 +229,7 @@ export function CustomerGroupManager({
                 />
               </Field>
               <Field label="Kelipatan harga">
-                <select
+                <NativeSelect
                   value={form.roundingStep}
                   onChange={(event) => setForm({ ...form, roundingStep: Number(event.target.value) })}
                   className={fieldClass}
@@ -238,10 +239,10 @@ export function CustomerGroupManager({
                       {step === 0 ? "Tanpa pembulatan" : `Rp ${step.toLocaleString("id-ID")}`}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Arah pembulatan">
-                <select
+                <NativeSelect
                   value={form.roundingDirection}
                   onChange={(event) => setForm({ ...form, roundingDirection: event.target.value as RoundDirection })}
                   className={fieldClass}
@@ -249,10 +250,10 @@ export function CustomerGroupManager({
                   {DIRECTIONS.map((row) => (
                     <option key={row.value} value={row.value}>{row.label}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Akun diskon penjualan">
-                <select
+                <NativeSelect
                   value={form.discountAccountId}
                   onChange={(event) => setForm({ ...form, discountAccountId: event.target.value })}
                   className={fieldClass}
@@ -261,7 +262,7 @@ export function CustomerGroupManager({
                   {accounts.map((row) => (
                     <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <label className="flex items-end gap-2 pb-1 text-[12px]">
                 <input
@@ -443,14 +444,14 @@ export function GroupPriceTable({
                 <tr key={row.id}>
                   <td>
                     <p className="text-[12px] font-medium">{row.name}</p>
-                    <p className="num text-[10px] text-muted-foreground">
+                    <p className="num text-xs text-muted-foreground">
                       {row.sku}
                       {row.categoryName ? ` · ${row.categoryName}` : ""}
                     </p>
                   </td>
                   <td className="num text-right text-[12px]">{formatIDR(row.salePrice)}</td>
                   <td>
-                    <select
+                    <NativeSelect
                       value={ruleType}
                       onChange={(event) =>
                         setRow(row.id, event.target.value as "normal" | "percent" | "fixed", value)
@@ -461,7 +462,7 @@ export function GroupPriceTable({
                       <option value="normal">Normal</option>
                       <option value="percent">Diskon %</option>
                       <option value="fixed">Harga tetap</option>
-                    </select>
+                    </NativeSelect>
                   </td>
                   <td className="text-right">
                     {ruleType === "normal" ? (
@@ -491,7 +492,7 @@ export function GroupPriceTable({
                   </td>
                   <td className="text-right">
                     {dirty ? (
-                      <span className="inline-flex items-center gap-1.5 text-[10px] font-medium">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
                         <span aria-hidden className="size-1.5 rounded-full bg-tone-amber" />
                         Berubah
                       </span>

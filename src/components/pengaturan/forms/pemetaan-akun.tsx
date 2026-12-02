@@ -14,6 +14,7 @@ import { saveMappingAction } from "@/server/actions/accounting/akun-pemetaan";
 import { useSettingsSection } from "@/components/blocks/settings-layout";
 import { MAPPING_DESCRIPTIONS, MAPPING_GROUPS, MAPPING_LABELS } from "@/lib/account-mappings";
 import type { Account } from "./shared";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /**
  * A-24 T4: label & grup pemetaan akun kini hidup di
@@ -103,7 +104,7 @@ export function MappingEditor({
       <div className="divide-y divide-border/70">
         {MAPPING_GROUPS.map((group) => (
           <div key={group.title}>
-            <p className="bg-muted/40 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="bg-muted/40 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {group.title}
             </p>
             <div className="divide-y divide-border/50">
@@ -119,7 +120,7 @@ export function MappingEditor({
                       </span>
                     ) : null}
                   </span>
-                  <select
+                  <NativeSelect
                     value={values[key] ?? ""}
                     onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))}
                     className="field-control h-9 min-w-[220px] rounded border border-input bg-background px-1.5 text-[11px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
@@ -128,7 +129,7 @@ export function MappingEditor({
                     {accounts.map((row) => (
                       <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               ))}
             </div>

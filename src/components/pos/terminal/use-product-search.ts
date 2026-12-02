@@ -84,6 +84,20 @@ export function useProductSearch(params: {
 
   const searchSeq = useRef(0);
   const initialCatalog = useRef(true);
+  // Cache hasil kisi produk per (gudang, kategori, kata cari, halaman) agar
+  // perpindahan kategori/halaman bolak-balik terasa 0ms seperti aplikasi native.
+  const catalogCacheRef = useRef<Map<string, { items: ProductOption[]; ts: number }>>(new Map());
+  const cacheKeyFor = (warehouse: string, category: string, term: string, pageNum: number) =>
+    `${warehouse}::${category}::${term}::${pageNum}`;
+
+  useEffect(() => {
+    if (catalogCacheRef.current.size === 0 && initialProducts.length > 0) {
+      catalogCacheRef.current.set(cacheKeyFor(initialWarehouse, "", "", 1), {
+        items: initialProducts,
+        ts: Date.now(),
+      });
+    }
+  }, [initialProducts, initialWarehouse]);
 
   // POS-SRCH-01: pencarian menilai stok dari gudang yang sedang dipilih
   // kasir (sama seperti quote/checkout), bukan gudang default.
@@ -105,6 +119,16 @@ export function useProductSearch(params: {
         return [];
       }
       const mapped = result.data.map(productOption);
+      if (updateCatalog) {
+        const key = cacheKeyFor(selectedWarehouse, categoryId, term, pageNum);
+        const store = catalogCacheRef.current;
+        if (store.has(key)) store.delete(key);
+        store.set(key, { items: mapped, ts: Date.now() });
+        if (store.size > 40) {
+          const oldestKey = store.keys().next().value;
+          if (oldestKey !== undefined) store.delete(oldestKey);
+        }
+      }
       if (seq !== null && seq === searchSeq.current) {
         setResults(mapped);
         setResultsFor({ term, warehouse: selectedWarehouse, category: categoryId });
@@ -123,6 +147,19 @@ export function useProductSearch(params: {
   // "Mencari produk…" menggantung — state sibuk selalu dipulihkan.
   const searchProducts = useCallback(
     async (term: string, pageNum: number) => {
+      const key = cacheKeyFor(selectedWarehouse, selectedCategory, term, pageNum);
+      const cached = catalogCacheRef.current.get(key);
+      const age = cached ? Date.now() - cached.ts : Infinity;
+      if (cached && age < 30_000) {
+        setResults(cached.items);
+        setResultsFor({ term, warehouse: selectedWarehouse, category: selectedCategory });
+        setPage(pageNum);
+        setPageFull(cached.items.length >= PRODUCT_PAGE_SIZE);
+        if (age > 5_000) {
+          void runSearch(term, pageNum).catch(() => undefined);
+        }
+        return;
+      }
       setSearching(true);
       try {
         await runSearch(term, pageNum);
@@ -132,7 +169,7 @@ export function useProductSearch(params: {
         setSearching(false);
       }
     },
-    [runSearch],
+    [runSearch, selectedWarehouse, selectedCategory],
   );
 
 // POS-SCAN-01: scanner mengirim kode + Enter jauh lebih cepat daripada

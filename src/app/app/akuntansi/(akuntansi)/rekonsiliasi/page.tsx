@@ -29,6 +29,7 @@ import {
 } from "@/components/akuntansi/bank-reconciliation-panel";
 import { ImportStatementActions } from "@/components/akuntansi/bank-reconciliation/import-actions";
 import { cn } from "@/lib/utils";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Rekonsiliasi bank" };
 export const dynamic = "force-dynamic";
@@ -202,7 +203,7 @@ export default async function RekonsiliasiPage({
         <AutoFilterForm action="/app/akuntansi/rekonsiliasi" className="flex flex-wrap items-end gap-2">
           <label className="space-y-1">
             <span className={labelClass}>Akun kas/bank</span>
-            <select
+            <NativeSelect
               name="accountId"
               defaultValue={accountId}
               className="h-9 rounded-md border border-input bg-background px-2 text-[12px]"
@@ -212,7 +213,7 @@ export default async function RekonsiliasiPage({
                   {row.code} — {row.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <button
             type="submit"

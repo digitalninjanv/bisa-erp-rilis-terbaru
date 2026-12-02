@@ -31,6 +31,7 @@ import { DateField } from "@/components/date-field";
 import { fieldClass } from "@/components/blocks/field-classes";
 import { Field } from "@/components/blocks/field";
 import { OpnameAiScanButton } from "@/components/gudang/opname-ai-button";
+import { NativeSelect } from "@/components/ui/native-select";
 type Row = OpnameCountRow;
 type CountFilter = OpnameCountFilter;
 const COUNT_PAGE_SIZE = 50;
@@ -603,7 +604,7 @@ export function OpnameForm({
       if (countFilter === "uncounted") return !counted;
       return true;
     });
-    return [...filtered].sort(byProductName);
+    return filtered.toSorted(byProductName);
   }, [rows, countFilter]);
 
   const countPageCount = Math.max(1, Math.ceil(visibleRows.length / COUNT_PAGE_SIZE));
@@ -638,7 +639,7 @@ export function OpnameForm({
       <div className="space-y-3 p-4">
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_150px_minmax(0,1fr)_minmax(0,1fr)]">
           <Field label="Gudang" required>
-            <select
+            <NativeSelect
               value={warehouseId}
               onChange={(event) => {
                 resetCountSession();
@@ -650,21 +651,21 @@ export function OpnameForm({
               {warehouses.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Tanggal" required>
             {/* A-25 U3: DateField bersama (dd/mm/yyyy selalu). */}
             <DateField value={date} onChange={setDate} aria-label="Tanggal opname" />
           </Field>
           <Field label="Cakupan" required>
-            <select
+            <NativeSelect
               value={scope}
               onChange={(event) => setScope(event.target.value as OpnameScope)}
               className={fieldClass}
             >
               <option value="full">Full opname</option>
               <option value="cycle">Cycle count</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Catatan">
             <input

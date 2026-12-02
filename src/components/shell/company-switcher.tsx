@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Building2, ChevronsUpDown } from "lucide-react";
 import { toast } from "sonner";
 import { switchCompanyAction } from "@/server/actions/company";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /**
  * Active-company indicator in the app shell. With a single membership
@@ -50,7 +51,7 @@ export function CompanySwitcher({
   return (
     <div className="relative flex min-w-0 items-center">
       <Building2 className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground" />
-      <select
+      <NativeSelect
         aria-label="Ganti perusahaan"
         value={activeId}
         disabled={busy}
@@ -62,7 +63,7 @@ export function CompanySwitcher({
             {row.name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       <ChevronsUpDown className="pointer-events-none absolute right-1.5 size-3.5 text-muted-foreground" />
     </div>
   );

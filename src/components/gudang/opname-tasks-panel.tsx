@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { labelClass, fieldClass } from "@/components/blocks/field-classes";
 import { DateField } from "@/components/date-field";
 import { formatDate } from "@/lib/format";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type OpnameTaskView = {
   id: string;
@@ -163,28 +164,28 @@ export function OpnameTasksPanel({
         >
           <label className="space-y-1">
             <span className={labelClass}>Gudang</span>
-            <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
+            <NativeSelect value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
               {warehouses.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className={labelClass}>Cakupan kategori (opsional)</span>
-            <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={fieldClass}>
+            <NativeSelect value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={fieldClass}>
               <option value="">Seluruh gudang</option>
               {categories.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className={labelClass}>Penanggung jawab</span>
-            <select value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)} className={fieldClass}>
+            <NativeSelect value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)} className={fieldClass}>
               {assignees.map((row) => (
                 <option key={row.userId} value={row.userId}>{row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className={labelClass}>Target selesai (opsional)</span>
@@ -226,7 +227,7 @@ export function OpnameTasksPanel({
                     {task.warehouseName}
                     {task.categoryName ? ` · ${task.categoryName}` : " · seluruh gudang"}
                     {mine ? (
-                      <span className="ml-1.5 rounded-full bg-tone-amber-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-amber">
+                      <span className="ml-1.5 rounded-full bg-tone-amber-soft px-1.5 py-0.5 text-xs font-semibold text-tone-amber">
                         Tugas saya
                       </span>
                     ) : null}
@@ -293,7 +294,7 @@ export function OpnameTasksPanel({
             {closedTasks.map((task) => (
               <li key={task.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-muted-foreground">
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                  className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
                     task.status === "done"
                       ? "bg-tone-green-soft text-tone-green"
                       : "bg-muted text-muted-foreground"

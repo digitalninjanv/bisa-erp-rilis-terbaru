@@ -225,7 +225,7 @@ export default async function WarehouseDashboard({
                         <Link href={`/app/gudang/produk/${row.productId}`} className="text-[12px] font-medium hover:underline">
                           {row.productName}
                         </Link>
-                        <p className="num text-[10px] text-muted-foreground">{row.productSku}</p>
+                        <p className="num text-xs text-muted-foreground">{row.productSku}</p>
                       </td>
                       <td className="text-[11px]">{row.warehouseName}</td>
                       <td className="num text-[11px] font-medium">{row.batchNumber ?? "Tanpa batch"}</td>
@@ -233,7 +233,7 @@ export default async function WarehouseDashboard({
                       <td className="num text-right font-medium">{formatQty(row.qty)}</td>
                       <td>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                             expired ? "bg-tone-red-soft text-destructive" : "bg-tone-amber-soft text-tone-amber"
                           }`}
                         >
@@ -331,7 +331,7 @@ export default async function WarehouseDashboard({
                                 <span className="text-[11px] text-muted-foreground">Tanpa dokumen asal</span>
                               )}
                               {group.rows.length > 1 ? (
-                                <span className="text-[10px] text-muted-foreground">{group.rows.length} baris</span>
+                                <span className="text-xs text-muted-foreground">{group.rows.length} baris</span>
                               ) : null}
                             </span>
                           </td>
@@ -340,7 +340,7 @@ export default async function WarehouseDashboard({
                           <tr key={row.id}>
                             <td>
                               <p className="text-[12px] font-medium">{row.productName ?? "—"}</p>
-                              <p className="num text-[10px] text-muted-foreground">{row.sku}</p>
+                              <p className="num text-xs text-muted-foreground">{row.sku}</p>
                             </td>
                             <td className="text-[11px]">{row.warehouseName ?? "—"}</td>
                             <td className="text-[11px]">{stockMovementTypeLabel(row.movementType)}</td>
@@ -369,10 +369,10 @@ export default async function WarehouseDashboard({
                 <li key={row.id} className="flex items-center justify-between px-4 py-2.5">
                   <div>
                     <p className="text-[12px] font-medium">{row.name}</p>
-                    <p className="num text-[10px] text-muted-foreground">{row.code} · {row.type}</p>
+                    <p className="num text-xs text-muted-foreground">{row.code} · {row.type}</p>
                   </div>
                   {row.isDefault ? (
-                    <span className="rounded-full bg-tone-green-soft px-2 py-0.5 text-[10px] font-semibold text-tone-green">Utama</span>
+                    <span className="rounded-full bg-tone-green-soft px-2 py-0.5 text-xs font-semibold text-tone-green">Utama</span>
                   ) : null}
                 </li>
               ))}
@@ -394,7 +394,7 @@ export default async function WarehouseDashboard({
                   <li key={doc.id} className="flex items-center justify-between px-4 py-2">
                     <div>
                       <p className="num text-[11px] font-medium">{doc.number}</p>
-                      <p className="text-[10px] text-muted-foreground">{doc.kind} · {formatDate(doc.date)}</p>
+                      <p className="text-xs text-muted-foreground">{doc.kind} · {formatDate(doc.date)}</p>
                     </div>
                     <span className="num text-[11px] font-medium">
                       {canSeeCost ? formatIDR(doc.total) : "—"}

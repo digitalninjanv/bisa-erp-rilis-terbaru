@@ -53,6 +53,7 @@ export function PaymentDialog({
       }
       return;
     }
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "F9" || (event.key === "Enter" && cashActive)) {
       const target = event.target as HTMLElement | null;
       if (event.key === "Enter" && (target?.tagName === "BUTTON" || target?.tagName === "A")) return;

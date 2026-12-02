@@ -4,12 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  ChevronDown,
-  X,
-} from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { MODULES, groupNavItems, navGroupId, resolveActiveNavItem, type ModuleKey, type NavItem } from "@/lib/modules";
 import { useSidebarCollapsed } from "@/components/shell/sidebar-frame";
+import { NavMenuLink, type NavBadge, type NavBadges } from "@/components/shell/nav-menu-link";
+import {
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenuBadge,
+  sidebarMenuButtonVariants,
+} from "@/components/ui/sidebar";
 import {
   Tooltip,
   TooltipContent,
@@ -18,30 +23,21 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useCurrentHash } from "@/components/shell/use-current-hash";
+import { useSidebarGroupExpansion } from "@/components/shell/use-sidebar-groups";
 
-/**
- * A-25 U1: lencana antrean di item menu — jumlah pekerjaan menunggu
- * per href, dihitung cangkang dari fungsi baca modul pemilik yang
- * sudah ada (lihat `computeNavBadges` di module-shell). Nada mengikuti
- * ARAH-DESAIN-A25 §2.5: amber = jatuh tempo, red = menunggu keputusan.
- */
-export type NavBadge = { count: number; tone?: "amber" | "red" };
-export type NavBadges = Record<string, NavBadge>;
+export type { NavBadge, NavBadges };
 
 type RailFlyout = { groupId: string; top: number };
 
+function hashFromHref(href: string): string {
+  const part = href.split("#")[1];
+  return part ? `#${part}` : "";
+}
+
 /**
  * Nav sidebar bersama. Pemakaian modul (bawaan): `moduleKey` +
- * `permissions` — perilaku persis seperti semula. Pemakaian
- * non-modul (A-24 T1, SIS-11 — cangkang Pengaturan): teruskan
- * `items` yang sudah tersaring + `activeHref` eksplisit bila
- * keaktifan tidak bisa diturunkan dari pathname (item berbasis
- * ?tab=).
- *
- * Warna item memakai token --shell-* (A-25 U1): di dalam lingkup
- * .theme-erp (semua cangkang modul sejak A-25 U8, termasuk POS)
- * token menjadi gaya terang; nilai :root lama hanya menjadi bawaan
- * permukaan tanpa kelas tema.
+ * `permissions`. Pemakaian non-modul (cangkang Pengaturan): teruskan
+ * `items` tersaring + `activeHref` eksplisit.
  */
 export function SidebarNav({
   moduleKey,
@@ -56,7 +52,6 @@ export function SidebarNav({
   items?: NavItem[];
   activeHref?: string | null;
   badges?: NavBadges;
-  /** Modul berkelompok: daftar penuh saat terbuka, rail ikon + flyout saat diciutkan. */
   rail?: boolean;
 }) {
   const pathname = usePathname();
@@ -67,7 +62,6 @@ export function SidebarNav({
   const items = permissions
     ? source.filter((item) => !item.permission || permissions.includes(item.permission))
     : source;
-  // Menu ditampilkan dalam kelompok kerja pada sidebar modul dan Pengaturan.
   const groups = groupNavItems(items);
   const grouped = groups.some((entry) => entry.group !== null);
 
@@ -76,24 +70,8 @@ export function SidebarNav({
   const activeGroup = activeItem?.group ?? null;
   const activeGroupEntry = groups.find((entry) => entry.group === activeGroup);
   const activeGroupKey = activeGroupEntry ? navGroupId(activeGroupEntry) : null;
-  const routeKey = `${pathname}${activeHref ?? ""}`;
-  const [manualOpenGroups, setManualOpenGroups] = useState<{ route: string; ids: string[] }>({ route: "", ids: [] });
-  const isGroupExpanded = (id: string) =>
-    id === activeGroupKey || (manualOpenGroups.route === routeKey && manualOpenGroups.ids.includes(id));
-  const toggleGroup = (id: string) => {
-    if (id === activeGroupKey) return;
-    setManualOpenGroups((current) => {
-      const ids = current.route === routeKey ? current.ids : [];
-      return {
-        route: routeKey,
-        ids: ids.includes(id) ? ids.filter((entry) => entry !== id) : [...ids, id],
-      };
-    });
-  };
+  const { isGroupExpanded, toggleGroup } = useSidebarGroupExpansion(activeGroupKey);
 
-  // Rail: panel flyout untuk kelompok yang diklik. Posisi dihitung
-  // dari tombol agar panel tidak menutupi rail; ditutup oleh klik
-  // luar (overlay), Escape, atau perpindahan halaman.
   const [flyout, setFlyout] = useState<RailFlyout | null>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
   const flyoutTriggerRef = useRef<HTMLButtonElement>(null);
@@ -124,12 +102,7 @@ export function SidebarNav({
     const Icon = item.icon;
     const active = isItemActive(item);
     const badge = badges?.[item.href];
-    const badgeLabel = badge && badge.count > 99 ? "99+" : badge?.count;
 
-    // Validasi 2 (V-01): mode ringkas — ikon-saja setinggi 44px
-    // (V-05), label menjadi tooltip sisi kanan + aria-label, lencana
-    // antrean menyusut menjadi angka kecil menempel sudut ikon agar
-    // hitungan menunggu tetap terlihat tanpa label.
     if (collapsed) {
       return (
         <Tooltip key={item.href}>
@@ -137,29 +110,21 @@ export function SidebarNav({
             render={
               <Link
                 href={item.href}
-                onClick={() => setHash(item.href.split("#")[1] ? `#${item.href.split("#")[1]}` : "")}
+                onClick={() => setHash(hashFromHref(item.href))}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative flex h-11 items-center justify-center rounded-md text-shell-item transition-colors hover:bg-shell-hover hover:text-shell-hover-foreground",
-                  active &&
-                    "bg-shell-active font-medium text-shell-active-foreground shadow-[inset_2px_0_0_var(--shell-active-bar)]",
-                )}
+                className={sidebarMenuButtonVariants({ variant: "collapsed", active })}
               />
             }
           >
-            <Icon className="size-5 shrink-0 opacity-80" />
+            <Icon
+              className={cn(
+                "size-5 shrink-0",
+                active ? "text-shell-active-foreground" : "text-shell-muted group-hover:text-shell-hover-foreground",
+              )}
+            />
             {badge && badge.count > 0 ? (
-              <span
-                className={cn(
-                  "num absolute right-0.5 top-0.5 shrink-0 rounded-full px-1 text-[11px] font-semibold leading-[16px]",
-                  badge.tone === "amber"
-                    ? "bg-tone-amber-soft text-tone-amber"
-                    : "bg-tone-red-soft text-tone-red",
-                )}
-              >
-                {badgeLabel}
-              </span>
+              <SidebarMenuBadge count={badge.count} tone={badge.tone} placement="corner" />
             ) : null}
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={8}>
@@ -173,32 +138,13 @@ export function SidebarNav({
     }
 
     return (
-      <Link
+      <NavMenuLink
         key={item.href}
-        href={item.href}
-        onClick={() => setHash(item.href.split("#")[1] ? `#${item.href.split("#")[1]}` : "")}
-        aria-current={active ? "page" : undefined}
-        className={cn(
-          "flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] text-shell-item transition-colors hover:bg-shell-hover hover:text-shell-hover-foreground",
-          active &&
-            "bg-shell-active font-medium text-shell-active-foreground shadow-[inset_2px_0_0_var(--shell-active-bar)]",
-        )}
-      >
-        <Icon className="size-4 shrink-0 opacity-80" />
-        <span className="truncate">{item.label}</span>
-        {badge && badge.count > 0 ? (
-          <span
-            className={cn(
-              "num ml-auto shrink-0 rounded-full px-1.5 py-px text-[11px] font-semibold leading-4",
-              badge.tone === "amber"
-                ? "bg-tone-amber-soft text-tone-amber"
-                : "bg-tone-red-soft text-tone-red",
-            )}
-          >
-            {badgeLabel}
-          </span>
-        ) : null}
-      </Link>
+        item={item}
+        active={active}
+        badge={badge}
+        onNavigate={() => setHash(hashFromHref(item.href))}
+      />
     );
   };
 
@@ -207,13 +153,11 @@ export function SidebarNav({
     : undefined;
 
   const railBody = (
-    <div className="flex flex-col items-center gap-1 px-3 py-2">
+    <div className="flex flex-col items-center gap-1 px-2 py-2">
       {groups.map((entry) => {
         if (!entry.group) {
-          // Item tanpa kelompok (mis. Impor data di Gudang) tetap
-          // menjadi tombol ikon langsung di rail.
           return (
-            <div key={`rail-${entry.items[0]?.href}`} className="flex flex-col items-center gap-1">
+            <div key={`rail-${entry.items[0]?.href}`} className="flex w-full flex-col items-center gap-1">
               {entry.items.map(renderItem)}
             </div>
           );
@@ -238,9 +182,9 @@ export function SidebarNav({
                   aria-label={group}
                   aria-expanded={open}
                   className={cn(
-                    "relative grid size-10 place-items-center rounded-md text-shell-muted transition-colors hover:bg-shell-hover hover:text-shell-hover-foreground",
+                    "relative grid size-10 place-items-center rounded-md text-shell-muted transition-colors hover:bg-shell-hover hover:text-shell-hover-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                     active &&
-                      "bg-shell-active text-shell-active-foreground shadow-[inset_2px_0_0_var(--shell-active-bar)]",
+                      "bg-shell-active text-shell-active-foreground shadow-[inset_3px_0_0_var(--shell-active-bar)]",
                     open && "bg-shell-hover text-shell-hover-foreground",
                   )}
                 />
@@ -248,7 +192,7 @@ export function SidebarNav({
             >
               <Icon className="size-5" strokeWidth={1.7} />
               {badgeTotal > 0 ? (
-                <span className="num absolute -right-1 -top-1 min-w-4 rounded-full bg-tone-red px-1 text-[9px] font-bold leading-4 text-white">
+                <span className="num absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-tone-red px-1 text-[11px] font-bold leading-4 text-white ring-2 ring-sidebar">
                   {badgeTotal > 9 ? "9+" : badgeTotal}
                 </span>
               ) : null}
@@ -265,14 +209,14 @@ export function SidebarNav({
   const navBody = !grouped ? (
     <>
       {collapsed ? null : (
-        <p className="px-2 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-shell-label">
+        <p className="px-2.5 pb-1 pt-2 text-xs font-semibold text-shell-muted">
           Menu
         </p>
       )}
       {items.map(renderItem)}
     </>
   ) : (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {groups.map((entry, index) => {
         if (!entry.group) {
           return (
@@ -285,18 +229,16 @@ export function SidebarNav({
         const closed = !isGroupExpanded(groupId);
         const hasActive = entry.items.some(isItemActive);
         return (
-          <section key={groupId}>
-            <button
-              type="button"
+          <SidebarGroup key={groupId}>
+            <SidebarGroupLabel
               disabled={groupId === activeGroupKey}
               onClick={() => toggleGroup(groupId)}
               aria-expanded={!closed}
-              className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left transition-colors enabled:hover:text-shell-hover-foreground disabled:cursor-default"
             >
               <span
                 className={cn(
-                  "flex-1 truncate text-[10px] font-semibold uppercase tracking-[0.14em]",
-                  hasActive ? "text-shell-active-foreground" : "text-shell-label",
+                  "flex-1 truncate",
+                  hasActive ? "text-shell-active-foreground" : "text-shell-muted",
                 )}
               >
                 {entry.group}
@@ -306,34 +248,32 @@ export function SidebarNav({
               ) : null}
               <ChevronDown
                 className={cn(
-                  "size-3 shrink-0 text-shell-muted transition-transform",
+                  "size-3.5 shrink-0 text-shell-muted transition-transform",
                   closed && "-rotate-90",
                 )}
               />
-            </button>
+            </SidebarGroupLabel>
             {closed ? null : (
-              <div id={`${groupId}-links`} className="mt-0.5 space-y-0.5">
+              <div id={`${groupId}-links`} className="mt-1 space-y-0.5">
                 {entry.items.map(renderItem)}
               </div>
             )}
-          </section>
+          </SidebarGroup>
         );
       })}
     </div>
   );
 
-  const railActive = rail && grouped;
-  const showRail = collapsed && railActive;
+  const showRail = collapsed && rail && grouped;
 
   return (
     <>
-      <nav
-        className={cn(
-          "flex-1",
+      <SidebarContent
+        className={
           showRail
             ? "overflow-visible"
-            : cn("overflow-y-auto px-2 py-2", !grouped && "space-y-0.5"),
-        )}
+            : cn("overflow-y-auto px-2 py-2", !grouped && "space-y-0.5")
+        }
       >
         {collapsed ? (
           <TooltipProvider delay={250}>
@@ -342,7 +282,7 @@ export function SidebarNav({
         ) : (
           navBody
         )}
-      </nav>
+      </SidebarContent>
 
       {showRail && flyout && flyoutGroup && typeof document !== "undefined"
         ? createPortal(
@@ -351,7 +291,7 @@ export function SidebarNav({
                 type="button"
                 aria-label="Tutup menu"
                 onClick={() => setFlyout(null)}
-                style={{ left: 72 }}
+                style={{ left: 64 }}
                 className="fixed inset-y-0 right-0 z-[65] cursor-default bg-transparent"
               />
               <div
@@ -359,7 +299,7 @@ export function SidebarNav({
                 id={`rail-flyout-${flyout.groupId}`}
                 aria-label={flyoutGroup.group ?? "Menu"}
                 role="region"
-                style={{ top: flyout.top, left: 80 }}
+                style={{ top: flyout.top, left: 72 }}
                 className="fixed z-[70] max-h-[calc(100vh-16px)] w-[320px] overflow-y-auto rounded-lg border border-border bg-card p-1.5 shadow-[var(--shadow-pop)]"
               >
                 <div className="mb-1 flex items-center gap-2 px-2 py-1.5">
@@ -376,54 +316,25 @@ export function SidebarNav({
                     type="button"
                     onClick={() => setFlyout(null)}
                     aria-label="Tutup menu"
-                    className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <X className="size-4" />
                   </button>
                 </div>
                 <nav aria-label={flyoutGroup.group ?? "Menu"} className="space-y-0.5">
-                  {flyoutGroup.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = isItemActive(item);
-                    const badge = badges?.[item.href];
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => {
-                          setHash(item.href.split("#")[1] ? `#${item.href.split("#")[1]}` : "");
-                          setFlyout(null);
-                        }}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[12px] transition-colors",
-                          active
-                            ? "bg-primary-soft font-medium text-primary shadow-[inset_2px_0_0_var(--primary)]"
-                            : "text-foreground/80 hover:bg-muted hover:text-foreground",
-                        )}
-                      >
-                        <Icon
-                          className={cn(
-                            "size-4 shrink-0",
-                            active ? "text-primary" : "text-muted-foreground",
-                          )}
-                        />
-                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                        {badge && badge.count > 0 ? (
-                          <span
-                            className={cn(
-                              "num shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold leading-4",
-                              badge.tone === "amber"
-                                ? "bg-tone-amber-soft text-tone-amber"
-                                : "bg-tone-red-soft text-tone-red",
-                            )}
-                          >
-                            {badge.count > 99 ? "99+" : badge.count}
-                          </span>
-                        ) : null}
-                      </Link>
-                    );
-                  })}
+                  {flyoutGroup.items.map((item) => (
+                    <NavMenuLink
+                      key={item.href}
+                      item={item}
+                      active={isItemActive(item)}
+                      badge={badges?.[item.href]}
+                      variant="flyout"
+                      onNavigate={() => {
+                        setHash(hashFromHref(item.href));
+                        setFlyout(null);
+                      }}
+                    />
+                  ))}
                 </nav>
               </div>
             </>,

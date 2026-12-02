@@ -15,6 +15,7 @@ import { DateField } from "@/components/date-field";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { RowMenu } from "@/components/blocks/row-menu";
 import { fieldClass, labelClass } from "@/components/blocks/field-classes";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export function PurchaseAdvanceForm({
   suppliers,
@@ -94,12 +95,12 @@ export function PurchaseAdvanceForm({
         <div className="grid gap-2 sm:grid-cols-3">
           <label className="space-y-1">
             <span className={labelClass}>Pemasok</span>
-            <select value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
+            <NativeSelect value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
               <option value="">— Pilih pemasok —</option>
               {suppliers.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className={labelClass}>Tanggal</span>
@@ -117,7 +118,7 @@ export function PurchaseAdvanceForm({
           </label>
           <label className="space-y-1">
             <span className={labelClass}>Dibayar dari</span>
-            <select
+            <NativeSelect
               value={paymentAccountId}
               onChange={(event) => setPaymentAccountId(event.target.value)}
               className={fieldClass}
@@ -125,7 +126,7 @@ export function PurchaseAdvanceForm({
               {paymentAccounts.map((row) => (
                 <option key={row.id} value={row.id}>{row.code} — {row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className={labelClass}>No. faktur uang muka (opsional)</span>

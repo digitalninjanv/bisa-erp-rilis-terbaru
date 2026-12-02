@@ -21,6 +21,7 @@ import {
 import { d, formatIDR, formatQty } from "@/lib/money";
 import { labelClass, fieldClass } from "@/components/blocks/field-classes";
 import { UnsavedChangesGuard } from "@/components/blocks/use-unsaved-changes-guard";
+import { NativeSelect } from "@/components/ui/native-select";
 
 // FIX-P1 (AK4-02): jenis "Retur ke pemasok" DICABUT dari formulir ini.
 // Jalur lamanya mendebit Utang Usaha tanpa alokasi penerimaan (risiko
@@ -251,19 +252,19 @@ export function AdjustmentForm({
           <div className="grid gap-2 sm:grid-cols-3">
             <label className="space-y-1">
               <span className={labelClass}>Gudang</span>
-              <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
+              <NativeSelect value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
                 {warehouses.map((row) => (
                   <option key={row.id} value={row.id}>{row.name}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label className="space-y-1">
               <span className={labelClass}>Jenis</span>
-              <select value={type} onChange={(event) => setType(event.target.value as typeof type)} className={fieldClass}>
+              <NativeSelect value={type} onChange={(event) => setType(event.target.value as typeof type)} className={fieldClass}>
                 {TYPES.map((row) => (
                   <option key={row.value} value={row.value}>{row.label}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label className="space-y-1">
               <span className={labelClass}>Tanggal</span>
@@ -271,7 +272,7 @@ export function AdjustmentForm({
             </label>
             <label className="space-y-1">
               <span className={labelClass}>Alasan</span>
-              <select
+              <NativeSelect
                 value={reasonCategory}
                 onChange={(event) => setReasonCategory(event.target.value)}
                 className={fieldClass}
@@ -280,7 +281,7 @@ export function AdjustmentForm({
                 {reasons.map((row) => (
                   <option key={row} value={row}>{row}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label className="space-y-1">
               <span className={labelClass}>

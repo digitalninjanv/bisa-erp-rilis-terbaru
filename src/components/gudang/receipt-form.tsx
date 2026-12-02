@@ -45,6 +45,7 @@ import {
   validateReceiptBasics,
 } from "@/components/gudang/receipt-form-validation";
 import { useReceiptFormChoices } from "@/components/gudang/receipt-form-choices";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export function ReceiptForm({
   warehouses,
@@ -448,7 +449,7 @@ export function ReceiptForm({
                 </div>
                 <div className="grid gap-2 sm:grid-cols-3">
                   <Field label="Sumber penerimaan" required>
-                    <select
+                    <NativeSelect
                       id="receipt-source"
                       value={sourceChoice}
                       onChange={(event) => {
@@ -498,14 +499,14 @@ export function ReceiptForm({
                           ),
                         )}
                       </optgroup>
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label="Gudang tujuan" required>
-                    <select id="receipt-warehouse" value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
+                    <NativeSelect id="receipt-warehouse" value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
                       {warehouses.map((row) => (
                         <option key={row.id} value={row.id}>{row.name}</option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label="Tanggal" required>
                     <DateField value={date} onChange={setDate} className={fieldClass} aria-label="Tanggal penerimaan" />
@@ -583,7 +584,7 @@ export function ReceiptForm({
 
                   {isPurchase ? (
                     <Field label="Pesanan pembelian (opsional)">
-                      <select
+                      <NativeSelect
                         id="receipt-purchase-order"
                         value={purchaseOrderId}
                         onChange={(event) => pickPurchaseOrder(event.target.value)}
@@ -596,13 +597,13 @@ export function ReceiptForm({
                             {order.number} · {order.lines.length} produk belum diterima penuh
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </Field>
                   ) : null}
 
                   {isCashPurchase ? (
                     <Field label="Dibayar dari akun" required hint={missingPaymentAccount ? "Belum ada akun Kas/Bank aktif." : undefined}>
-                      <select
+                      <NativeSelect
                         id="receipt-payment-account"
                         value={paymentAccountId}
                         onChange={(event) => setPaymentAccountId(event.target.value)}
@@ -612,7 +613,7 @@ export function ReceiptForm({
                         {paymentAccounts.map((row) => (
                           <option key={row.id} value={row.id}>{row.code} — {row.name}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </Field>
                   ) : null}
                 </div>

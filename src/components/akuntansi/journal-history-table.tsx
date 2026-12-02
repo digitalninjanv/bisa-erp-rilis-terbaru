@@ -40,7 +40,7 @@ function JournalActors({ row }: { row: JournalHistoryRow }) {
   const approver = row.approvedByName ?? row.approvedBy;
   if (!maker && !approver) return null;
   return (
-    <span className="mt-0.5 block text-[10px] text-muted-foreground">
+    <span className="mt-0.5 block text-xs text-muted-foreground">
       {maker ? `Pembuat: ${maker}` : "Pembuat: —"}
       {approver && approver !== maker ? ` · Disetujui: ${approver}` : ""}
     </span>

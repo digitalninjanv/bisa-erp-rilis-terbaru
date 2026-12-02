@@ -177,24 +177,24 @@ export default async function SupplierReturnDetailPage({
         </div>
         <div className="grid gap-x-6 gap-y-3 px-4 py-3 text-[12px] sm:grid-cols-2">
           <div>
-            <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Kategori alasan</span>
+            <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kategori alasan</span>
             <span className="font-medium">
               {SUPPLIER_RETURN_REASON_LABELS[detail.reasonCategory] ?? detail.reasonCategory}
             </span>
           </div>
           <div>
-            <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Penyelesaian yang direncanakan</span>
+            <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Penyelesaian yang direncanakan</span>
             <span className="font-medium">
               {SUPPLIER_RETURN_RESOLUTION_LABELS[detail.resolutionType] ?? detail.resolutionType}
             </span>
           </div>
           <div className="sm:col-span-2">
-            <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Alasan retur</span>
+            <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Alasan retur</span>
             <p className="leading-5">{detail.reasonDetail}</p>
           </div>
           {detail.resolutionNote ? (
             <div className="sm:col-span-2">
-              <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Catatan penyelesaian</span>
+              <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Catatan penyelesaian</span>
               <p className="leading-5">{detail.resolutionNote}</p>
             </div>
           ) : null}
@@ -320,7 +320,7 @@ export default async function SupplierReturnDetailPage({
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-primary">Kredit Pemasok: {data.partyCredit.number}</span>
                     <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
                         data.partyCredit.status === "settled"
                           ? "bg-tone-green-soft text-tone-green"
                           : "bg-tone-blue-soft text-tone-blue"

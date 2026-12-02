@@ -21,6 +21,7 @@ import {
   voidReceivablePayment,
   voidSale,
 } from "@/server/pos";
+import { listHeldSales, listSales } from "@/server/reports";
 import { searchPosCustomersWithDebt, searchProducts } from "@/server/catalog";
 import { requirePermission, requirePermissionInModule } from "@/lib/session";
 import { can } from "@/lib/permissions";
@@ -436,6 +437,41 @@ export async function holdAction(input: z.input<typeof holdSchema>) {
     );
     revalidatePath("/app/pos/ditahan");
     return result;
+  });
+}
+
+export async function listRecentSalesAction(q?: string) {
+  return guard(async () => {
+    const ctx = await requirePermission("pos.sell");
+    const term = typeof q === "string" ? q.trim().slice(0, 80) : "";
+    const data = await withCompanyReadOnly(ctx.company.id, (tx) =>
+      listSales(tx, {
+        companyId: ctx.company.id,
+        q: term || undefined,
+        page: 1,
+        pageSize: 15,
+      }),
+    );
+    return data.rows.map((row) => ({
+      ...row,
+      createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
+    }));
+  });
+}
+
+export async function listHeldSalesAction() {
+  return guard(async () => {
+    const ctx = await requirePermission("pos.sell");
+    const rows = await withCompanyReadOnly(ctx.company.id, (tx) =>
+      listHeldSales(tx, ctx.company.id),
+    );
+    const canManageHolds = can(ctx, "pos.void");
+    return rows.map((row) => ({
+      ...row,
+      createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
+      canResume: row.cashierId === ctx.user.id || canManageHolds,
+      canDelete: row.cashierId === ctx.user.id || canManageHolds,
+    }));
   });
 }
 

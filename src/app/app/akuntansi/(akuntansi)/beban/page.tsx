@@ -105,7 +105,7 @@ export default async function ExpensePage({
                 <tr key={row.id} className={row.status === "void" ? "opacity-60" : undefined}>
                   <td>
                     <p className="num text-[11px] font-medium">{row.number}</p>
-                    <p className="text-[10px] text-muted-foreground">{row.description}</p>
+                    <p className="text-xs text-muted-foreground">{row.description}</p>
                   </td>
                   <td className="text-[11px]">{formatDate(row.date)}</td>
                   <td className="text-[11px]">{row.expenseAccount ?? "—"}</td>

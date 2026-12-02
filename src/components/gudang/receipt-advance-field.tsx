@@ -79,14 +79,14 @@ export function ReceiptAdvanceField({
           />
           Gunakan uang muka pemasok
         </span>
-        <span className="num text-[10px] text-muted-foreground">
+        <span className="num text-xs text-muted-foreground">
           {loading
             ? "Memuat uang muka…"
             : `Tersedia ${formatIDR(available)} · ${rows.length} dokumen`}
         </span>
       </label>
       {useAdvance && applied.gt(0) ? (
-        <p className="mt-1.5 text-[10px] text-muted-foreground">
+        <p className="mt-1.5 text-xs text-muted-foreground">
           Dipakai {formatIDR(applied)} · sisa tagihan {formatIDR(total.minus(applied))}.
           Pemotongan FIFO dari uang muka terlama.
         </p>

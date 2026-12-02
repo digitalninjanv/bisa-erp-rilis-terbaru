@@ -34,6 +34,7 @@ import {
   saveCompanyRoleAction,
   updateUserRolesBatchAction,
 } from "@/server/actions/users";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type UserRow = {
   userId: string;
@@ -172,7 +173,7 @@ function UsersPanel({
   function roleControl(user: UserRow, self: boolean) {
     return (
       <span className="inline-flex items-center gap-1.5">
-        <select
+        <NativeSelect
           value={roleDraft[user.userId] ?? user.role}
           onChange={(event) =>
             setRoleDraft((current) => ({ ...current, [user.userId]: event.target.value }))
@@ -187,7 +188,7 @@ function UsersPanel({
               {row.builtin ? "" : " (kustom)"}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {!self && (roleDraft[user.userId] ?? user.role) !== user.role ? (
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-tone-amber">
             <span aria-hidden className="size-1.5 rounded-full bg-tone-amber" />
@@ -488,16 +489,16 @@ function CreateUserModal({
           <input type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} className={fieldClass} placeholder="Minimal 8 karakter" />
         </Field>
         <Field label="Peran" required className="sm:col-span-2">
-          <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} className={fieldClass}>
+          <NativeSelect value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} className={fieldClass}>
             {roles.map((row) => (
               <option key={row.key} value={row.key} disabled={row.key === "owner" && !canAssignOwner}>
                 {row.name}
                 {row.builtin ? "" : " (kustom)"} · {row.modules.map((m) => MODULE_LABELS[m]).join(", ")}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
-        <p className="text-[10px] leading-4 text-muted-foreground sm:col-span-2">
+        <p className="text-xs leading-4 text-muted-foreground sm:col-span-2">
           Pengguna langsung bisa login dengan email dan kata sandi ini. Modul dan izin mengikuti peran yang dipilih.
         </p>
       </div>
@@ -592,7 +593,7 @@ function RolesPanel({ roles }: { roles: RoleRow[] }) {
                     <span className="ml-1.5 rounded-full bg-[#f1e8ee] px-1.5 py-0.5 text-[11px] font-semibold text-[#714b67]">Kustom</span>
                   )}
                 </p>
-                <p className="mt-0.5 text-[10px] text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {role.members} anggota · {role.permissions.length} izin
                 </p>
               </div>
@@ -616,9 +617,9 @@ function RolesPanel({ roles }: { roles: RoleRow[] }) {
                   {MODULE_LABELS[module]}
                 </span>
               ))}
-              {role.modules.length === 0 ? <span className="text-[10px] text-muted-foreground">Tanpa modul</span> : null}
+              {role.modules.length === 0 ? <span className="text-xs text-muted-foreground">Tanpa modul</span> : null}
             </div>
-            <p className="mt-2 line-clamp-2 text-[10px] leading-4 text-muted-foreground">
+            <p className="mt-2 line-clamp-2 text-xs leading-4 text-muted-foreground">
               {role.permissions.map((permission) => PERMISSIONS[permission]).join(" · ")}
             </p>
           </section>
@@ -741,7 +742,7 @@ function RoleModal({
           <p className={labelClass}>Izin</p>
           {grouped.map((group) => (
             <div key={group.module} className="rounded-md border border-border p-2">
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {MODULE_LABELS[group.module]}
               </p>
               <div className="grid gap-1 sm:grid-cols-2">

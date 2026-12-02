@@ -8,6 +8,7 @@ import { AiIntakeDialog } from "@/components/ai/ai-intake-dialog";
 import { formatNumber } from "@/lib/money";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import type { ImportProgress, ImportUploaded } from "./use-import-wizard";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /**
  * A-26 Q6 (P-07/D-03): potongan tampilan rangka wizard impor yang
@@ -160,11 +161,11 @@ export function ImportMappingCard(props: {
       <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
         {props.fields.map((field) => (
           <label key={field.key} className="space-y-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {field.label}
               {field.required ? <span className="text-destructive"> *</span> : null}
             </span>
-            <select
+            <NativeSelect
               value={props.mapping[field.key] ?? ""}
               onChange={(event) => props.onMappingChange(field.key, event.target.value)}
               className="h-9 w-full rounded-md border border-input bg-background px-2 text-[12px]"
@@ -173,7 +174,7 @@ export function ImportMappingCard(props: {
               {uploaded.headers.map((header) => (
                 <option key={header} value={header}>{header}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         ))}
       </div>
@@ -274,16 +275,16 @@ function renderImportStatus(status: string) {
     case "committed":
     case "completed":
     case "success":
-      return <span className="inline-flex items-center rounded-full bg-tone-green-soft px-2 py-0.5 text-[10px] font-semibold text-tone-green">Selesai</span>;
+      return <span className="inline-flex items-center rounded-full bg-tone-green-soft px-2 py-0.5 text-xs font-semibold text-tone-green">Selesai</span>;
     case "preview":
-      return <span className="inline-flex items-center rounded-full bg-tone-amber-soft px-2 py-0.5 text-[10px] font-semibold text-tone-amber">Pratinjau</span>;
+      return <span className="inline-flex items-center rounded-full bg-tone-amber-soft px-2 py-0.5 text-xs font-semibold text-tone-amber">Pratinjau</span>;
     case "cancelled":
-      return <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">Dibatalkan</span>;
+      return <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">Dibatalkan</span>;
     case "failed":
     case "error":
-      return <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive">Gagal</span>;
+      return <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">Gagal</span>;
     default:
-      return <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground capitalize">{status}</span>;
+      return <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground capitalize">{status}</span>;
   }
 }
 

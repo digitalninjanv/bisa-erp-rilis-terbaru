@@ -23,6 +23,7 @@ import {
   type CustomFieldEntity,
   type CustomFieldType,
 } from "@/lib/custom-fields";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /* ------------------------------------------------------------------ */
 /* Custom fields (T5-2, D-16)                                          */
@@ -199,7 +200,7 @@ export function CustomFieldsForm({ initial }: { initial: CustomFieldDefinitions 
                         />
                       </td>
                       <td>
-                        <select
+                        <NativeSelect
                           value={row.type}
                           onChange={(event) =>
                             patchRow(entity.key, index, { type: event.target.value as CustomFieldType })
@@ -210,7 +211,7 @@ export function CustomFieldsForm({ initial }: { initial: CustomFieldDefinitions 
                           {CUSTOM_FIELD_TYPES.map((type) => (
                             <option key={type.key} value={type.key}>{type.label}</option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </td>
                       <td>
                         <input

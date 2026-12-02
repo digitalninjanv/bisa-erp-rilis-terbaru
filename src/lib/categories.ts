@@ -47,7 +47,7 @@ export function sortCategoryTree<T extends CategoryNode>(rows: T[]): CategoryTre
   for (const root of roots) walk(root, 0, "");
   // Anything unreachable from a root participates in a cycle; surface it
   // as a root rather than hiding data.
-  for (const row of [...rows].sort(byName)) {
+  for (const row of rows.toSorted(byName)) {
     if (!visited.has(row.id)) walk(row, 0, "");
   }
   return out;

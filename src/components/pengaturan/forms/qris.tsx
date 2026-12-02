@@ -55,7 +55,7 @@ export function QrisUploader({ current }: { current: string | null }) {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt="QRIS toko" className="size-full object-contain" />
           ) : (
-            <span className="text-[10px] text-muted-foreground">Belum ada</span>
+            <span className="text-xs text-muted-foreground">Belum ada</span>
           )}
         </div>
         <div>
@@ -77,7 +77,7 @@ export function QrisUploader({ current }: { current: string | null }) {
           >
             <ImageUp className="size-3.5" /> {busy ? "Mengunggah…" : "Pilih gambar"}
           </button>
-          <p className="mt-1.5 text-[10px] text-muted-foreground">PNG/JPG/WebP, maks. 600KB.</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">PNG/JPG/WebP, maks. 600KB.</p>
         </div>
       </div>
     </div>

@@ -70,7 +70,7 @@ export function PackagingEditor({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Kemasan (satuan lain)
         </p>
         <button
@@ -97,7 +97,7 @@ export function PackagingEditor({
           <div key={row.key} className="space-y-2 rounded-lg border border-border p-3">
             <div className="grid gap-2 sm:grid-cols-[1fr_90px_1fr_auto]">
               <label className="block space-y-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Nama kemasan
                 </span>
                 <input
@@ -108,7 +108,7 @@ export function PackagingEditor({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Isi
                 </span>
                 <input
@@ -120,7 +120,7 @@ export function PackagingEditor({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Barcode kemasan
                 </span>
                 <input
@@ -144,7 +144,7 @@ export function PackagingEditor({
             <div className={`grid gap-2 ${allowCost ? "sm:grid-cols-2" : ""}`}>
               {allowCost ? (
                 <label className="block space-y-1">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Harga beli per kemasan
                   </span>
                   <MoneyInput
@@ -158,7 +158,7 @@ export function PackagingEditor({
                 </label>
               ) : null}
               <label className="block space-y-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Harga jual per kemasan
                 </span>
                 <MoneyInput

@@ -16,6 +16,7 @@ import { FilteredEmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
 import { ReceiptRowActions } from "@/components/gudang/void-buttons";
 import { DateRangeField } from "@/components/date-field";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Riwayat penerimaan" };
 export const dynamic = "force-dynamic";
@@ -177,7 +178,7 @@ export default async function ReceiptHistoryPage({
 
             {/* Baris 2: Filter facet terstruktur tanpa wrap liar */}
             <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-1">
-              <select
+              <NativeSelect
                 name="status"
                 defaultValue={params.status ?? ""}
                 className="field-control h-8 rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
@@ -187,8 +188,8 @@ export default async function ReceiptHistoryPage({
                 <option value="posted">Terposting</option>
                 <option value="void">Dibatalkan</option>
                 <option value="draft">Draf</option>
-              </select>
-              <select
+              </NativeSelect>
+              <NativeSelect
                 name="returnStatus"
                 defaultValue={params.returnStatus ?? ""}
                 className="field-control h-8 rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
@@ -199,8 +200,8 @@ export default async function ReceiptHistoryPage({
                 <option value="returned">Diretur (sebagian / penuh)</option>
                 <option value="full">Diretur penuh</option>
                 <option value="has_draft">Ada draf retur</option>
-              </select>
-              <select
+              </NativeSelect>
+              <NativeSelect
                 name="source"
                 defaultValue={sourceFilter}
                 className="field-control h-8 rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
@@ -212,8 +213,8 @@ export default async function ReceiptHistoryPage({
                 <option value="bonus">Bonus</option>
                 <option value="customer_return">Retur pelanggan</option>
                 <option value="other">Lainnya</option>
-              </select>
-              <select
+              </NativeSelect>
+              <NativeSelect
                 name="supplier"
                 defaultValue={params.supplier ?? ""}
                 className="field-control h-8 max-w-[200px] truncate rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
@@ -225,8 +226,8 @@ export default async function ReceiptHistoryPage({
                     {supplier.name}
                   </option>
                 ))}
-              </select>
-              <select
+              </NativeSelect>
+              <NativeSelect
                 name="warehouse"
                 defaultValue={params.warehouse ?? ""}
                 className="field-control h-8 max-w-[170px] truncate rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
@@ -238,7 +239,7 @@ export default async function ReceiptHistoryPage({
                     {warehouse.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </AutoFilterForm>
         }
@@ -340,7 +341,7 @@ export default async function ReceiptHistoryPage({
                     <td className="whitespace-nowrap text-[12px]">
                       <span>{SHORT_SOURCE_LABELS[row.source] ?? row.source}</span>
                       {row.source === "purchase" && row.paymentAccountId ? (
-                        <span className="text-[10px] text-muted-foreground"> · tunai</span>
+                        <span className="text-xs text-muted-foreground"> · tunai</span>
                       ) : null}
                     </td>
                     <td

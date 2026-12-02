@@ -5,15 +5,15 @@ import type { AiIntakeResponse } from "@/server/ai/intake";
 export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
   if (response.docType === "gudang_receipt") {
     return (
-      <div className="space-y-2 text-[12px]">
-        <div className="grid grid-cols-2 gap-2 rounded-md border border-border p-2 text-[11px]">
+      <div className="space-y-2 text-[13px]">
+        <div className="grid grid-cols-2 gap-2 rounded-md border border-border p-2.5 text-xs">
           <div>
             <span className="text-muted-foreground">Pemasok (OCR):</span>{" "}
             <span className="font-medium">{response.result.extracted.supplierName || "—"}</span>
             {response.result.matchedSupplier ? (
-              <div className="text-[10px] text-tone-green">Cocok: {response.result.matchedSupplier.name}</div>
+              <div className="text-xs text-tone-green">Cocok: {response.result.matchedSupplier.name}</div>
             ) : (
-              <div className="text-[10px] text-amber-600">Belum cocok — pilih manual</div>
+              <div className="text-xs text-amber-600">Belum cocok — pilih manual</div>
             )}
           </div>
           <div>
@@ -23,12 +23,12 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
           </div>
         </div>
         <div className="rounded-md border border-border">
-          <div className="border-b border-border bg-muted/40 px-2.5 py-1.5 text-[11px] font-semibold">
+          <div className="border-b border-border bg-muted/40 px-2.5 py-1.5 text-xs font-semibold">
             Baris Barang ({response.result.matchedLines.length})
           </div>
           <div className="divide-y divide-border">
             {response.result.matchedLines.map((line) => (
-              <div key={line.lineNumber} className="px-2.5 py-1.5 text-[11px]">
+              <div key={line.lineNumber} className="px-2.5 py-2 text-xs">
                 <div className="flex justify-between gap-2 font-medium">
                   <span className="truncate">{line.rawName}</span>
                   <span className="num shrink-0">
@@ -36,11 +36,11 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
                   </span>
                 </div>
                 {line.matchedProduct ? (
-                  <div className="text-[10px] text-tone-green">
+                  <div className="text-xs text-tone-green">
                     Cocok ({line.matchedProduct.matchedBy}): {line.matchedProduct.sku} — {line.matchedProduct.name}
                   </div>
                 ) : (
-                  <div className="text-[10px] text-amber-600">Belum cocok di katalog</div>
+                  <div className="text-xs text-amber-600">Belum cocok di katalog</div>
                 )}
               </div>
             ))}
@@ -52,8 +52,8 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
 
   if (response.docType === "gudang_catalog") {
     return (
-      <div className="space-y-2 text-[11px]">
-        <div className="rounded-md border border-border p-2">
+      <div className="space-y-2 text-xs">
+        <div className="rounded-md border border-border p-2.5">
           <span className="text-muted-foreground">Total produk terbaca:</span>{" "}
           <span className="font-semibold">{response.result.extracted.items.length} item</span>
           {response.result.matchedExistingCount > 0 ? (
@@ -64,7 +64,7 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
         </div>
         <div className="divide-y divide-border rounded-md border border-border">
           {response.result.extracted.items.slice(0, 12).map((item, idx) => (
-            <div key={idx} className="flex justify-between gap-2 px-2.5 py-1.5">
+            <div key={idx} className="flex justify-between gap-2 px-2.5 py-2">
               <span className="truncate font-medium">{item.name}</span>
               <span className="num shrink-0 text-muted-foreground">
                 Beli Rp{(item.costPrice ?? 0).toLocaleString("id-ID")}
@@ -79,14 +79,14 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
   if (response.docType === "gudang_opname") {
     const matchedCount = response.result.matchedLines.filter((l) => l.matchedProduct).length;
     return (
-      <div className="space-y-2 text-[11px]">
-        <div className="rounded-md border border-border p-2">
+      <div className="space-y-2 text-xs">
+        <div className="rounded-md border border-border p-2.5">
           <span className="font-semibold">{matchedCount}</span> dari{" "}
           <span className="font-semibold">{response.result.matchedLines.length}</span> baris cocok dengan katalog produk.
         </div>
         <div className="divide-y divide-border rounded-md border border-border">
           {response.result.matchedLines.map((line, idx) => (
-            <div key={idx} className="flex justify-between gap-2 px-2.5 py-1.5">
+            <div key={idx} className="flex justify-between gap-2 px-2.5 py-2">
               <span className="truncate">
                 {line.matchedProduct ? `${line.matchedProduct.sku} — ${line.matchedProduct.name}` : line.rawName}
               </span>
@@ -100,21 +100,19 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
 
   if (response.docType === "akuntansi_bank") {
     return (
-      <div className="space-y-2 text-[11px]">
-        <div className="rounded-md border border-border p-2">
-          <div>
-            <span className="text-muted-foreground">Bank:</span>{" "}
-            <span className="font-medium">{response.result.extracted.bankName || "—"}</span>
-            {" • "}
-            <span className="font-semibold">{response.result.extracted.lines.length} baris mutasi</span>
-          </div>
+      <div className="space-y-2 text-xs">
+        <div className="rounded-md border border-border p-2.5">
+          <span className="text-muted-foreground">Bank:</span>{" "}
+          <span className="font-medium">{response.result.extracted.bankName || "—"}</span>
+          {" • "}
+          <span className="font-semibold">{response.result.extracted.lines.length} baris mutasi</span>
         </div>
         <div className="divide-y divide-border rounded-md border border-border">
           {response.result.extracted.lines.slice(0, 12).map((line, idx) => (
-            <div key={idx} className="flex justify-between gap-2 px-2.5 py-1.5">
+            <div key={idx} className="flex justify-between gap-2 px-2.5 py-2">
               <div className="min-w-0">
                 <div className="truncate font-medium">{line.description}</div>
-                <div className="text-[10px] text-muted-foreground">{line.date}</div>
+                <div className="text-xs text-muted-foreground">{line.date}</div>
               </div>
               <div className="num shrink-0 text-right font-semibold">
                 {line.credit > 0 ? `+Rp${line.credit.toLocaleString("id-ID")}` : `-Rp${line.debit.toLocaleString("id-ID")}`}
@@ -128,20 +126,20 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
 
   if (response.docType === "akuntansi_journal") {
     return (
-      <div className="space-y-2 text-[11px]">
-        <div className="rounded-md border border-border p-2">
+      <div className="space-y-2 text-xs">
+        <div className="rounded-md border border-border p-2.5">
           <div className="font-medium">{response.result.extracted.description}</div>
           <div className="text-muted-foreground">Tanggal: {response.result.extracted.documentDate || "—"}</div>
         </div>
         <div className="divide-y divide-border rounded-md border border-border">
           {response.result.matchedLines.map((line, idx) => (
-            <div key={idx} className="flex justify-between gap-2 px-2.5 py-1.5">
+            <div key={idx} className="flex justify-between gap-2 px-2.5 py-2">
               <div className="min-w-0">
                 <div className="truncate font-medium">
                   {line.matchedAccount ? `${line.matchedAccount.code} — ${line.matchedAccount.name}` : line.accountHint}
                 </div>
                 {!line.matchedAccount ? (
-                  <div className="text-[10px] text-amber-600">Pilih akun manual di form</div>
+                  <div className="text-xs text-amber-600">Pilih akun manual di form</div>
                 ) : null}
               </div>
               <div className="num shrink-0">
@@ -157,7 +155,7 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
   if (response.docType === "hr_employee_id") {
     const ext = response.result.extracted;
     return (
-      <div className="space-y-2 rounded-md border border-border p-2.5 text-[12px]">
+      <div className="space-y-2 rounded-md border border-border p-3 text-[13px]">
         <div className="flex justify-between">
           <span className="text-muted-foreground">Nama Lengkap:</span>
           <span className="font-semibold">{ext.fullName}</span>
@@ -179,10 +177,9 @@ export function AiIntakePreview({ response }: { response: AiIntakeResponse }) {
     );
   }
 
-  // akuntansi_expense & hr_claim
   const ext = response.result.extracted;
   return (
-    <div className="space-y-2 rounded-md border border-border p-2.5 text-[12px]">
+    <div className="space-y-2 rounded-md border border-border p-3 text-[13px]">
       <div className="flex justify-between">
         <span className="text-muted-foreground">Vendor / Toko:</span>
         <span className="font-medium">{ext.vendorName || "—"}</span>

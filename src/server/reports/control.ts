@@ -477,8 +477,8 @@ export async function getControlReconciliation(
   };
 
   const topDocs = (docs: OpenDoc[]): ControlContributor[] =>
-    [...docs]
-      .sort((a, b) => b.outstandingDec.abs().comparedTo(a.outstandingDec.abs()))
+    docs
+      .toSorted((a, b) => b.outstandingDec.abs().comparedTo(a.outstandingDec.abs()))
       .slice(0, 5)
       .map(({ title, detail, amount }) => ({ title, detail, amount }));
 

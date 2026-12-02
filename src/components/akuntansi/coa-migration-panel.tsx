@@ -192,7 +192,7 @@ export function CoaMigrationPanel({ companyName }: { companyName: string }) {
                       <span className="num font-medium">{item.code}</span>
                       <span>{item.name}</span>
                       {item.isHeader ? (
-                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        <span className="text-xs uppercase tracking-wide text-muted-foreground">
                           header
                         </span>
                       ) : null}

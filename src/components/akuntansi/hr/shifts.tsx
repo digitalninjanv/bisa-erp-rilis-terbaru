@@ -17,6 +17,7 @@ import { DateField } from "@/components/date-field";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import { RowMenu } from "@/components/blocks/row-menu";
 import type { SimpleEmployee, SimpleShift } from "./shared";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /* ------------------------------------------------------------------ */
 /* Absensi & shift (§6B)                                               */
@@ -215,21 +216,21 @@ export function ShiftAssignmentForm({
       <div className="flex flex-wrap items-end gap-2 p-4">
         <label className="min-w-44 flex-1 space-y-1">
           <span className={labelClass}>Karyawan</span>
-          <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
+          <NativeSelect value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
             <option value="">— pilih —</option>
             {employees.map((person) => (
               <option key={person.id} value={person.id}>{person.code} · {person.name}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="min-w-36 flex-1 space-y-1">
           <span className={labelClass}>Shift</span>
-          <select value={shiftId} onChange={(event) => setShiftId(event.target.value)} className={fieldClass}>
+          <NativeSelect value={shiftId} onChange={(event) => setShiftId(event.target.value)} className={fieldClass}>
             <option value="">— pilih —</option>
             {shifts.map((shift) => (
               <option key={shift.id} value={shift.id}>{shift.name}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Berlaku sejak</span>

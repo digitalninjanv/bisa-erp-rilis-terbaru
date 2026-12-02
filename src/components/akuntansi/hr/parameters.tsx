@@ -77,7 +77,7 @@ export function HrParametersForm({ rows }: { rows: HrParameterRow[] }) {
                 />
               )}
               {(values[row.key] ?? row.value) !== row.value ? (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-medium">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium">
                   <span aria-hidden className="size-1.5 rounded-full bg-tone-amber" />
                   Berubah
                 </span>

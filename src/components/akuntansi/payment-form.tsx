@@ -37,6 +37,7 @@ import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { RowMenu } from "@/components/blocks/row-menu";
 import { Modal } from "@/components/blocks/modal";
 import { WITHHOLDING_CORE_NOTE, partialSettlement, paymentAccountLabel } from "@/lib/payment-settlement";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type Account = {
   id: string;
@@ -354,7 +355,7 @@ export function PaymentForm({
                 <button
                   type="button"
                   onClick={() => {
-                    const best = [...credits].sort((a, b) => b.remaining - a.remaining)[0];
+                    const best = credits.toSorted((a, b) => b.remaining - a.remaining)[0];
                     if (!best) return;
                     setFunding(best.id);
                     if (amountDecimal.gt(Math.min(outstanding, best.remaining))) {
@@ -447,7 +448,7 @@ export function PaymentForm({
               {credits.length > 0 ? (
                 <label className="block space-y-1">
                   <span className={labelClass}>Sumber dana</span>
-                  <select
+                  <NativeSelect
                     value={funding}
                     onChange={(event) => setFunding(event.target.value)}
                     className={fieldClass}
@@ -459,7 +460,7 @@ export function PaymentForm({
                         Kredit {credit.number} {credit.originLabel ? `(${credit.originLabel})` : ""} — sisa {formatIDR(credit.remaining)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               ) : null}
               {!selectedCredit ? (
@@ -501,7 +502,7 @@ export function PaymentForm({
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block space-y-1">
                       <span className={labelClass}>Jenis</span>
-                      <select
+                      <NativeSelect
                         value={whType}
                         onChange={(event) => setWhType(event.target.value)}
                         className={fieldClass}
@@ -509,7 +510,7 @@ export function PaymentForm({
                       >
                         <option value="pph23">PPh 23</option>
                         <option value="pph42">PPh 4(2)</option>
-                      </select>
+                      </NativeSelect>
                     </label>
                     <label className="block space-y-1">
                       <span className={labelClass}>Tarif (%)</span>

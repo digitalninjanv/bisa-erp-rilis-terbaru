@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import {
   AlertTriangle,
@@ -200,7 +201,7 @@ export function PaymentPanel(props: {
   // tetap tersedia tetapi tidak memenuhi panel pada layar 1366/1536.
   const methodRank = (method: Method) =>
     method.type === "cash" ? 0 : method.type === "qris" ? 1 : 2;
-  const orderedMethods = [...methods].sort((a, b) => methodRank(a) - methodRank(b));
+  const orderedMethods = methods.toSorted((a, b) => methodRank(a) - methodRank(b));
   const quickMethods = orderedMethods.slice(0, 2);
   const extraMethods = orderedMethods.slice(2);
   const extraCount = extraMethods.length + (debtMethod ? 1 : 0);
@@ -215,7 +216,7 @@ export function PaymentPanel(props: {
         >
           <div className="flex min-h-[56px] items-center justify-between gap-3 bg-[var(--pos-command)] px-4 py-2 text-[var(--pos-command-fg)]">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--pos-command-muted)]">
+              <p className="text-xs font-semibold text-[var(--pos-command-muted)]">
                 Pembayaran
               </p>
               <p className="num text-[22px] font-extrabold leading-tight text-[var(--pos-gold-soft)]">
@@ -291,7 +292,7 @@ export function PaymentPanel(props: {
                           {typeLabel.toLowerCase() !== method.name.toLowerCase() ? (
                             <span
                               className={cn(
-                                "block truncate text-[11px] font-medium uppercase tracking-wide",
+                                "block truncate text-[11px] font-medium",
                                 active ? "text-white" : "text-[var(--pos-muted)]",
                               )}
                             >
@@ -309,7 +310,7 @@ export function PaymentPanel(props: {
                   <div className="space-y-2.5 rounded-lg border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] p-2.5">
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="space-y-1">
-                        <span className="text-xs font-bold uppercase tracking-wide text-[var(--pos-muted)]">
+                        <span className="text-xs font-semibold text-[var(--pos-muted)]">
                           Uang diterima
                         </span>
                         {/* A-28 UI-1 (UX-B04): Diterima memakai MoneyInput
@@ -337,7 +338,7 @@ export function PaymentPanel(props: {
                         />
                       </label>
                       <label className="space-y-1">
-                        <span className="text-xs font-bold uppercase tracking-wide text-[var(--pos-muted)]">
+                        <span className="text-xs font-semibold text-[var(--pos-muted)]">
                           Kembalian
                         </span>
                         <div
@@ -395,7 +396,7 @@ export function PaymentPanel(props: {
                     ) : (
                       <p className="flex items-center gap-2 text-sm text-[var(--pos-muted)]">
                         <QrCode className="size-4" /> Gambar QRIS belum diunggah.
-                        <a href="/app/pengaturan" className="font-semibold text-[var(--pos-action)] underline underline-offset-2">Atur</a>
+                        <Link href="/app/pengaturan" className="font-semibold text-[var(--pos-action)] underline underline-offset-2">Atur</Link>
                       </p>
                     )}
                     {single.instructions ? (
@@ -431,7 +432,7 @@ export function PaymentPanel(props: {
                       </span>
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-xs font-bold uppercase tracking-wide text-[var(--pos-muted)]">
+                      <span className="text-xs font-semibold text-[var(--pos-muted)]">
                         No. referensi / kode persetujuan (opsional)
                       </span>
                       <input
@@ -664,12 +665,12 @@ export function PaymentPanel(props: {
             ) : null}
 
             {!sessionOpen ? (
-              <a
+              <Link
                 href="/app/pos/sesi"
                 className="flex min-h-11 items-center justify-center rounded-md bg-tone-amber-soft px-3 text-center text-sm font-medium text-tone-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Sesi kas belum dibuka · Buka sesi
-              </a>
+              </Link>
             ) : null}
 
             {lastSale && (canReprint || lastSale.receiptToken) ? (

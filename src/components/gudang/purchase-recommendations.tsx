@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import type { ColumnDef } from "@tanstack/react-table";
 import { PackageCheck } from "lucide-react";
+import { toast } from "sonner";
 import { createOrdersFromRecommendationsAction } from "@/server/actions/purchasing";
 import { formatIDR, formatQty } from "@/lib/money";
-import { DataList } from "@/components/blocks/data-list";
+import { Button } from "@/components/ui/button";
+import { DataTableColumnHeader, ErpDataTable } from "@/components/blocks/data-table";
 import { EmptyState } from "@/components/blocks/empty-state";
 
 export type RecommendationRow = {
@@ -18,7 +20,6 @@ export type RecommendationRow = {
   onOrderQty: string;
   minStock: string;
   suggestedQty: string;
-  /** S6: petunjuk "≈ X Dus" dari kemasan bawaan beli (display-only). */
   suggestedPackaging: string | null;
   costPrice: string | null;
   supplierId: string | null;
@@ -90,13 +91,111 @@ export function PurchaseRecommendations({
     router.refresh();
   }
 
+  const columns = useMemo<ColumnDef<RecommendationRow>[]>(() => {
+    const base: ColumnDef<RecommendationRow>[] = [
+      {
+        id: "select",
+        enableSorting: false,
+        enableHiding: false,
+        size: 36,
+        header: () => (
+          <input
+            type="checkbox"
+            aria-label="Pilih semua"
+            checked={rows.length > 0 && selected.size === rows.length}
+            onChange={(event) => toggleAll(event.target.checked)}
+          />
+        ),
+        cell: ({ row }) => (
+          <input
+            type="checkbox"
+            aria-label={`Pilih ${row.original.name}`}
+            checked={selected.has(row.original.productId)}
+            onChange={(event) => toggle(row.original.productId, event.target.checked)}
+          />
+        ),
+      },
+      {
+        accessorKey: "name",
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Produk" />,
+        cell: ({ row }) => (
+          <div>
+            <p className="font-medium">{row.original.name}</p>
+            <p className="num text-xs text-muted-foreground">{row.original.sku}</p>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "totalStock",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Stok total" className="w-full justify-end" />
+        ),
+        cell: ({ row }) => <div className="num text-right">{formatQty(row.original.totalStock)}</div>,
+      },
+      {
+        accessorKey: "onOrderQty",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Dalam PO" className="w-full justify-end" />
+        ),
+        cell: ({ row }) => (
+          <div className="num text-right text-muted-foreground">
+            {Number(row.original.onOrderQty) > 0 ? formatQty(row.original.onOrderQty) : "—"}
+          </div>
+        ),
+      },
+      {
+        accessorKey: "minStock",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Stok minimum" className="w-full justify-end" />
+        ),
+        cell: ({ row }) => <div className="num text-right text-muted-foreground">{formatQty(row.original.minStock)}</div>,
+      },
+      {
+        accessorKey: "suggestedQty",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Saran pesan" className="w-full justify-end" />
+        ),
+        cell: ({ row }) => (
+          <div className="num text-right font-medium">
+            {formatQty(row.original.suggestedQty)}
+            {row.original.suggestedPackaging ? (
+              <span className="block text-xs font-normal text-muted-foreground">
+                {row.original.suggestedPackaging}
+              </span>
+            ) : null}
+          </div>
+        ),
+      },
+    ];
+
+    if (canSeeCost) {
+      base.push({
+        accessorKey: "costPrice",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Harga pokok" className="w-full justify-end" />
+        ),
+        cell: ({ row }) => (
+          <div className="num text-right text-muted-foreground">
+            {row.original.costPrice === null ? "—" : formatIDR(row.original.costPrice)}
+          </div>
+        ),
+      });
+    }
+
+    base.push({
+      accessorKey: "supplierName",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Pemasok utama" />,
+      cell: ({ row }) =>
+        row.original.supplierName ?? (
+          <span className="text-destructive">Belum ada — tetapkan di data produk</span>
+        ),
+    });
+
+    return base;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, selected, canSeeCost]);
+
   if (rows.length === 0) {
-    // A-25 U3 (GDG-06): keadaan kosong bukan lagi satu kalimat di
-    // kotak dashed polos — EmptyState v2 compact menyatakan keadaan
-    // sehatnya secara eksplisit. Data "mendekati minimum" tidak
-    // dikarang: fungsi baca hanya mengembalikan produk yang sudah
-    // mencapai/di bawah minimum, jadi tidak ada daftar konteks lain
-    // yang bisa ditampilkan dari data yang diteruskan ke sini.
     return (
       <EmptyState
         size="compact"
@@ -109,108 +208,65 @@ export function PurchaseRecommendations({
 
   return (
     <div className="space-y-3">
-      {/* A-25 U3 (GDG-06): rekomendasi tampil sebagai daftar DataList
-          bersama — kepala kartu (SectionTitle bare) membawa konteks
-          jumlah produk menipis + satu tombol utama Buat PO; catatan
-          cara hitung saran menjadi footerNote. */}
-      <DataList
-        headerActions={
-          <>
-            <span className="mr-auto text-[12px] text-muted-foreground">
-              {rows.length} produk mencapai atau di bawah stok minimum
-            </span>
-            <button
-              type="button"
-              onClick={createOrders}
-              disabled={busy || selected.size === 0}
-              className="h-8 rounded-md bg-primary px-4 text-[12px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {busy ? "Membuat PO…" : `Buat PO dari rekomendasi (${selected.size})`}
-            </button>
-          </>
+      <ErpDataTable
+        data={rows}
+        columns={columns}
+        searchPlaceholder="Cari produk atau pemasok…"
+        ariaLabel="Rekomendasi pembelian"
+        paginate
+        pageSize={40}
+        columnLabels={{
+          name: "Produk",
+          totalStock: "Stok total",
+          onOrderQty: "Dalam PO",
+          minStock: "Stok minimum",
+          suggestedQty: "Saran pesan",
+          costPrice: "Harga pokok",
+          supplierName: "Pemasok utama",
+        }}
+        toolbarActions={
+          <Button
+            type="button"
+            size="sm"
+            onClick={createOrders}
+            disabled={busy || selected.size === 0}
+          >
+            {busy ? "Membuat PO…" : `Buat PO dari rekomendasi (${selected.size})`}
+          </Button>
         }
-        footerNote={
-          <>
-            Saran pesan mengisi stok sampai <strong>2× stok minimum</strong> (target = 2 × minimum − (stok
-            saat ini + sisa PO terbuka)). PO dibuat sebagai <strong>draft</strong>, satu PO per pemasok utama.
-          </>
-        }
-      >
-        <div className="overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th className="w-8">
-                  <input
-                    type="checkbox"
-                    aria-label="Pilih semua"
-                    checked={selected.size === rows.length}
-                    onChange={(event) => toggleAll(event.target.checked)}
-                  />
-                </th>
-                <th>Produk</th>
-                <th className="text-right">Stok total</th>
-                <th className="text-right">Dalam PO</th>
-                <th className="text-right">Stok minimum</th>
-                <th className="text-right">Saran pesan</th>
-                {canSeeCost ? <th className="text-right">Harga pokok</th> : null}
-                <th>Pemasok utama</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.productId}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Pilih ${row.name}`}
-                      checked={selected.has(row.productId)}
-                      onChange={(event) => toggle(row.productId, event.target.checked)}
-                    />
-                  </td>
-                  <td>
-                    <p className="font-medium">{row.name}</p>
-                    <p className="num text-[10px] text-muted-foreground">{row.sku}</p>
-                  </td>
-                  <td className="num text-right">{formatQty(row.totalStock)}</td>
-                  <td className="num text-right text-muted-foreground">
-                    {Number(row.onOrderQty) > 0 ? formatQty(row.onOrderQty) : "—"}
-                  </td>
-                  <td className="num text-right text-muted-foreground">{formatQty(row.minStock)}</td>
-                  <td className="num text-right font-medium">
-                    {formatQty(row.suggestedQty)}
-                    {row.suggestedPackaging ? (
-                      <span className="block text-[10px] font-normal text-muted-foreground">{row.suggestedPackaging}</span>
-                    ) : null}
-                  </td>
-                  {canSeeCost ? (
-                    <td className="num text-right text-muted-foreground">
-                      {row.costPrice === null ? "—" : formatIDR(row.costPrice)}
-                    </td>
-                  ) : null}
-                  <td className="text-[12px]">
-                    {row.supplierName ?? (
-                      <span className="text-destructive">Belum ada — tetapkan di data produk</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </DataList>
+        mobileCard={(row) => (
+          <div className="space-y-1.5 p-3 text-[13px]">
+            <div className="flex items-start justify-between gap-2">
+              <label className="flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={selected.has(row.productId)}
+                  onChange={(e) => toggle(row.productId, e.target.checked)}
+                />
+                <span>{row.name}</span>
+              </label>
+              <span className="num font-semibold">Pesan {formatQty(row.suggestedQty)}</span>
+            </div>
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span className="num">SKU: {row.sku}</span>
+              <span>Stok: {formatQty(row.totalStock)} / Min: {formatQty(row.minStock)}</span>
+            </div>
+          </div>
+        )}
+      />
+
+      <p className="text-xs text-muted-foreground">
+        Saran pesan mengisi stok sampai <strong>2× stok minimum</strong> (target = 2 × minimum − (stok saat ini + sisa PO terbuka)). PO dibuat sebagai <strong>draft</strong>, satu PO per pemasok utama.
+      </p>
 
       {created !== null ? (
         <div className="rounded-lg border border-border bg-card px-4 py-3">
-          <h3 className="text-[12px] font-semibold">Hasil pembuatan PO</h3>
+          <h3 className="text-xs font-semibold">Hasil pembuatan PO</h3>
           {created.length > 0 ? (
-            <ul className="mt-2 space-y-1 text-[12px]">
+            <ul className="mt-2 space-y-1 text-xs">
               {created.map((order) => (
                 <li key={order.id}>
-                  <Link
-                    href={`/app/gudang/pembelian/${order.id}`}
-                    className="num font-medium text-primary hover:underline"
-                  >
+                  <Link href={`/app/gudang/pembelian/${order.id}`} className="num font-medium text-primary hover:underline">
                     {order.number}
                   </Link>{" "}
                   — draft untuk {order.supplierName ?? "pemasok"}
@@ -218,18 +274,15 @@ export function PurchaseRecommendations({
               ))}
             </ul>
           ) : (
-            <p className="mt-2 text-[12px] text-muted-foreground">
-              Tidak ada PO yang dibuat dari pilihan ini.
-            </p>
+            <p className="mt-2 text-xs text-muted-foreground">Tidak ada PO yang dibuat dari pilihan ini.</p>
           )}
           {skipped.length > 0 ? (
             <div className="mt-3">
-              <p className="text-[12px] font-medium">Belum dibuatkan PO — belum ada pemasok utama:</p>
-              <ul className="mt-1 list-disc pl-5 text-[12px] text-muted-foreground">
+              <p className="text-xs font-medium">Belum dibuatkan PO — belum ada pemasok utama:</p>
+              <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
                 {skipped.map((row) => (
                   <li key={row.productId}>
-                    {row.name} <span className="num text-[10px]">({row.sku})</span> — tetapkan pemasok
-                    utama di data produk, lalu buat PO secara manual.
+                    {row.name} <span className="num">({row.sku})</span> — tetapkan pemasok utama di data produk, lalu buat PO secara manual.
                   </li>
                 ))}
               </ul>
@@ -237,12 +290,11 @@ export function PurchaseRecommendations({
           ) : null}
           {noLongerLow.length > 0 ? (
             <div className="mt-3">
-              <p className="text-[12px] font-medium">Tidak dibuatkan PO — stok sudah pulih:</p>
-              <ul className="mt-1 list-disc pl-5 text-[12px] text-muted-foreground">
+              <p className="text-xs font-medium">Tidak dibuatkan PO — stok sudah pulih:</p>
+              <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
                 {noLongerLow.map((row) => (
                   <li key={row.productId}>
-                    {row.name} <span className="num text-[10px]">({row.sku})</span> — stok produk ini
-                    sudah di atas stok minimum saat PO dibuat, jadi tidak lagi menipis.
+                    {row.name} <span className="num">({row.sku})</span> — stok produk ini sudah di atas stok minimum saat PO dibuat.
                   </li>
                 ))}
               </ul>

@@ -20,6 +20,14 @@ const { createPrintScheduler } = loadCjs("../../pos-electron/print-scheduler.cjs
 };
 
 describe("pos-electron package & bundled assets", () => {
+  it("allows all web POS subpaths including offline, promo, grup, and session history", () => {
+    const mainSrc = readFileSync(join(process.cwd(), "pos-electron", "main.cjs"), "utf8");
+    for (const sub of ["/offline", "/promo", "/grup", "/sesi/riwayat", "/terminal", "/piutang/cetak"]) {
+      expect(mainSrc).toContain(sub);
+    }
+    expect(mainSrc).toContain("Navigasi POS");
+  });
+
   it("bundles every script and local UI file referenced by main.cjs", () => {
     const pkg = JSON.parse(readFileSync(join(process.cwd(), "pos-electron", "package.json"), "utf8")) as {
       build?: { files?: string[] };

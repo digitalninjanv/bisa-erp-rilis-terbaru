@@ -137,7 +137,7 @@ export function OpnameCountTable({
                       >
                         {row.name}
                       </p>
-                      <p className="num text-[10px] text-muted-foreground">{row.sku}</p>
+                      <p className="num text-xs text-muted-foreground">{row.sku}</p>
                     </td>
                     {showSystem ? (
                       <td className="num text-right text-[12px] text-muted-foreground">
@@ -157,7 +157,7 @@ export function OpnameCountTable({
                         />
                       </div>
                       {breakdown ? (
-                        <p className="num mt-1 text-right text-[10px] text-muted-foreground">
+                        <p className="num mt-1 text-right text-xs text-muted-foreground">
                           {breakdown}
                         </p>
                       ) : null}

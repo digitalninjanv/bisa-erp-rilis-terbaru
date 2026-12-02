@@ -142,10 +142,10 @@ export function AiIntakeDialog({
           <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border bg-background p-4 text-center transition-colors hover:bg-muted/40">
               <Upload className="h-5 w-5 text-muted-foreground" />
-              <div className="text-[12px] font-medium">
+              <div className="text-[13px] font-medium">
                 {file ? file.name : "Pilih foto dokumen atau PDF"}
               </div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 PNG, JPEG, WebP, atau PDF • Maksimal 5 MB
               </div>
               <input
@@ -195,21 +195,21 @@ export function AiIntakeDialog({
 
           <div className="flex flex-col justify-between space-y-3 rounded-lg border border-border bg-card p-3">
             {!response ? (
-              <div className="flex flex-1 items-center justify-center py-12 text-center text-[12px] text-muted-foreground">
+              <div className="flex flex-1 items-center justify-center py-12 text-center text-[13px] text-muted-foreground">
                 Pilih dokumen dan klik &ldquo;Ekstrak Data dengan AI&rdquo; untuk melihat hasil pembacaan di sini.
               </div>
             ) : (
               <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1 font-medium text-tone-green">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <CheckCircle2 className="size-3.5" />
                     Ekstraksi selesai
                   </span>
                   <span>Model: {response.modelUsed}</span>
                 </div>
 
                 {response.warnings.length > 0 ? (
-                  <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
+                  <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-200">
                     <div className="flex items-center gap-1.5 font-semibold">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                       <span>Perlu Diperiksa ({response.warnings.length})</span>

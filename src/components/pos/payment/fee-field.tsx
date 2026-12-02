@@ -49,7 +49,7 @@ export function FeeEntryField({
   const net = Math.max(base - Number(shown || 0), 0);
   return (
     <label className="block space-y-1">
-      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <span className="text-xs font-semibold text-muted-foreground">
         Biaya (fee/MDR) {method.name} — tarif{" "}
         {method.feeType === "percent" ? `${method.feeValue}%` : formatIDR(method.feeValue ?? 0)}
       </span>
@@ -61,7 +61,7 @@ export function FeeEntryField({
         aria-label={`Biaya fee pembayaran ${method.name}`}
         className="num h-9 w-full rounded border border-input bg-background px-2 text-[12px]"
       />
-      <span className="block text-[10px] text-muted-foreground">
+      <span className="block text-xs text-muted-foreground">
         Yang masuk akun: {formatIDR(net)} (neto sesudah fee).
       </span>
     </label>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import {
@@ -25,6 +26,7 @@ import {
   type CartItem,
   type ProductOption,
 } from "@/components/pos/terminal-types";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type QuoteLine = QuoteResultPublic["lines"][number];
 type PriceGroup = {
@@ -52,6 +54,8 @@ export function CartPanel(props: {
   setCart: Dispatch<SetStateAction<CartItem[]>>;
   /** Reset konteks transaksi (keranjang, pelanggan, tahanan, reservasi). */
   onClearCart?: () => void;
+  /** Buka drawer pesanan ditahan di dalam terminal tanpa keluar halaman. */
+  onOpenHeldDrawer?: () => void;
   /** S4: penyunting berkunci baris (produk, kemasan) — lihat cartLineKey. */
   setQty: (key: string, qty: number) => void;
   setSerial: (key: string, index: number, value: string) => void;
@@ -82,6 +86,7 @@ export function CartPanel(props: {
     heldCount,
     setCart,
     onClearCart,
+    onOpenHeldDrawer,
     setQty,
     setSerial,
     setLinePackaging,
@@ -144,7 +149,7 @@ export function CartPanel(props: {
                   ini memakai state yang sama. */}
               <div className="flex items-center">
                 <label className="sr-only" htmlFor="pos-price-group-compact">Kelompok harga</label>
-                <select
+                <NativeSelect
                   id="pos-price-group-compact"
                   value={groupId}
                   onChange={(event) => setGroupId(event.target.value)}
@@ -154,26 +159,41 @@ export function CartPanel(props: {
                       ? `Harga kelompok aktif · pembulatan ${selectedGroup.roundingStep.toLocaleString("id-ID")} ${selectedGroup.roundingDirection === "down" ? "ke bawah" : selectedGroup.roundingDirection === "up" ? "ke atas" : "terdekat"}`
                       : "Harga normal (tanpa kelompok)"
                   }
-                  className="h-11 max-w-[132px] rounded-md border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] px-2 text-xs font-semibold text-[var(--pos-ink)]"
+                  className="h-11 max-w-[148px] rounded-md border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] pl-2.5 pr-7 text-xs font-semibold text-[var(--pos-ink)]"
                 >
                   <option value="">Harga normal</option>
                   {groups.map((group) => (
                     <option key={group.id} value={group.id}>{group.name}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               {heldCount > 0 ? (
-                <a
-                  href="/app/pos/ditahan"
-                  aria-label={`Lihat ${heldCount} pesanan ditahan`}
-                  title={`${heldCount} pesanan ditahan`}
-                  className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium text-[var(--pos-command-fg)] hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)]"
-                >
-                  <PauseCircle className="size-4" />
-                  <span className="num rounded-full bg-[var(--pos-gold)] px-1.5 py-0.5 text-xs font-bold text-[var(--pos-gold-ink)]">
-                    {heldCount}
-                  </span>
-                </a>
+                onOpenHeldDrawer ? (
+                  <button
+                    type="button"
+                    onClick={onOpenHeldDrawer}
+                    aria-label={`Lihat ${heldCount} pesanan ditahan`}
+                    title={`${heldCount} pesanan ditahan (F6)`}
+                    className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium text-[var(--pos-command-fg)] hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)]"
+                  >
+                    <PauseCircle className="size-4" />
+                    <span className="num rounded-full bg-[var(--pos-gold)] px-1.5 py-0.5 text-xs font-bold text-[var(--pos-gold-ink)]">
+                      {heldCount}
+                    </span>
+                  </button>
+                ) : (
+                  <Link
+                    href="/app/pos/ditahan"
+                    aria-label={`Lihat ${heldCount} pesanan ditahan`}
+                    title={`${heldCount} pesanan ditahan`}
+                    className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium text-[var(--pos-command-fg)] hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-gold)]"
+                  >
+                    <PauseCircle className="size-4" />
+                    <span className="num rounded-full bg-[var(--pos-gold)] px-1.5 py-0.5 text-xs font-bold text-[var(--pos-gold-ink)]">
+                      {heldCount}
+                    </span>
+                  </Link>
+                )
               ) : null}
               {cart.length > 0 ? (
                 <button
@@ -203,7 +223,7 @@ export function CartPanel(props: {
                   >
                     <Tag className="size-3 text-tone-teal" />
                     <span>{promo.name}</span>
-                    <span className="num text-[10px] font-semibold text-tone-teal">
+                    <span className="num text-xs font-semibold text-tone-teal">
                       ({promo.type === "percent" ? `-${promo.value}%` : `-${formatIDR(promo.value)}/unit`})
                     </span>
                   </button>
@@ -327,7 +347,7 @@ export function CartPanel(props: {
                           <label className="text-xs font-semibold text-foreground">
                             Satuan
                           </label>
-                          <select
+                          <NativeSelect
                             value={item.packagingId ?? ""}
                             onChange={(event) =>
                               setLinePackaging(key, event.target.value || null)
@@ -341,7 +361,7 @@ export function CartPanel(props: {
                                 {option.name} (isi {formatQty(option.isi)})
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                           {pack ? (
                             <span className="num text-xs text-muted-foreground">
                               = {formatQty(baseQty)} {cached?.unitCode ?? "PCS"}
@@ -391,7 +411,7 @@ export function CartPanel(props: {
                         </div>
                         <div className="flex justify-end">
                           <div className="text-right">
-                            <span className="block text-xs font-semibold uppercase tracking-wide text-[var(--pos-muted)]">
+                            <span className="block text-xs font-semibold text-[var(--pos-muted)]">
                               Total
                             </span>
                             <span className="num text-lg font-extrabold leading-tight text-[var(--pos-ink)]">
@@ -404,14 +424,14 @@ export function CartPanel(props: {
 
                       {discountTargetKey === key ? (
                         <div className="mt-2 flex items-center gap-2 rounded-md border border-[var(--pos-border-strong)] bg-[var(--pos-surface-alt)] p-2">
-                          <select
+                          <NativeSelect
                             value={lineDiscType}
                             onChange={(e) => setLineDiscType(e.target.value as "percent" | "nominal")}
                             className="h-11 rounded border border-[var(--pos-border-strong)] bg-background px-2 text-[12px] font-medium"
                           >
                             <option value="percent">% Persen</option>
                             <option value="nominal">Rp Nominal</option>
-                          </select>
+                          </NativeSelect>
                           <input
                             type="number"
                             min="0"
@@ -537,7 +557,7 @@ export function CartPanel(props: {
                   />
                 ) : null}
                 <div className="flex items-end justify-between gap-3 border-t border-[var(--pos-border-strong)] pt-2.5">
-                  <span className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--pos-muted)]">
+                  <span className="text-xs font-semibold text-[var(--pos-muted)]">
                     Total
                   </span>
                   <span className="num text-2xl font-extrabold tracking-tight text-[var(--pos-action)]">

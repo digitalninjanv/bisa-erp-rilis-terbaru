@@ -117,7 +117,7 @@ export function classifyProductImportRows(
   rows: ClassifiableProductRow[],
   catalog: ProductCatalogIndex,
 ): Map<number, ProductRowFlags> {
-  const ordered = [...rows].sort((a, b) => a.rowNumber - b.rowNumber);
+  const ordered = rows.toSorted((a, b) => a.rowNumber - b.rowNumber);
   const skuKeys = new Map(ordered.map((row) => [row.rowNumber, effectiveSkuKey(row)]));
   const barcodes = new Map(ordered.map((row) => [row.rowNumber, effectiveBarcode(row)]));
 

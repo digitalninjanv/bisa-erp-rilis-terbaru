@@ -29,6 +29,7 @@ import { sortCategoryTree } from "@/lib/categories";
 import { ProductForm } from "@/components/gudang/product-form";
 import { ProductBulkTable } from "@/components/gudang/product-bulk-table";
 import { TaxonomySheet } from "@/components/gudang/taxonomy-sheet";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Produk" };
 export const dynamic = "force-dynamic";
@@ -244,7 +245,7 @@ export default async function ProductsPage({
         }
         toolbar={
           /* A-22 K1 (UX-01): category TIDAK diteruskan sebagai hidden —
-             ia sudah menjadi <select> anak di bawah; hidden + anak
+             ia sudah menjadi <NativeSelect> anak di bawah; hidden + anak
              bernama sama mengirim parameter dua kali dan mengerror
              halaman (searchParams menjadi array). */
           <DataListToolbar
@@ -254,7 +255,7 @@ export default async function ProductsPage({
             hidden={{ lowStock: params.lowStock, urut: sort, arah: dir }}
             resetHref={params.q || params.category || params.lowStock ? "/app/gudang/produk" : undefined}
           >
-            <select
+            <NativeSelect
               name="category"
               defaultValue={params.category ?? ""}
               className={dataListFilterClass}
@@ -267,8 +268,8 @@ export default async function ProductsPage({
                   {row.name}
                 </option>
               ))}
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               name="warehouse"
               defaultValue={data.warehouseId}
               className={dataListFilterClass}
@@ -279,7 +280,7 @@ export default async function ProductsPage({
                   Stok: {row.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </DataListToolbar>
         }
         isEmpty={data.list.rows.length === 0}

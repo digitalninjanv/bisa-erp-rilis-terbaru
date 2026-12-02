@@ -292,15 +292,15 @@ export default async function AsetTetapPage({
                 </p>
                 <div className="mt-2 grid grid-cols-3 gap-2 rounded border border-border/60 bg-muted/20 p-2 text-[11px]">
                   <div>
-                    <span className="block text-[10px] text-muted-foreground">Harga</span>
+                    <span className="block text-xs text-muted-foreground">Harga</span>
                     <span className="num font-medium">{formatIDR(row.cost)}</span>
                   </div>
                   <div>
-                    <span className="block text-[10px] text-muted-foreground">Akumulasi</span>
+                    <span className="block text-xs text-muted-foreground">Akumulasi</span>
                     <span className="num font-medium">{formatIDR(row.accumulated)}</span>
                   </div>
                   <div>
-                    <span className="block text-[10px] text-muted-foreground">Nilai Buku</span>
+                    <span className="block text-xs text-muted-foreground">Nilai Buku</span>
                     <span className="num font-semibold text-primary">{formatIDR(row.bookValue)}</span>
                   </div>
                 </div>
@@ -338,7 +338,7 @@ export default async function AsetTetapPage({
                 </tr>
               </thead>
               <tbody>
-                {[...data.runs].reverse().map((run) => (
+                {data.runs.toReversed().map((run) => (
                   <tr key={run.id}>
                     <td className="num text-[12px]">
                       {run.journalId ? (

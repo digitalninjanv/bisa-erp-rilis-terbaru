@@ -76,7 +76,7 @@ export function QuickInputPanel(visibility: QuickInputVisibility) {
                   <span className="text-[12px] font-semibold">{item.label}</span>
                   {!isModal ? (
                     <span
-                      className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+                      className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
                       title={`Membuka halaman ${item.pageName ?? ""}`}
                     >
                       Halaman

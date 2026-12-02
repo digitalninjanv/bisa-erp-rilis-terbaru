@@ -68,7 +68,7 @@ export function ShortcutHelp() {
               <div key={row.keys} className="flex items-center justify-between gap-3 text-[11px]">
                 <dt className="text-muted-foreground">{row.label}</dt>
                 <dd className="shrink-0">
-                  <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                  <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold">
                     {row.keys}
                   </kbd>
                 </dd>

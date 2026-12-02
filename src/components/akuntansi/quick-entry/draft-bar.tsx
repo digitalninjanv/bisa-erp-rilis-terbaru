@@ -9,6 +9,7 @@ import { FilePenLine, Trash2 } from "lucide-react";
 import { formatIDR } from "@/lib/money";
 import { QUICK_ENTRY_KIND_LABELS, type QuickEntryPayload } from "@/lib/quick-entry";
 import type { DraftRow } from "./form-state";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /** Bilah draf tersimpan di kepala form (muat/hapus draf server). */
 export function DraftBar(props: {
@@ -25,7 +26,7 @@ export function DraftBar(props: {
         <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-2">
           <FilePenLine className="size-3.5 text-muted-foreground" />
           <span className="text-[11px] font-medium">Draf tersimpan</span>
-          <select
+          <NativeSelect
             value={selectedDraftId}
             onChange={(event) => setSelectedDraftId(event.target.value)}
             className="h-9 min-w-0 flex-1 rounded border border-input bg-background px-1.5 text-[11px]"
@@ -38,7 +39,7 @@ export function DraftBar(props: {
                 {draft.payload.amount ? ` · ${formatIDR(draft.payload.amount)}` : ""}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <button
             type="button"
             disabled={!selectedDraftId}

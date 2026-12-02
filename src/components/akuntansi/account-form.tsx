@@ -18,6 +18,7 @@ import {
 import { formatIDR } from "@/lib/money";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import { Modal } from "@/components/blocks/modal";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /**
  * A-27 B4: ringkasan pratinjau dampak akun (dari getAccountImpact di
@@ -265,7 +266,7 @@ export function AccountForm({
                   <span className={labelClass}>Kode akun</span>
                   <input value={code} onChange={(event) => setCode(event.target.value)} className={fieldClass} placeholder="1100" />
                   {account ? (
-                    <span className="block text-[10px] leading-tight text-muted-foreground">
+                    <span className="block text-xs leading-tight text-muted-foreground">
                       Dapat diubah — jurnal tetap merujuk akun ini; perubahan tercatat di riwayat akun.
                     </span>
                   ) : null}
@@ -287,7 +288,7 @@ export function AccountForm({
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="space-y-1">
                   <span className={labelClass}>Tipe</span>
-                  <select
+                  <NativeSelect
                     value={type}
                     onChange={(event) => {
                       const next = event.target.value;
@@ -303,65 +304,65 @@ export function AccountForm({
                     {TYPES.map((row) => (
                       <option key={row.value} value={row.value}>{row.label}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1">
                   <span className={labelClass}>Saldo normal</span>
-                  <select value={normalBalance} onChange={(event) => setNormalBalance(event.target.value)} className={fieldClass}>
+                  <NativeSelect value={normalBalance} onChange={(event) => setNormalBalance(event.target.value)} className={fieldClass}>
                     <option value="debit">Debit</option>
                     <option value="credit">Kredit</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1">
                   <span className={labelClass}>Akun induk</span>
-                  <select value={parentId} onChange={(event) => setParentId(event.target.value)} className={fieldClass}>
+                  <NativeSelect value={parentId} onChange={(event) => setParentId(event.target.value)} className={fieldClass}>
                     <option value="">Tanpa induk (level atas)</option>
                     {parents
                       .filter((row) => row.id !== account?.id)
                       .map((row) => (
                         <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
                       ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1">
                   <span className={labelClass}>Kelompok laporan</span>
-                  <select value={section} onChange={(event) => setSection(event.target.value)} className={fieldClass}>
+                  <NativeSelect value={section} onChange={(event) => setSection(event.target.value)} className={fieldClass}>
                     <option value="">Otomatis dari tipe & kode</option>
                     {(Object.keys(ACCOUNT_SECTIONS) as AccountSection[]).map((key) => (
                       <option key={key} value={key}>{ACCOUNT_SECTIONS[key]}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1 sm:col-span-2">
                   <span className={labelClass}>Arus kas</span>
-                  <select value={cashFlowGroup} onChange={(event) => setCashFlowGroup(event.target.value)} className={fieldClass}>
+                  <NativeSelect value={cashFlowGroup} onChange={(event) => setCashFlowGroup(event.target.value)} className={fieldClass}>
                     <option value="">Otomatis</option>
                     {(Object.keys(CASH_FLOW_GROUPS) as CashFlowGroup[]).map((key) => (
                       <option key={key} value={key}>{CASH_FLOW_GROUPS[key]}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
 
                 {isIncomeType ? (
                   <>
                     <label className="space-y-1">
                       <span className={labelClass}>Kategori PSAK 118</span>
-                      <select value={psak118Category} onChange={(event) => setPsak118Category(event.target.value)} className={fieldClass}>
+                      <NativeSelect value={psak118Category} onChange={(event) => setPsak118Category(event.target.value)} className={fieldClass}>
                         <option value="">Belum ditag</option>
                         {(Object.keys(PSAK118_CATEGORIES) as Psak118Category[]).map((key) => (
                           <option key={key} value={key}>{PSAK118_CATEGORIES[key]}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                     {isExpenseType ? (
                       <label className="space-y-1">
                         <span className={labelClass}>Fungsi beban</span>
-                        <select value={expenseFunction} onChange={(event) => setExpenseFunction(event.target.value)} className={fieldClass}>
+                        <NativeSelect value={expenseFunction} onChange={(event) => setExpenseFunction(event.target.value)} className={fieldClass}>
                           <option value="">Belum ditag</option>
                           {(Object.keys(EXPENSE_FUNCTIONS) as ExpenseFunction[]).map((key) => (
                             <option key={key} value={key}>{EXPENSE_FUNCTIONS[key]}</option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                     ) : (
                       <div className="flex items-end pb-1 text-[11px] text-muted-foreground">
@@ -371,12 +372,12 @@ export function AccountForm({
                     {isExpenseType ? (
                       <label className="space-y-1 sm:col-span-2">
                         <span className={labelClass}>Sifat beban</span>
-                        <select value={expenseNature} onChange={(event) => setExpenseNature(event.target.value)} className={fieldClass}>
+                        <NativeSelect value={expenseNature} onChange={(event) => setExpenseNature(event.target.value)} className={fieldClass}>
                           <option value="">Belum ditag</option>
                           {(Object.keys(EXPENSE_NATURES) as ExpenseNature[]).map((key) => (
                             <option key={key} value={key}>{EXPENSE_NATURES[key]}</option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                     ) : null}
                   </>
@@ -390,7 +391,7 @@ export function AccountForm({
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="space-y-1">
                   <span className={labelClass}>Kelas kas/bank</span>
-                  <select
+                  <NativeSelect
                     value={cashBankKind}
                     onChange={(event) => {
                       const next = event.target.value;
@@ -406,7 +407,7 @@ export function AccountForm({
                     {CASH_BANK_KINDS.map((row) => (
                       <option key={row.value} value={row.value}>{row.label}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <div className="flex items-end pb-1 text-[11px] text-muted-foreground">
                   {cashBankKind
@@ -454,14 +455,14 @@ export function AccountForm({
                     Akun kontra (pengurang akun lain)
                   </label>
                   {isContra ? (
-                    <select value={contraOf} onChange={(event) => setContraOf(event.target.value)} className={fieldClass}>
+                    <NativeSelect value={contraOf} onChange={(event) => setContraOf(event.target.value)} className={fieldClass}>
                       <option value="">— Akun yang dikontra belum ditentukan —</option>
                       {parents
                         .filter((row) => row.id !== account?.id)
                         .map((row) => (
                           <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
                         ))}
-                    </select>
+                    </NativeSelect>
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-4">

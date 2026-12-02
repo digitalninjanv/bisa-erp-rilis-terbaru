@@ -83,6 +83,8 @@ type PreviewItem = {
 };
 
 
+const ACCOUNT_MAPPING_KEY_SET = new Set<string>(ACCOUNT_MAPPING_KEYS);
+
 export async function analyzeMasterImport(
   tx: Tx,
   input: {
@@ -373,6 +375,7 @@ export async function analyzeMasterImport(
   const seenOpeningKeys = new Set<string>();
   const seenNiks = new Set<string>();
   const seenAssetKeys = new Set<string>();
+  const unknownGroupSet = new Set<string>();
 
   for (const row of rows) {
     const source = (row.data ?? {}) as RowData;
@@ -421,7 +424,8 @@ export async function analyzeMasterImport(
             !groupByName.has(value.value.group.toLowerCase())
           ) {
             summary.invalidRows += 1;
-            if (!summary.unknownGroups.includes(value.value.group)) {
+            if (!unknownGroupSet.has(value.value.group)) {
+              unknownGroupSet.add(value.value.group);
               summary.unknownGroups.push(value.value.group);
             }
             issue = `Kelompok harga "${value.value.group}" tidak ditemukan`;
@@ -623,7 +627,7 @@ export async function analyzeMasterImport(
         }
       } else if (value.kind === "account_mappings") {
         const key = value.value.key;
-        if (!(ACCOUNT_MAPPING_KEYS as readonly string[]).includes(key)) {
+        if (!ACCOUNT_MAPPING_KEY_SET.has(key)) {
           summary.invalidRows += 1;
           issue = `Kunci pemetaan "${key}" tidak dikenal`;
           storedIssue = issue;

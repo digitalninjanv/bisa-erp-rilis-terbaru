@@ -85,7 +85,7 @@ function DuplicateSection({
                     >
                       {pair.a.name}
                     </Link>
-                    <p className="num text-[10px] text-muted-foreground">
+                    <p className="num text-xs text-muted-foreground">
                       {pair.a.code}
                       {pair.a.phone ? ` · ${pair.a.phone}` : ""}
                       {pair.a.isActive ? "" : " · Nonaktif"}
@@ -98,7 +98,7 @@ function DuplicateSection({
                     >
                       {pair.b.name}
                     </Link>
-                    <p className="num text-[10px] text-muted-foreground">
+                    <p className="num text-xs text-muted-foreground">
                       {pair.b.code}
                       {pair.b.phone ? ` · ${pair.b.phone}` : ""}
                       {pair.b.isActive ? "" : " · Nonaktif"}

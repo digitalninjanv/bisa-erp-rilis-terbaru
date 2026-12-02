@@ -111,7 +111,7 @@ export function ProfitLossStatement({
           <div className="overflow-x-auto">
         <table className="w-full border-collapse">
           <thead>
-            <tr className="bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <tr className="bg-muted/30 text-xs uppercase tracking-wide text-muted-foreground">
               <th className="px-4 py-1.5 text-left font-semibold">Komponen</th>
               <th className="px-4 py-1.5 text-right font-semibold">Jumlah</th>
               <th className="hidden px-4 py-1.5 text-right font-semibold sm:table-cell">
@@ -143,7 +143,7 @@ export function ProfitLossStatement({
                 >
                   {row.label}
                   {row.hint ? (
-                    <span className="mt-0.5 block text-[10px] font-normal leading-4 text-muted-foreground">
+                    <span className="mt-0.5 block text-xs font-normal leading-4 text-muted-foreground">
                       {row.hint}
                     </span>
                   ) : null}
@@ -177,7 +177,7 @@ export function ProfitLossStatement({
         </table>
       </div>
 
-      <p className="border-t border-border px-4 py-2 text-[10px] leading-4 text-muted-foreground">
+      <p className="border-t border-border px-4 py-2 text-xs leading-4 text-muted-foreground">
         Persentase dihitung dari pendapatan neto. Angka dalam tanda kurung adalah pengurang.
       </p>
         </>
@@ -234,7 +234,7 @@ export function ExpenseBreakdown({
                 <div className="flex items-baseline justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-[12px] font-medium">{row.name}</p>
-                    <p className="num mt-0.5 text-[10px] text-muted-foreground">{row.code}</p>
+                    <p className="num mt-0.5 text-xs text-muted-foreground">{row.code}</p>
                   </div>
                   <span className="num shrink-0 text-[12px] font-medium">
                     {formatIDRReport(row.amount)}
@@ -249,7 +249,7 @@ export function ExpenseBreakdown({
                     style={{ width: `${max > 0 ? Math.min(100, (Math.abs(row.amount) / max) * 100) : 0}%` }}
                   />
                 </div>
-                <p className="mt-1 text-[10px] text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {percent(share)} dari total nilai beban
                 </p>
               </li>
@@ -259,7 +259,7 @@ export function ExpenseBreakdown({
       )}
 
       {negativeCount > 0 ? (
-        <p className="border-t border-border px-4 py-2.5 text-[10px] leading-4 text-tone-amber">
+        <p className="border-t border-border px-4 py-2.5 text-xs leading-4 text-tone-amber">
           {negativeCount} akun beban bersaldo kredit.
         </p>
       ) : null}

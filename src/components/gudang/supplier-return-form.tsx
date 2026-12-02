@@ -5,11 +5,7 @@ import { newUuid } from "@/lib/uuid";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  createSupplierReturnAction,
-  postSupplierReturnAction,
-  supplierReturnProductInfoAction,
-} from "@/server/actions/supplier-returns";
+import { createSupplierReturnAction, postSupplierReturnAction, supplierReturnProductInfoAction } from "@/server/actions/supplier-returns";
 import { ProductPicker, type PickedPackaging } from "@/components/gudang/product-picker";
 import {
   type InitialReturnLine,
@@ -28,6 +24,7 @@ import { DateField } from "@/components/date-field";
 import { QtyInput } from "@/components/qty-input";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { UnsavedChangesGuard } from "@/components/blocks/use-unsaved-changes-guard";
+import { NativeSelect } from "@/components/ui/native-select";
 /**
  * RET-2: formulir Retur Pembelian (RTB). Nilai barang tidak diisi di
  * sini — domain membekukannya pada AVCO berjalan saat posting, jadi
@@ -355,11 +352,11 @@ export function SupplierReturnForm({
                   {supplierName ?? "—"}
                 </p>
               ) : (
-                <select value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
                   {suppliers.map((row) => (
                     <option key={row.id} value={row.id}>{row.name}</option>
                   ))}
-                </select>
+                </NativeSelect>
               )}
             </div>
             <div className="space-y-1">
@@ -369,11 +366,11 @@ export function SupplierReturnForm({
                   {warehouseName ?? "—"}
                 </p>
               ) : (
-                <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
                   {warehouses.map((row) => (
                     <option key={row.id} value={row.id}>{row.name}</option>
                   ))}
-                </select>
+                </NativeSelect>
               )}
             </div>
             <label className="space-y-1">
@@ -488,7 +485,7 @@ export function SupplierReturnForm({
                     qty, stok, dan nilai terbaca satu garis. */}
                 <div className="hidden overflow-hidden rounded-lg border border-border md:block">
                   <table className="w-full table-fixed text-[12px]">
-                    <thead className="bg-muted/50 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                       <tr>
                         <th scope="col" className="px-3 py-2 text-left font-semibold">Produk</th>
                         <th scope="col" className="w-[180px] px-3 py-2 text-left font-semibold">Batch</th>
@@ -507,20 +504,20 @@ export function SupplierReturnForm({
                           <tr key={line.key} className="align-middle transition-colors hover:bg-muted/20">
                             <td className="px-3 py-2.5">
                               <p className="truncate font-medium">{line.name}</p>
-                              <p className="num text-[10px] text-muted-foreground">{line.sku}</p>
+                              <p className="num text-xs text-muted-foreground">{line.sku}</p>
                               {line.returnableQty ? (
-                                <p className="mt-1 text-[10px] text-muted-foreground">
+                                <p className="mt-1 text-xs text-muted-foreground">
                                   Sisa pada penerimaan: <span className="num font-medium text-foreground">{formatQty(line.returnableQty)}</span>
                                 </p>
                               ) : null}
                               {line.receiptLineId && line.trackBatch && line.sourceBatchQty !== null && line.sourceBatchQty !== undefined ? (
-                                <p className="text-[10px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">
                                   Stok batch sumber: <span className="num font-medium text-foreground">{formatQty(line.sourceBatchQty)}</span>
                                 </p>
                               ) : null}
                               {line.packagings.length > 0 ? (
                                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                  <select
+                                  <NativeSelect
                                     value={line.packagingId}
                                     onChange={(event) => update(index, { packagingId: event.target.value })}
                                     aria-label={`Satuan baris ${line.name}`}
@@ -532,9 +529,9 @@ export function SupplierReturnForm({
                                         {pack.name} · isi {formatQty(pack.isi)}
                                       </option>
                                     ))}
-                                  </select>
+                                  </NativeSelect>
                                   {line.packagingId ? (
-                                    <span className="text-[10px] text-muted-foreground">
+                                    <span className="text-xs text-muted-foreground">
                                       = {formatQty(returnLineBaseQty(line))} satuan dasar
                                     </span>
                                   ) : null}
@@ -546,10 +543,10 @@ export function SupplierReturnForm({
                                 line.receiptLineId && line.sourceBatchId ? (
                                   <div className="rounded-md bg-muted/40 px-2 py-1.5 text-[11px]">
                                     <p className="font-medium">{line.sourceBatchNumber ?? "Batch tanpa nomor"}</p>
-                                    {line.sourceExpiryDate ? <p className="text-[10px] text-muted-foreground">ED {line.sourceExpiryDate}</p> : null}
+                                    {line.sourceExpiryDate ? <p className="text-xs text-muted-foreground">ED {line.sourceExpiryDate}</p> : null}
                                   </div>
                                 ) : (
-                                  <select
+                                  <NativeSelect
                                     value={line.batchId}
                                     onChange={(event) => changeBatch(index, line, event.target.value)}
                                     aria-label={`Batch ${line.name}`}
@@ -570,7 +567,7 @@ export function SupplierReturnForm({
                                         {batch.expiryDate ? ` · ED ${batch.expiryDate}` : ""} · sisa {formatQty(batch.qty)}
                                       </option>
                                     ))}
-                                  </select>
+                                  </NativeSelect>
                                 )
                               ) : (
                                 <span className="text-[11px] text-muted-foreground">—</span>
@@ -623,7 +620,7 @@ export function SupplierReturnForm({
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="truncate text-[12px] font-medium">{line.name}</p>
-                            <p className="num text-[10px] text-muted-foreground">{line.sku}</p>
+                            <p className="num text-xs text-muted-foreground">{line.sku}</p>
                           </div>
                           {lockSource ? null : (
                             <button
@@ -639,7 +636,7 @@ export function SupplierReturnForm({
 
                         {line.packagings.length > 0 ? (
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            <select
+                            <NativeSelect
                               value={line.packagingId}
                               onChange={(event) => update(index, { packagingId: event.target.value })}
                               aria-label={`Satuan baris ${line.name}`}
@@ -651,9 +648,9 @@ export function SupplierReturnForm({
                                   {pack.name} · isi {formatQty(pack.isi)}
                                 </option>
                               ))}
-                            </select>
+                            </NativeSelect>
                             {line.packagingId ? (
-                              <span className="text-[10px] text-muted-foreground">
+                              <span className="text-xs text-muted-foreground">
                                 = {formatQty(returnLineBaseQty(line))} satuan dasar
                               </span>
                             ) : null}
@@ -662,7 +659,7 @@ export function SupplierReturnForm({
 
                         {line.trackBatch ? (
                           <label className="mt-2 block space-y-1">
-                            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                               Batch
                             </span>
                             {line.receiptLineId && line.sourceBatchId ? (
@@ -671,7 +668,7 @@ export function SupplierReturnForm({
                                 {line.sourceExpiryDate ? ` · ED ${line.sourceExpiryDate}` : ""}
                               </span>
                             ) : (
-                              <select
+                              <NativeSelect
                                 value={line.batchId}
                                 onChange={(event) => changeBatch(index, line, event.target.value)}
                                 aria-label={`Batch ${line.name}`}
@@ -692,13 +689,13 @@ export function SupplierReturnForm({
                                     {batch.expiryDate ? ` · ED ${batch.expiryDate}` : ""} · sisa {formatQty(batch.qty)}
                                   </option>
                                 ))}
-                              </select>
+                              </NativeSelect>
                             )}
                           </label>
                         ) : null}
                         <div className="mt-2 grid grid-cols-2 items-end gap-3">
                           <div className="space-y-1">
-                            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                               Stok di gudang
                             </span>
                             <span className="num block py-1.5 text-[12px] text-muted-foreground">
@@ -706,11 +703,11 @@ export function SupplierReturnForm({
                             </span>
                           </div>
                           <label className="block space-y-1">
-                            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                               Qty retur
                             </span>
                             {line.returnableQty ? (
-                              <span className="block text-[10px] text-muted-foreground">
+                              <span className="block text-xs text-muted-foreground">
                                 Sisa faktur {formatQty(line.returnableQty)}
                                 {line.trackBatch ? ` · batas retur ${formatQty(returnLineMaxQty(line) ?? "0")}` : ""}
                               </span>
@@ -747,19 +744,19 @@ export function SupplierReturnForm({
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="space-y-1">
               <span className={labelClass}>Kategori alasan</span>
-              <select value={reasonCategory} onChange={(event) => setReasonCategory(event.target.value)} className={fieldClass}>
+              <NativeSelect value={reasonCategory} onChange={(event) => setReasonCategory(event.target.value)} className={fieldClass}>
                 {reasonOptions.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label className="space-y-1">
               <span className={labelClass}>Penyelesaian yang direncanakan</span>
-              <select value={resolutionType} onChange={(event) => setResolutionType(event.target.value)} className={fieldClass}>
+              <NativeSelect value={resolutionType} onChange={(event) => setResolutionType(event.target.value)} className={fieldClass}>
                 {resolutionOptions.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           </div>
           {RESOLUTION_HINTS[resolutionType] ? (

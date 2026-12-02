@@ -165,7 +165,7 @@ export default async function SalesInvoicePage({
               {customer?.taxId ? (
                 <span className="num block text-black/70">NPWP {customer.taxId}</span>
               ) : null}
-              <span className="mt-1 inline-block border border-black/40 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+              <span className="mt-1 inline-block border border-black/40 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide">
                 {remaining.gt(0) ? "Belum lunas" : "Lunas"}
               </span>
               {customer?.address ? (
@@ -207,7 +207,7 @@ export default async function SalesInvoicePage({
                   <td className="py-1.5 pr-2">
                     <p className="font-medium">{line.productName}</p>
                     {line.productSku ? (
-                      <p className="num text-[10px] text-black/50">{line.productSku}</p>
+                      <p className="num text-xs text-black/50">{line.productSku}</p>
                     ) : null}
                     {/* S4: baris berkemasan pada faktur A4 — qty &
                         harga satuan dalam bentuk masukan, padanan

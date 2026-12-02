@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { RowMenu } from "@/components/blocks/row-menu";
 import { Modal } from "@/components/blocks/modal";
 import { DateField } from "@/components/date-field";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type Employee = {
   id: string;
@@ -243,33 +244,33 @@ export function EmployeeForm({
                 </label>
                 <label className="space-y-1">
                   <span className={labelClass}>Status PTKP</span>
-                  <select value={ptkpStatus} onChange={(event) => setPtkpStatus(event.target.value)} className={fieldClass}>
+                  <NativeSelect value={ptkpStatus} onChange={(event) => setPtkpStatus(event.target.value)} className={fieldClass}>
                     <option value="">—</option>
                     {["TK/0", "TK/1", "TK/2", "TK/3", "K/0", "K/1", "K/2", "K/3"].map((code) => (
                       <option key={code} value={code}>{code}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1">
                   <span className={labelClass}>Jenis kontrak</span>
-                  <select value={contractType} onChange={(event) => setContractType(event.target.value)} className={fieldClass}>
+                  <NativeSelect value={contractType} onChange={(event) => setContractType(event.target.value)} className={fieldClass}>
                     <option value="">—</option>
                     <option value="pkwtt">PKWTT</option>
                     <option value="pkwt">PKWT</option>
                     <option value="harian">Harian</option>
                     <option value="magang">Magang</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1">
                   <span className={labelClass}>Kelas risiko JKK</span>
-                  <select value={jkkRiskClass} onChange={(event) => setJkkRiskClass(event.target.value)} className={fieldClass}>
+                  <NativeSelect value={jkkRiskClass} onChange={(event) => setJkkRiskClass(event.target.value)} className={fieldClass}>
                     <option value="">—</option>
                     <option value="very_low">Sangat rendah</option>
                     <option value="low">Rendah</option>
                     <option value="medium">Sedang</option>
                     <option value="high">Tinggi</option>
                     <option value="very_high">Sangat tinggi</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1">
                   <span className={labelClass}>Kode wilayah upah</span>
@@ -279,39 +280,39 @@ export function EmployeeForm({
                   <>
                     <label className="space-y-1">
                       <span className={labelClass}>Departemen</span>
-                      <select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className={fieldClass}>
+                      <NativeSelect value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className={fieldClass}>
                         <option value="">—</option>
                         {orgOptions.departments.filter((row) => row.isActive).map((row) => (
                           <option key={row.id} value={row.id}>{row.name}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                     <label className="space-y-1">
                       <span className={labelClass}>Jabatan master</span>
-                      <select value={positionId} onChange={(event) => setPositionId(event.target.value)} className={fieldClass}>
+                      <NativeSelect value={positionId} onChange={(event) => setPositionId(event.target.value)} className={fieldClass}>
                         <option value="">—</option>
                         {orgOptions.positions.filter((row) => row.isActive).map((row) => (
                           <option key={row.id} value={row.id}>{row.name}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                     <label className="space-y-1">
                       <span className={labelClass}>Atasan</span>
-                      <select value={managerEmployeeId} onChange={(event) => setManagerEmployeeId(event.target.value)} className={fieldClass}>
+                      <NativeSelect value={managerEmployeeId} onChange={(event) => setManagerEmployeeId(event.target.value)} className={fieldClass}>
                         <option value="">—</option>
                         {orgOptions.managers.filter((row) => row.id !== employee?.id).map((row) => (
                           <option key={row.id} value={row.id}>{row.name}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                     <label className="space-y-1">
                       <span className={labelClass}>Cabang</span>
-                      <select value={branchId} onChange={(event) => setBranchId(event.target.value)} className={fieldClass}>
+                      <NativeSelect value={branchId} onChange={(event) => setBranchId(event.target.value)} className={fieldClass}>
                         <option value="">—</option>
                         {orgOptions.branches.map((row) => (
                           <option key={row.id} value={row.id}>{row.name}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                   </>
                 ) : null}
@@ -326,14 +327,14 @@ export function EmployeeForm({
                 {canManageUsers ? (
                   <label className="space-y-1 sm:col-span-2">
                     <span className={labelClass}>Akun login tertaut</span>
-                    <select value={userId} onChange={(event) => setUserId(event.target.value)} className={fieldClass}>
+                    <NativeSelect value={userId} onChange={(event) => setUserId(event.target.value)} className={fieldClass}>
                       <option value="">— Tidak ada akses aplikasi —</option>
                       {userOptions.map((account) => (
                         <option key={account.id} value={account.id}>
                           {account.name} · {account.email} ({account.role})
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                     <span className="block text-[11px] text-muted-foreground">
                       Dipakai saat terminasi: akses akun ini dicabut berdasarkan relasi, bukan nama.
                     </span>

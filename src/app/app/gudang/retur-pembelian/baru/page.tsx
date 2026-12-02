@@ -18,6 +18,7 @@ import { todayISO } from "@/lib/format";
 import { d, formatQty } from "@/lib/money";
 import { parsePageParam } from "@/lib/pagination";
 import { SupplierReturnForm } from "@/components/gudang/supplier-return-form";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Retur Pembelian Baru" };
 export const dynamic = "force-dynamic";
@@ -281,7 +282,7 @@ export default async function NewSupplierReturnPage({
             ) : (
               <form action="/app/gudang/retur-pembelian/baru" className="mt-2 space-y-2">
                 {params.q ? <input type="hidden" name="q" value={params.q} /> : null}
-                <select
+                <NativeSelect
                   name="receiptId"
                   defaultValue={params.receiptId ?? ""}
                   aria-label="Pilih penerimaan pembelian"
@@ -294,7 +295,7 @@ export default async function NewSupplierReturnPage({
                       {option.poNumber ? ` · ${option.poNumber}` : ""} · sisa {formatQty(option.availableQty)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <button
                   type="submit"
                   className="h-9 w-full rounded-md bg-primary px-3 text-[12px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"

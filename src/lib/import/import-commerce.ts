@@ -2,7 +2,7 @@
  * Definisi impor metode pembayaran & kelompok harga. Keduanya master
  * referensi POS; kode/nama dipakai sebagai kunci idempoten.
  */
-import { cellText, numericCell, type ImportFieldDef } from "./import-cells";
+import { cellText, numericCell, parseActive, type ImportFieldDef } from "./import-cells";
 
 export const PAYMENT_METHOD_FIELDS: ImportFieldDef[] = [
   { key: "code", label: "Kode metode", aliases: ["kode metode", "kode", "code", "method code"] },
@@ -75,10 +75,6 @@ export type MappedCustomerGroup = {
   roundCashTotal: boolean;
   isActive: boolean;
 };
-
-function parseActive(value: string): boolean {
-  return !/^(nonaktif|tidak aktif|tidak|false|0|no|n)$/i.test(value.trim());
-}
 
 function parseYes(value: string): boolean {
   return /^(ya|yes|true|1|aktif|y)$/i.test(value.trim());

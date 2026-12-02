@@ -394,18 +394,18 @@ export default async function AppHomePage({
                   <ol className="divide-y divide-border/70">
                     {data.topProducts.map((row, index) => (
                       <li key={row.productId} className="flex items-center gap-2.5 px-4 py-2.5">
-                        <span className="num grid size-6 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
+                        <span className="num grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">
                           {index + 1}
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[12px] font-medium" title={row.name}>
                             {row.name}
                           </p>
-                          <p className="num text-[10px] text-muted-foreground">{row.sku}</p>
+                          <p className="num text-xs text-muted-foreground">{row.sku}</p>
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="num text-[12px] font-semibold">{formatIDR(row.total)}</p>
-                          <p className="num text-[10px] text-muted-foreground">
+                          <p className="num text-xs text-muted-foreground">
                             {formatQty(row.qty)} terjual
                           </p>
                         </div>
@@ -461,7 +461,7 @@ export default async function AppHomePage({
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-2.5">
                   {meta.map((item) => (
                     <div key={item.label}>
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                         {item.label}
                       </p>
                       <p className="num mt-0.5 truncate text-[12px] font-semibold">{item.value}</p>
@@ -569,7 +569,7 @@ export default async function AppHomePage({
         </div>
         ) : null}
 
-        <p className="mt-8 text-center text-[10px] text-muted-foreground">
+        <p className="mt-8 text-center text-xs text-muted-foreground">
           {visibleModules.map((module) => module.name).join(" · ")} — Bisa ERP
         </p>
       </main>

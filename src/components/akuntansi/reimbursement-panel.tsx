@@ -17,6 +17,7 @@ import {
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { Modal } from "@/components/blocks/modal";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type ClaimEmployeeOption = { id: string; code: string; name: string };
 export type ClaimAccountOption = { id: string; label: string };
@@ -130,13 +131,13 @@ export function ClaimForm({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Karyawan pengaju</span>
-                <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
                   {employees.map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.code} · {person.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Tanggal biaya</span>
@@ -148,13 +149,13 @@ export function ClaimForm({
               </label>
               <label className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Kategori beban</span>
-                <select value={expenseAccountId} onChange={(event) => setExpenseAccountId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={expenseAccountId} onChange={(event) => setExpenseAccountId(event.target.value)} className={fieldClass}>
                   {expenseAccounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Keterangan</span>
@@ -320,13 +321,13 @@ export function ClaimPayButton({
   return (
     <span className="inline-flex items-center gap-1">
       <DateField value={date} onChange={setDate} aria-label="Tanggal bayar" className="h-9 w-[132px] px-1 text-[11px]" />
-      <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className="h-9 max-w-[150px] rounded border border-input bg-background px-1 text-[11px]" aria-label="Akun pembayaran">
+      <NativeSelect value={accountId} onChange={(event) => setAccountId(event.target.value)} className="h-9 max-w-[150px] rounded border border-input bg-background px-1 text-[11px]" aria-label="Akun pembayaran">
         {accounts.map((account) => (
           <option key={account.id} value={account.id}>
             {account.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       <button type="button" onClick={pay} disabled={busy} className="inline-flex h-8 items-center rounded bg-primary px-1.5 text-[11px] font-medium text-primary-foreground disabled:opacity-40">
         {busy ? "…" : "OK"}
       </button>

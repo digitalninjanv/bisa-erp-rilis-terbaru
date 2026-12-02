@@ -18,6 +18,7 @@ import {
   openSessionAction,
   prepareSessionCloseAction,
 } from "@/server/actions/pos-sessions";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type Summary = {
   id: string;
@@ -284,7 +285,7 @@ export function SessionManager({
         <div className="mt-4 flex flex-wrap items-end gap-2">
           <label className="space-y-1">
             <span className="block text-[12px] font-medium text-muted-foreground">Cabang</span>
-            <select
+            <NativeSelect
               value={branchId}
               onChange={(event) => setBranchId(event.target.value)}
               aria-label="Cabang sesi kas"
@@ -296,7 +297,7 @@ export function SessionManager({
                   {branch.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1">
             <span className="block text-[12px] font-medium text-muted-foreground">Modal awal</span>

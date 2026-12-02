@@ -12,6 +12,7 @@ import { fieldClass } from "@/components/blocks/field-classes";
 import { Field } from "@/components/blocks/field";
 import { ErrorSummary, type FormErrorItem } from "@/components/blocks/error-summary";
 import { UnsavedChangesGuard } from "@/components/blocks/use-unsaved-changes-guard";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export function TransferForm({
   warehouses,
@@ -92,18 +93,18 @@ export function TransferForm({
         {formErrors.length > 0 ? <ErrorSummary errors={formErrors} /> : null}
         <div className="grid gap-2 sm:grid-cols-3">
           <Field label="Dari gudang" required>
-            <select id="transfer-from" value={fromWarehouseId} onChange={(event) => setFrom(event.target.value)} className={fieldClass}>
+            <NativeSelect id="transfer-from" value={fromWarehouseId} onChange={(event) => setFrom(event.target.value)} className={fieldClass}>
               {warehouses.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Ke gudang" required>
-            <select id="transfer-to" value={toWarehouseId} onChange={(event) => setTo(event.target.value)} className={fieldClass}>
+            <NativeSelect id="transfer-to" value={toWarehouseId} onChange={(event) => setTo(event.target.value)} className={fieldClass}>
               {warehouses.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Tanggal" required>
             {/* A-25 U3: DateField bersama (dd/mm/yyyy selalu, POLA-03). */}

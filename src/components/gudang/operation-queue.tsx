@@ -161,6 +161,7 @@ export function OperationQueueBoard({
             value={code}
             onChange={(event) => setCode(event.target.value)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
               // Klasifikasi ledakan untuk umpan balik: pindaian mesin
               // dinilai pelacak bersama (prasel dokumen); Enter dari
               // manusia tetap memicu resolusi lewat submit form.

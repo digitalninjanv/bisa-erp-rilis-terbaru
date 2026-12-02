@@ -286,7 +286,7 @@ export function TransferReceiveForm({
 
         <div className="overflow-hidden rounded-md border border-border">
           <table className="w-full text-[12px]">
-            <thead className="bg-muted/60 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-2 py-1.5 text-left">Produk</th>
                 <th className="px-2 py-1.5 text-right">Terkirim</th>
@@ -303,9 +303,9 @@ export function TransferReceiveForm({
                   <tr key={line.productId}>
                     <td className="px-2 py-1.5">
                       <p className="max-w-[260px] truncate font-medium">{line.productName}</p>
-                      <p className="num text-[10px] text-muted-foreground">{line.sku ?? ""}</p>
+                      <p className="num text-xs text-muted-foreground">{line.sku ?? ""}</p>
                       {line.batchSummary ? (
-                        <p className="num text-[10px] text-muted-foreground">Batch: {line.batchSummary}</p>
+                        <p className="num text-xs text-muted-foreground">Batch: {line.batchSummary}</p>
                       ) : null}
                       {line.trackSerial ? (
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -314,7 +314,7 @@ export function TransferReceiveForm({
                             return (
                               <label
                                 key={serialNumber}
-                                className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
+                                className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${
                                   checked ? "border-primary bg-primary/10" : "border-border text-muted-foreground"
                                 }`}
                               >
@@ -334,7 +334,7 @@ export function TransferReceiveForm({
                     <td className="num px-2 py-1.5 text-right text-muted-foreground">
                       {formatQty(line.shippedQty)}
                       {line.shippedInputLabel ? (
-                        <span className="block text-[10px]">dari {line.shippedInputLabel}</span>
+                        <span className="block text-xs">dari {line.shippedInputLabel}</span>
                       ) : null}
                     </td>
                     <td className="num px-2 py-1.5 text-right text-muted-foreground">{formatQty(line.receivedQty)}</td>
@@ -363,17 +363,17 @@ export function TransferReceiveForm({
                         const diff = remaining.minus(confirmedOf(line));
                         if (diff.eq(0)) {
                           return (
-                            <span className="rounded-full bg-tone-green-soft px-2 py-0.5 text-[10px] font-semibold text-tone-green">
+                            <span className="rounded-full bg-tone-green-soft px-2 py-0.5 text-xs font-semibold text-tone-green">
                               Pas
                             </span>
                           );
                         }
                         return diff.gt(0) ? (
-                          <span className="rounded-full bg-tone-amber-soft px-2 py-0.5 text-[10px] font-semibold text-tone-amber">
+                          <span className="rounded-full bg-tone-amber-soft px-2 py-0.5 text-xs font-semibold text-tone-amber">
                             Kurang {formatQty(diff)}
                           </span>
                         ) : (
-                          <span className="rounded-full bg-tone-red-soft px-2 py-0.5 text-[10px] font-semibold text-destructive">
+                          <span className="rounded-full bg-tone-red-soft px-2 py-0.5 text-xs font-semibold text-destructive">
                             Lebih {formatQty(diff.negated())}
                           </span>
                         );

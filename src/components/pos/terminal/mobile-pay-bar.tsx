@@ -4,6 +4,7 @@
  */
 "use client";
 
+import Link from "next/link";
 import { PauseCircle } from "lucide-react";
 import { formatIDR } from "@/lib/money";
 import type { CartItem } from "@/components/pos/terminal-types";
@@ -72,12 +73,12 @@ export function MobilePayBar(props: {
               <span className="truncate">{openLabel}</span>
             </button>
           ) : (
-            <a
+            <Link
               href="/app/pos/sesi"
               className="flex h-14 min-w-28 shrink-0 items-center justify-center rounded-md bg-[var(--pos-gold)] px-5 text-[15px] font-bold text-[var(--pos-gold-ink)] shadow-sm transition-colors hover:bg-[var(--pos-gold-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--pos-command)]"
             >
               Buka sesi
-            </a>
+            </Link>
           )}
         </div>
       </div>

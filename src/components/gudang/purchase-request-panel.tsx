@@ -18,6 +18,7 @@ import {
 import { labelClass, fieldClass } from "@/components/blocks/field-classes";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { Modal } from "@/components/blocks/modal";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type PrEmployeeOption = { id: string; code: string; name: string };
 export type PrDepartmentOption = { id: string; name: string };
@@ -120,25 +121,25 @@ export function PurchaseRequestForm({
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Peminta (karyawan)</span>
-                <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
                   <option value="">— Saya sendiri —</option>
                   {employees.map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.code} · {person.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Departemen</span>
-                <select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className={fieldClass}>
                   <option value="">— Tanpa departemen —</option>
                   {departments.map((department) => (
                     <option key={department.id} value={department.id}>
                       {department.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1 sm:col-span-3">
                 <span className={labelClass}>Catatan</span>
@@ -287,13 +288,13 @@ export function PurchaseRequestConvertForm({
     <div className="flex flex-wrap items-end gap-2">
       <label className="space-y-1">
         <span className={labelClass}>Pemasok PO</span>
-        <select value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={`${fieldClass} min-w-[200px]`}>
+        <NativeSelect value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={`${fieldClass} min-w-[200px]`}>
           {suppliers.map((supplier) => (
             <option key={supplier.id} value={supplier.id}>
               {supplier.code} · {supplier.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <label className="space-y-1">
         <span className={labelClass}>Tanggal PO</span>

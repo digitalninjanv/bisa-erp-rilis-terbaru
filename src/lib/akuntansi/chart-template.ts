@@ -289,7 +289,7 @@ function depthOf(entry: ChartTemplateEntry): number {
  * Bagan templat referensi yang sudah teresolusi penuh — diurutkan
  * induk-dulu (stabil: urutan file dipertahankan dalam kedalaman sama).
  */
-export const CHART_TEMPLATE: ChartTemplateEntry[] = [...RESOLVED_TEMPLATE].sort(
+export const CHART_TEMPLATE: ChartTemplateEntry[] = RESOLVED_TEMPLATE.toSorted(
   (a, b) => depthOf(a) - depthOf(b),
 );
 

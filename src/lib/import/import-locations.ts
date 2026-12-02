@@ -3,7 +3,7 @@
  * berkas itu tetap di bawah plafon arsitektur; permukaan publiknya
  * tetap diekspor ulang lewat "@/lib/import-parse".
  */
-import { cellText, normalizeHeader, type ImportFieldDef } from "./import-cells";
+import { cellText, normalizeHeader, parseActive, type ImportFieldDef } from "./import-cells";
 
 export const BRANCH_FIELDS: ImportFieldDef[] = [
   { key: "code", label: "Kode cabang", aliases: ["kode cabang", "kode", "code", "branch code"] },
@@ -44,10 +44,6 @@ export type MappedWarehouse = {
   branchCode: string | null;
   isActive: boolean;
 };
-
-function parseActive(value: string): boolean {
-  return !/^(nonaktif|tidak aktif|tidak|false|0|no|n)$/i.test(value.trim());
-}
 
 function normalizeWarehouseType(value: string): "store" | "warehouse" | "quarantine" {
   const normalized = normalizeHeader(value);

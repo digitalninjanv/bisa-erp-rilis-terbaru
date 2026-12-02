@@ -28,6 +28,7 @@ import { BalanceSheet, CashFlow, IncomeStatement } from "./report-statements";
 
 import { getCompanySettingsRow } from "@/server/settings";
 import { AutoFilterForm } from "@/components/blocks/auto-filter-form";
+import { NativeSelect } from "@/components/ui/native-select";
 export const metadata = { title: "Laporan keuangan" };
 export const dynamic = "force-dynamic";
 
@@ -108,51 +109,58 @@ export default async function ReportsPage({
     return { from: addDaysISO(priorTo, -(span - 1)), to: priorTo };
   })();
 
-  const data = await withCompanyReadOnlySnapshot(ctx.company.id, async (tx) => {
-    if (tab === "laba-rugi") {
-      const value = await getIncomeStatement(tx, ctx.company.id, range, { excludeClosing: true });
-      const prior = priorDates
-        ? await getIncomeStatement(tx, ctx.company.id, {
-            from: `${priorDates.from}T00:00:00`,
-            to: `${priorDates.to}T23:59:59`,
-          }, { excludeClosing: true })
-        : null;
-      return { kind: "income" as const, value, prior };
-    }
-    if (tab === "neraca") {
-      const value = await getBalanceSheet(tx, ctx.company.id, to);
-      const priorAsOf = priorDates ? priorDates.to : null;
-      const prior = priorAsOf ? await getBalanceSheet(tx, ctx.company.id, priorAsOf) : null;
-      return { kind: "balance" as const, value, prior };
-    }
-    if (tab === "arus-kas") {
-      return { kind: "cashflow" as const, value: await getCashFlow(tx, ctx.company.id, range) };
-    }
-    if (tab === "ekuitas") {
-      return { kind: "equity" as const, value: await getEquityStatement(tx, ctx.company.id, range) };
-    }
-    if (tab === "neraca-saldo") {
-      return { kind: "trial" as const, value: await getTrialBalance(tx, ctx.company.id, range) };
-    }
-    if (tab === "catatan") {
-      const settings = await getCompanySettingsRow(tx, ctx.company.id);
-      return { kind: "notes" as const, value: { notes: settings?.reportNotes ?? "", legalName: settings?.legalName ?? ctx.company.name } };
-    }
-    const [summary, byDay, byCashier, byCategory, top, payments] = await Promise.all([
-      getSalesSummary(tx, ctx.company.id, range),
-      getSalesByDay(tx, ctx.company.id, range),
-      getSalesByCashier(tx, ctx.company.id, range),
-      getSalesByCategory(tx, ctx.company.id, range),
-      getTopProducts(tx, ctx.company.id, range, 10),
-      getPaymentBreakdown(tx, ctx.company.id, range),
-    ]);
-    return { kind: "sales" as const, value: { summary, byDay, byCashier, byCategory, top, payments } };
-  });
+  const { data, legalName } = await withCompanyReadOnlySnapshot(ctx.company.id, async (tx) => {
+    const settingsPromise = getCompanySettingsRow(tx, ctx.company.id);
+    const loadData = async () => {
+      if (tab === "laba-rugi") {
+        const [value, prior] = await Promise.all([
+          getIncomeStatement(tx, ctx.company.id, range, { excludeClosing: true }),
+          priorDates
+            ? getIncomeStatement(tx, ctx.company.id, {
+                from: `${priorDates.from}T00:00:00`,
+                to: `${priorDates.to}T23:59:59`,
+              }, { excludeClosing: true })
+            : Promise.resolve(null),
+        ]);
+        return { kind: "income" as const, value, prior };
+      }
+      if (tab === "neraca") {
+        const priorAsOf = priorDates ? priorDates.to : null;
+        const [value, prior] = await Promise.all([
+          getBalanceSheet(tx, ctx.company.id, to),
+          priorAsOf ? getBalanceSheet(tx, ctx.company.id, priorAsOf) : Promise.resolve(null),
+        ]);
+        return { kind: "balance" as const, value, prior };
+      }
+      if (tab === "arus-kas") {
+        return { kind: "cashflow" as const, value: await getCashFlow(tx, ctx.company.id, range) };
+      }
+      if (tab === "ekuitas") {
+        return { kind: "equity" as const, value: await getEquityStatement(tx, ctx.company.id, range) };
+      }
+      if (tab === "neraca-saldo") {
+        return { kind: "trial" as const, value: await getTrialBalance(tx, ctx.company.id, range) };
+      }
+      if (tab === "catatan") {
+        const settings = await settingsPromise;
+        return { kind: "notes" as const, value: { notes: settings?.reportNotes ?? "", legalName: settings?.legalName ?? ctx.company.name } };
+      }
+      const [summary, byDay, byCashier, byCategory, top, payments] = await Promise.all([
+        getSalesSummary(tx, ctx.company.id, range),
+        getSalesByDay(tx, ctx.company.id, range),
+        getSalesByCashier(tx, ctx.company.id, range),
+        getSalesByCategory(tx, ctx.company.id, range),
+        getTopProducts(tx, ctx.company.id, range, 10),
+        getPaymentBreakdown(tx, ctx.company.id, range),
+      ]);
+      return { kind: "sales" as const, value: { summary, byDay, byCashier, byCategory, top, payments } };
+    };
 
-  // CT-12: the printed head carries the company's legal name.
-  const legalName = await withCompanyReadOnlySnapshot(ctx.company.id, async (tx) => {
-    const row = await getCompanySettingsRow(tx, ctx.company.id);
-    return row?.legalName ?? ctx.company.name;
+    const [resolvedData, settings] = await Promise.all([loadData(), settingsPromise]);
+    return {
+      data: resolvedData,
+      legalName: settings?.legalName ?? ctx.company.name,
+    };
   });
   const periodLabel = tab === "neraca" ? `Per ${formatDateReport(to)}` : `Periode ${formatDateReport(from)} — ${formatDateReport(to)}`;
   const reference = `${REFERENCES[tab]}-${to}`;
@@ -270,7 +278,7 @@ export default async function ReportsPage({
               <input type="hidden" name="tab" value={tab} />
               {showZero ? <input type="hidden" name="nol" value="1" /> : null}
               {canCompare ? (
-                <select
+                <NativeSelect
                   name="compare"
                   defaultValue={compareMode ?? ""}
                   aria-label="Pembanding"
@@ -279,7 +287,7 @@ export default async function ReportsPage({
                   <option value="">Tanpa pembanding</option>
                   <option value="prev">Periode sebelumnya</option>
                   <option value="yoy">Tahun lalu</option>
-                </select>
+                </NativeSelect>
               ) : null}
               <DateRangeField
                 from={{ name: "from", defaultValue: from }}
@@ -305,7 +313,7 @@ export default async function ReportsPage({
       </div>
 
       {compareMode ? (
-        <p className="no-print mx-auto mb-2 max-w-5xl text-[10px] text-muted-foreground">
+        <p className="no-print mx-auto mb-2 max-w-5xl text-xs text-muted-foreground">
           Pembanding ditampilkan di layar dan cetak. Ekspor CSV/Excel mengikuti periode aktif.
         </p>
       ) : null}
@@ -337,7 +345,7 @@ export default async function ReportsPage({
           </div>
           </div>
         </div>
-        <div className="border-t border-border px-4 py-2.5 text-[10px] text-muted-foreground sm:px-6">
+        <div className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground sm:px-6">
           Sumber: {scope === "operasional" ? "transaksi penjualan tercatat" : "jurnal yang telah diposting"} · Mata uang: Rupiah (IDR) · Ref. {reference}
         </div>
       </div>
@@ -360,7 +368,7 @@ function ReportScreenHeader({
     <header className="mb-5 border-b border-border pb-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             {companyName}
           </p>
           <h2 className="mt-1 text-[18px] font-semibold tracking-tight">{title}</h2>
@@ -368,7 +376,7 @@ function ReportScreenHeader({
             {periodLabel} · Dalam Rupiah penuh
           </p>
         </div>
-        <div className="text-left text-[10px] leading-4 text-muted-foreground sm:w-auto sm:text-right">
+        <div className="text-left text-xs leading-4 text-muted-foreground sm:w-auto sm:text-right">
           <p className="num">Ref. {reference}</p>
           <p>Diperbarui {formatDateTime(new Date())}</p>
         </div>
@@ -588,7 +596,7 @@ function ReportNotes({ data, from, to, canManageSettings }: { data: { notes: str
           pengungkapan tambahan dapat diisi pada kolom catatan di atas agar sesuai kebutuhan entitas.
         </p>
       </div>
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Periode {formatDateReport(from)} — {formatDateReport(to)}.
       </p>
     </div>
@@ -598,7 +606,7 @@ function ReportNotes({ data, from, to, canManageSettings }: { data: { notes: str
 function MiniTable({ headers, rows }: { headers: string[]; rows: (string | number)[][] }) {
   return (
     <table className="mt-1.5 w-full text-[12px]">
-      <thead className="text-[10px] uppercase tracking-wide text-muted-foreground">
+      <thead className="text-xs uppercase tracking-wide text-muted-foreground">
         <tr>{headers.map((header, index) => <th key={header} className={`border-b border-border py-1.5 font-medium ${index === 0 ? "text-left" : "text-right"}`}>{header}</th>)}</tr>
       </thead>
       <tbody>

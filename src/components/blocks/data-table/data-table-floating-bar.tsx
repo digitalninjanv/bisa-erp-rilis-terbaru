@@ -26,7 +26,7 @@ export function DataTableFloatingBar({
       className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-border/80 bg-background/95 p-1.5 shadow-[var(--shadow-pop)] backdrop-blur transition-all duration-150 animate-in fade-in-0 slide-in-from-bottom-2"
     >
       <div className="flex items-center gap-1.5 pl-2 pr-1 text-[12px] font-medium text-foreground">
-        <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+        <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
           {selectedCount}
         </span>
         <span>

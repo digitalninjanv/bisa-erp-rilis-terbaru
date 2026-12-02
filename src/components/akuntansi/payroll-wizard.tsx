@@ -332,7 +332,7 @@ export function PayrollWizard({
                           className="h-8 w-28 px-2 text-right text-[11px]"
                         />
                         {row ? (
-                          <span className="block text-[10px] text-muted-foreground">
+                          <span className="block text-xs text-muted-foreground">
                             Dipotong {formatIDR(row.advanceDeduction)}
                           </span>
                         ) : null}

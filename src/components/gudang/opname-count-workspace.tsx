@@ -109,20 +109,20 @@ export function OpnameCountWorkspace({
               type="button"
               onClick={onLoadAll}
               disabled={loadingAll || !warehouseId}
-              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:px-3 sm:text-[12px]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:px-3 sm:text-[12px]"
             >
               <ListPlus className="size-3.5" />
               {loadingAll ? "Memuat…" : "Muat semua"}
             </button>
             <Link
               href={`/app/gudang/opname/lembar-hitung?warehouse=${warehouseId}`}
-              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-xs font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
             >
               <Printer className="size-3.5" /> Lembar hitung
             </Link>
             <a
               href={`/api/export/opname-sheet?warehouse=${warehouseId}`}
-              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-xs font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
             >
               <FileSpreadsheet className="size-3.5" /> Ekspor Excel
             </a>
@@ -130,7 +130,7 @@ export function OpnameCountWorkspace({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={importing || !warehouseId}
-              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:px-3 sm:text-[12px]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:px-3 sm:text-[12px]"
             >
               <Upload className="size-3.5" /> {importing ? "Membaca…" : "Impor hasil"}
             </button>
@@ -139,7 +139,7 @@ export function OpnameCountWorkspace({
               onClick={onToggleSystem}
               aria-pressed={showSystem}
               title={showSystem ? "Sembunyikan stok sistem" : "Tampilkan stok sistem"}
-              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-[10px] font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2 text-xs font-medium transition-colors hover:bg-muted sm:px-3 sm:text-[12px]"
             >
               {showSystem ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
               Stok sistem

@@ -139,7 +139,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
                 <tr key={line.id}>
                   <td className="text-[12px] font-medium">
                     {line.productName ?? "—"}
-                    <span className="num ml-1.5 text-[10px] font-normal text-muted-foreground">{line.productSku ?? ""}</span>
+                    <span className="num ml-1.5 text-xs font-normal text-muted-foreground">{line.productSku ?? ""}</span>
                   </td>
                   <td className="text-[11px] text-muted-foreground">{line.reason ?? "—"}</td>
                   <td className="num text-right text-[12px]">{formatQty(line.qty)}</td>

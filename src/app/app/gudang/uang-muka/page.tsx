@@ -26,6 +26,7 @@ import {
   PurchaseAdvanceForm,
   PurchaseAdvanceVoidButton,
 } from "@/components/gudang/purchase-advance-form";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Uang muka pembelian" };
 export const dynamic = "force-dynamic";
@@ -103,7 +104,7 @@ export default async function PurchaseAdvancesPage({
         toolbar={
           <AutoFilterForm action="/app/gudang/uang-muka" className="flex flex-wrap items-center gap-1.5">
             <DateRangeField from={{ name: "from", defaultValue: from }} to={{ name: "to", defaultValue: to }} />
-            <select
+            <NativeSelect
               name="supplier"
               defaultValue={params.supplier ?? ""}
               aria-label="Pemasok"
@@ -113,8 +114,8 @@ export default async function PurchaseAdvancesPage({
               {data.suppliers.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               name="status"
               defaultValue={params.status ?? ""}
               aria-label="Status"
@@ -125,7 +126,7 @@ export default async function PurchaseAdvancesPage({
               <option value="partial">Dipakai sebagian</option>
               <option value="used">Terpakai</option>
               <option value="void">Dibatalkan</option>
-            </select>
+            </NativeSelect>
             <button
               type="submit"
               className="h-9 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium transition-colors hover:bg-muted"
@@ -188,11 +189,11 @@ export default async function PurchaseAdvancesPage({
                     <td className="text-[11px]">
                       {row.originType === "return" ? (
                         <span className="inline-flex flex-col">
-                          <span className="w-fit rounded-full bg-tone-plum-soft px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-tone-plum">
+                          <span className="w-fit rounded-full bg-tone-plum-soft px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-tone-plum">
                             Retur
                           </span>
                           {row.originReturnNumber ? (
-                            <span className="num mt-0.5 text-[10px] text-muted-foreground">
+                            <span className="num mt-0.5 text-xs text-muted-foreground">
                               {row.originReturnNumber}
                             </span>
                           ) : null}

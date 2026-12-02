@@ -133,7 +133,7 @@ export default async function OpnamePage({
           >
             {item.label}
             {item.key === "tugas" && openTaskCount > 0 ? (
-              <span className="num rounded-full bg-tone-amber-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-amber">
+              <span className="num rounded-full bg-tone-amber-soft px-1.5 py-0.5 text-xs font-semibold text-tone-amber">
                 {openTaskCount}
               </span>
             ) : null}

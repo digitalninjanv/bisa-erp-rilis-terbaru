@@ -46,6 +46,13 @@ export function printReceiptViaPopup(saleId: string, printToken?: string): boole
   );
 
   if (!printWindow) return false;
+  printWindow.addEventListener(
+    "unload",
+    () => {
+      if (printWindow?.closed) printWindow = null;
+    },
+    { once: true },
+  );
   printWindow.focus();
   return true;
 }

@@ -37,9 +37,10 @@ function entry(amount: string, tendered = ""): PaymentEntry {
 }
 
 describe("resolveTerminalShortcut — peta pintasan terminal", () => {
-  it("memetakan tombol fungsi & Alt+M ke aksi yang benar", () => {
+  it("memetakan tombol fungsi & Alt+M/C/N ke aksi yang benar", () => {
     expect(resolveTerminalShortcut({ key: "F2" })).toBe("focus-search");
     expect(resolveTerminalShortcut({ key: "F4" })).toBe("focus-tendered");
+    expect(resolveTerminalShortcut({ key: "F6" })).toBe("open-held");
     expect(resolveTerminalShortcut({ key: "F10" })).toBe("exact-cash");
     expect(resolveTerminalShortcut({ key: "F8" })).toBe("hold");
     expect(resolveTerminalShortcut({ key: "F9" })).toBe("pay");
@@ -47,6 +48,10 @@ describe("resolveTerminalShortcut — peta pintasan terminal", () => {
     expect(resolveTerminalShortcut({ key: "M", altKey: true })).toBe("toggle-mode");
     expect(resolveTerminalShortcut({ key: "c", altKey: true })).toBe("clear-cart");
     expect(resolveTerminalShortcut({ key: "C", altKey: true })).toBe("clear-cart");
+    expect(resolveTerminalShortcut({ key: "n", altKey: true })).toBe("open-menu");
+    expect(resolveTerminalShortcut({ key: "N", altKey: true })).toBe("open-menu");
+    expect(resolveTerminalShortcut({ key: "r", altKey: true })).toBe("open-history");
+    expect(resolveTerminalShortcut({ key: "s", altKey: true })).toBe("open-session");
   });
 
   it("menolak tombol browser, modifier Ctrl/Cmd, dan tombol biasa", () => {
@@ -64,7 +69,7 @@ describe("resolveTerminalShortcut — peta pintasan terminal", () => {
 
   it("daftar bantuan kasir memuat semua pintasan yang ditangani handler", () => {
     const keys = TERMINAL_SHORTCUT_HELP.map((row) => row.keys);
-    for (const expected of ["F2", "F4", "F10", "F8", "F9", "Alt+M"]) {
+    for (const expected of ["F2", "F4", "F6", "F10", "F8", "F9", "Alt+M", "Alt+N", "Alt+R", "Alt+S"]) {
       expect(keys).toContain(expected);
     }
   });

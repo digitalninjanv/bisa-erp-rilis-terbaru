@@ -136,8 +136,9 @@ export async function POST(request: Request) {
         }
         const batchResults = await syncPosDeviceItems(device, batch);
         results.push(...batchResults);
+        const batchByKey = new Map(batch.map((candidate) => [candidate.clientKey, candidate]));
         for (const result of batchResults) {
-          const item = batch.find((candidate) => candidate.clientKey === result.clientKey);
+          const item = batchByKey.get(result.clientKey);
           if (
             item?.originSessionId &&
             result.status !== "synced" &&

@@ -286,16 +286,16 @@ export default async function ReceiptPage({
             ) : null}
           </div>
 
-          <div className="my-2 border-t border-dashed border-black/50" />
+          <div className="my-2 border-t border-dashed border-black" />
 
           <table className="w-full">
             <tbody>
               {lines.map((line) => (
                 <tr key={line.id} className="align-top">
-                  <td className="py-1 pr-1">
-                    <p className="font-medium">{line.productName}</p>
+                  <td className="py-1 pr-2">
+                    <p className="font-semibold leading-snug">{line.productName}</p>
                     {line.productSku ? (
-                      <p className="num text-[10px] leading-tight text-black/70">{line.productSku}</p>
+                      <p className="num text-[11px] leading-tight">{line.productSku}</p>
                     ) : null}
                     <p className="num">
                       {/* CT-26: price phrases never break mid-phrase;
@@ -330,7 +330,7 @@ export default async function ReceiptPage({
             </tbody>
           </table>
 
-          <div className="my-2 border-t border-dashed border-black/50" />
+          <div className="my-2 border-t border-dashed border-black" />
 
           <div className="space-y-0.5">
             <div className="flex justify-between">
@@ -364,7 +364,7 @@ export default async function ReceiptPage({
                 </span>
               </div>
             ) : null}
-            <div className="print-total-bar mt-1 flex justify-between border-t-2 border-black pt-1.5 text-[15px] font-bold">
+            <div className="print-total-bar my-1.5 flex justify-between border-y border-t-2 border-black py-1.5 text-[14px] font-bold">
               <span>TOTAL</span>
               <span className="num">{formatIDR(sale.total)}</span>
             </div>
@@ -373,7 +373,7 @@ export default async function ReceiptPage({
                 reference per pembayaran; kini keduanya tercetak:
                 "Diterima" untuk tunai yang diserahkan melebihi
                 tagihan, dan referensi untuk pembayaran non-tunai. */}
-            <p className="mt-1.5 text-center text-[10px] font-semibold uppercase tracking-wide">Pembayaran</p>
+            <p className="mt-1.5 text-[11px] font-semibold">Pembayaran</p>
             {payments.map((payment) => (
               <div key={payment.id}>
                 <div className="flex justify-between">

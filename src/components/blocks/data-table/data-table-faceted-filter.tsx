@@ -127,7 +127,7 @@ export function DataTableFacetedFilter<TData, TValue>({
                     )}
                     <span>{option.label}</span>
                     {count !== undefined && (
-                      <span className="num ml-auto flex size-4 items-center justify-center font-mono text-[10px] text-muted-foreground">
+                      <span className="num ml-auto flex size-4 items-center justify-center font-mono text-xs text-muted-foreground">
                         {count}
                       </span>
                     )}

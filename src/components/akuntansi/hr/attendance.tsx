@@ -23,6 +23,7 @@ import {
   type AttendanceDraft,
   type ExistingAttendance,
 } from "./attendance-drafts";
+import { NativeSelect } from "@/components/ui/native-select";
 
 const ATTENDANCE_STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "present", label: "Hadir" },
@@ -130,11 +131,11 @@ export function AttendanceBatchForm({
             <div key={employee.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(140px,1fr)_150px_108px_108px] sm:items-center">
               <div className="min-w-0">
                 <p className="truncate text-[12px] font-medium">{employee.name}</p>
-                <p className="num text-[10px] text-muted-foreground">{employee.code}</p>
+                <p className="num text-xs text-muted-foreground">{employee.code}</p>
               </div>
               <label className="space-y-1">
                 <span className={`${labelClass} sm:sr-only`}>Status</span>
-                <select
+                <NativeSelect
                   value={entry.status}
                   onChange={(event) => update(employee.id, { status: event.target.value as AttendanceDraft["status"] })}
                   className={fieldClass}
@@ -144,7 +145,7 @@ export function AttendanceBatchForm({
                   {ATTENDANCE_STATUS_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1">
                 <span className={`${labelClass} sm:sr-only`}>Masuk</span>
@@ -236,12 +237,12 @@ export function AttendanceEntryForm({ employees, defaultDate = "" }: { employees
       <div className="flex flex-wrap items-end gap-2 p-4">
         <label className="min-w-44 flex-1 space-y-1">
           <span className={labelClass}>Karyawan</span>
-          <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
+          <NativeSelect value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
             <option value="">— pilih —</option>
             {employees.map((person) => (
               <option key={person.id} value={person.id}>{person.code} · {person.name}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Tanggal</span>
@@ -249,11 +250,11 @@ export function AttendanceEntryForm({ employees, defaultDate = "" }: { employees
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Status</span>
-          <select value={status} onChange={(event) => setStatus(event.target.value)} className={fieldClass}>
+          <NativeSelect value={status} onChange={(event) => setStatus(event.target.value)} className={fieldClass}>
             {ATTENDANCE_STATUS_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="w-24 space-y-1">
           <span className={labelClass}>Masuk</span>

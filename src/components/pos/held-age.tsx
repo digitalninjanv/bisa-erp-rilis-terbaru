@@ -12,8 +12,8 @@ export function HeldAge({ createdAt }: { createdAt: string | Date }) {
     <span
       className={
         expired
-          ? "ml-1.5 inline-flex rounded-full bg-tone-red-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-red"
-          : "ml-1.5 inline-flex rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+          ? "ml-1.5 inline-flex rounded-full bg-tone-red-soft px-1.5 py-0.5 text-xs font-semibold text-tone-red"
+          : "ml-1.5 inline-flex rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
       }
     >
       {expired ? "Kedaluwarsa" : `${remainingHours} jam lagi`}

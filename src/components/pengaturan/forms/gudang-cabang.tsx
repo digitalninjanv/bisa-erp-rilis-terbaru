@@ -15,6 +15,7 @@ import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { RowMenu } from "@/components/blocks/row-menu";
 import { requireFilled } from "@/components/use-action-runner";
 import { Field, Modal } from "./shared";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type WarehouseInput = {
   id: string;
@@ -93,19 +94,19 @@ export function WarehouseForm({
             <Field label="Kode"><input value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} className={fieldClass} placeholder="GDG-02" /></Field>
             <Field label="Nama"><input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className={fieldClass} /></Field>
             <Field label="Jenis">
-              <select value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })} className={fieldClass}>
+              <NativeSelect value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })} className={fieldClass}>
                 <option value="warehouse">Gudang</option>
                 <option value="store">Toko</option>
                 <option value="quarantine">Karantina</option>
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Cabang">
-              <select value={form.branchId} onChange={(event) => setForm({ ...form, branchId: event.target.value })} className={fieldClass}>
+              <NativeSelect value={form.branchId} onChange={(event) => setForm({ ...form, branchId: event.target.value })} className={fieldClass}>
                 <option value="">Tanpa cabang</option>
                 {branches.map((row) => (
                   <option key={row.id} value={row.id}>{row.name}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <label className="flex items-center gap-2 text-[12px] sm:col-span-2">
               <input type="checkbox" checked={form.isDefault} onChange={(event) => setForm({ ...form, isDefault: event.target.checked })} />

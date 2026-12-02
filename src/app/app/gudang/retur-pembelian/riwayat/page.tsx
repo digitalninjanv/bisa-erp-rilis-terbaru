@@ -11,6 +11,7 @@ import { can } from "@/lib/permissions";
 import { canSeeInventoryCost } from "@/lib/inventory-cost";
 import { requirePermissionPage } from "@/lib/session";
 import { listSupplierReturnsPage } from "@/server/supplier-returns";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Riwayat Retur Pembelian" };
 export const dynamic = "force-dynamic";
@@ -82,7 +83,7 @@ export default async function SupplierReturnHistoryPage({
             placeholder="Cari nomor retur atau pemasok…"
             resetHref={hasFilters ? "/app/gudang/retur-pembelian/riwayat" : undefined}
           >
-            <select
+            <NativeSelect
               name="status"
               defaultValue={status ?? ""}
               className={dataListFilterClass}
@@ -91,7 +92,7 @@ export default async function SupplierReturnHistoryPage({
               {STATUS_FILTERS.map((row) => (
                 <option key={row.value} value={row.value}>{row.label}</option>
               ))}
-            </select>
+            </NativeSelect>
           </DataListToolbar>
         }
         isEmpty={history.rows.length === 0}

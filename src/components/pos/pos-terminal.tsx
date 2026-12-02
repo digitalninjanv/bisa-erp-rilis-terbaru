@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newUuid } from "@/lib/uuid";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { POS_ACTION_THEMES, posActionStyle, useHydrated, usePosDisplayPrefs } from "@/components/pos/pos-display";
-import { searchProductsAction } from "@/server/actions/pos";
+import { POS_DISPLAY_DEFAULTS, posDisplayStyle, useHydrated, usePosDisplayPrefs } from "@/components/pos/pos-display";
 import { mergeProductCache } from "@/lib/pos/product-cache";
 import { useGlobalBarcodeScan } from "@/components/pos/terminal/use-global-barcode-scan";
 import {
@@ -38,6 +37,10 @@ import { useTerminalReset } from "@/components/pos/terminal/use-terminal-reset";
 import { useNewSaleReset } from "@/components/pos/terminal/use-new-sale-reset";
 import { terminalPayState } from "@/components/pos/terminal/use-terminal-pay-state";
 import { useTerminalPromotions } from "@/components/pos/terminal/use-terminal-promotions";
+import { useApplyReservation } from "@/components/pos/terminal/use-apply-reservation";
+import { HeldOrdersDrawer } from "@/components/pos/terminal/held-orders-drawer";
+import { RecentSalesDrawer } from "@/components/pos/terminal/recent-sales-drawer";
+import { SessionSummaryDrawer } from "@/components/pos/terminal/session-summary-drawer";
 export type { TerminalReservation };
 export function PosTerminal({
   companyId, userId, canReprint, canReturn, canSession, cashierName, sessionOpenedAt = null, companyName, warehouseId, warehouses, categories, methods, creditMethod,
@@ -96,6 +99,10 @@ export function PosTerminal({
 
   const [lastSale, setLastSale] = useState<CompletedSaleInfo | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [heldDrawerOpen, setHeldDrawerOpen] = useState(false);
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+  const [sessionDrawerOpen, setSessionDrawerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { paymentOpen, setPaymentOpen, openPayment } = usePosPaymentDialog({
     cartCount: cart.length,
     setMobileCartOpen,
@@ -229,6 +236,7 @@ export function PosTerminal({
     resumeHolding,
     hold,
     applyResume,
+    resumeById,
     resumeHoldActiveFirst,
     resumeCancel,
   } = useHeldSales({
@@ -321,6 +329,11 @@ export function PosTerminal({
   const { search, setSearch, products, page, pageFull, searching, resultsCurrent, scanBarcode, goToPage } =
     useProductSearch({ cart, cache, initialProducts, initialWarehouse: warehouseId, selectedWarehouse, selectedCategory, setCache, checkoutInFlight, idempotencyKey });
 
+  const cartProductIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    cartProductIdsRef.current = cart.map((line) => line.productId);
+  }, [cart]);
+
   const addProduct = useCallback(
     (product: ProductOption, packagingId?: string | null) => {
       if (checkoutInFlight.current) return;
@@ -336,61 +349,21 @@ export function PosTerminal({
       // dasar. Baris digabung per (produk, kemasan).
       setCart((current) => addCartLine(current, product.id, packagingId ?? null));
       setCache((current) =>
-        mergeProductCache(current, [product], cart.map((line) => line.productId)),
+        mergeProductCache(current, [product], cartProductIdsRef.current),
       );
       setSearch("");
       searchRef.current?.focus();
     },
-    [setSearch, allowNegativeStock, cart],
+    [setSearch, allowNegativeStock],
   );
 
-  const applyReservation = useCallback(
-    async (reservation: TerminalReservation) => {
-      setReservationId(reservation.id);
-      let product = cache[reservation.productId];
-      if (!product) {
-        const result = await searchProductsAction(reservation.productSku, selectedWarehouse, 0);
-        if (result.ok) {
-          const found = result.data.find((row) => row.id === reservation.productId);
-          if (found) {
-            // Pemetaan yang sama dengan runSearch (bentuk baris aksi
-            // pencarian sedikit berbeda dari ProductOption).
-            product = {
-              id: found.id,
-              name: found.name,
-              sku: found.sku,
-              barcode: found.barcode,
-              salePrice: found.salePrice,
-              stock: Number((found as { stock?: string }).stock ?? 0),
-              trackStock: (found as { trackStock?: boolean }).trackStock ?? true,
-              trackSerial: found.trackSerial,
-              packagings: found.packagings,
-              unitCode: (found as { unitCode?: string | null }).unitCode ?? "PCS",
-            };
-          }
-        }
-      }
-      if (!product) {
-        toast.error("Produk reservasi tidak ditemukan di katalog gudang ini — tautan reservasi tetap dicatat.");
-        return;
-      }
-      addProduct(product);
-      const targetQty = Number(reservation.qty);
-      if (Number.isFinite(targetQty) && targetQty > 0) {
-        setCart((current) =>
-          current.map((line) =>
-            // Reservasi dinyatakan dalam satuan dasar — hanya baris
-            // satuan dasar produk itu yang diselaraskan (S4).
-            line.productId === reservation.productId && !line.packagingId
-              ? { ...line, qty: targetQty }
-              : line,
-          ),
-        );
-      }
-      toast.success(`Reservasi ${reservation.number} ditautkan — stok tereservasi dipakai untuk penjualan ini.`);
-    },
-    [addProduct, cache, selectedWarehouse, setReservationId],
-  );
+  const applyReservation = useApplyReservation({
+    cache,
+    selectedWarehouse,
+    setReservationId,
+    setCart,
+    addProduct,
+  });
 
   // T3R-4: sidik jari state pembayaran (metode + nominal + diterima +
   // referensi, termasuk mode & metode tunggal terpilih). Perubahan
@@ -535,10 +508,22 @@ export function PosTerminal({
   // A-28 UI-1 (UX-B01/B03): pintasan global terminal (peta tombol di
   // lib/pos/terminal-shortcuts); ditahan selama dialog Tahan/Resume.
   useTerminalShortcuts({
-    suspended: submitting || Boolean(pendingCheckout) || Boolean(recoveryError) || holdOpen || Boolean(resumeOffer) || Boolean(completedSale) || paymentOpen,
+    suspended: submitting || Boolean(pendingCheckout) || Boolean(recoveryError) || holdOpen || Boolean(resumeOffer) || Boolean(completedSale) || paymentOpen || heldDrawerOpen || historyDrawerOpen || sessionDrawerOpen || menuOpen,
     onShortcut: (action: TerminalShortcutAction) => {
       if (checkoutInFlight.current) return;
       switch (action) {
+        case "open-held":
+          setHeldDrawerOpen(true);
+          break;
+        case "open-history":
+          setHistoryDrawerOpen(true);
+          break;
+        case "open-session":
+          setSessionDrawerOpen(true);
+          break;
+        case "open-menu":
+          setMenuOpen(true);
+          break;
         case "focus-search":
           searchRef.current?.focus();
           searchRef.current?.select();
@@ -634,10 +619,13 @@ export function PosTerminal({
     promotions, cart, cache, quoteLine, setLinePromotion,
   });
 
-  const actionTheme = POS_ACTION_THEMES[display.actionTheme] ?? POS_ACTION_THEMES.accurate;
+  const themeStyle = posDisplayStyle(hydrated ? display : POS_DISPLAY_DEFAULTS);
+  const openHeldDrawer = useCallback(() => setHeldDrawerOpen(true), [setHeldDrawerOpen]);
+  const openHistoryDrawer = useCallback(() => setHistoryDrawerOpen(true), [setHistoryDrawerOpen]);
+  const openSessionDrawer = useCallback(() => setSessionDrawerOpen(true), [setSessionDrawerOpen]);
   const cartPanelProps = {
     cart, cache, quote, quoteLine, total, heldTotal, groupId, setGroupId, groups,
-    selectedGroup, heldCount, setCart, onClearCart: resetNewSale, setQty, setSerial,
+    selectedGroup, heldCount, setCart, onClearCart: resetNewSale, onOpenHeldDrawer: openHeldDrawer, setQty, setSerial,
     setLinePackaging, setLineDiscount, quoteBusy, allowNegativeStock,
     availablePromotions, onApplyPromotion: applyPromotion,
   };
@@ -660,7 +648,7 @@ export function PosTerminal({
     <div
       style={{
         "--pos-cart-w": `${display.cartWidth}px`,
-        ...posActionStyle(actionTheme),
+        ...themeStyle,
       } as React.CSSProperties}
       className={cn(
         "pos-terminal-root grid gap-3 rounded-xl bg-[var(--pos-canvas)] p-2.5 pb-20 lg:grid-cols-[minmax(0,1fr)_var(--pos-cart-w)] lg:p-3",
@@ -712,6 +700,11 @@ export function PosTerminal({
           fullscreen={fullscreen}
           setFullscreenOverride={setFullscreenOverride}
           allowNegativeStock={allowNegativeStock}
+          onOpenHeldDrawer={openHeldDrawer}
+          onOpenHistoryDrawer={openHistoryDrawer}
+          onOpenSessionDrawer={openSessionDrawer}
+          menuOpen={menuOpen}
+          onMenuOpenChange={setMenuOpen}
         />
 
         {/* Cart + payment */}
@@ -753,14 +746,14 @@ export function PosTerminal({
         cart={cart}
         total={total}
         lastItemName={cache[cart[cart.length - 1]?.productId ?? ""]?.name ?? null}
-        themeStyle={posActionStyle(actionTheme)}
+        themeStyle={themeStyle}
       />
 
       <PaymentDialog
         open={paymentOpen}
         onOpenChange={setPaymentOpen}
         onClose={() => setPaymentOpen(false)}
-        themeStyle={posActionStyle(actionTheme)}
+        themeStyle={themeStyle}
         finalFocus={searchRef}
         {...paymentPanelProps}
       />
@@ -795,6 +788,10 @@ export function PosTerminal({
           setClearCartConfirmOpen(false);
         }}
       />
+
+      <HeldOrdersDrawer open={heldDrawerOpen} onOpenChange={setHeldDrawerOpen} onResumeHeld={resumeById} themeStyle={themeStyle} />
+      <RecentSalesDrawer open={historyDrawerOpen} onOpenChange={setHistoryDrawerOpen} canReprint={canReprint} themeStyle={themeStyle} />
+      <SessionSummaryDrawer open={sessionDrawerOpen} onOpenChange={setSessionDrawerOpen} cashierName={cashierName} canSession={canSession} themeStyle={themeStyle} />
     </div>
   );
 }

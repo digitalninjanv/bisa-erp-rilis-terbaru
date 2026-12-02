@@ -310,7 +310,7 @@ export default async function StockDocumentDetailPage({
                           {/* S3: rincian hitungan campuran sebagaimana
                               dihitung petugas (cuplikan baris). */}
                           {line.countBreakdown && line.countBreakdown.length > 0 ? (
-                            <span className="block text-[10px] font-normal text-muted-foreground">
+                            <span className="block text-xs font-normal text-muted-foreground">
                               {formatCountBreakdown(line.countBreakdown)}
                             </span>
                           ) : null}
@@ -326,7 +326,7 @@ export default async function StockDocumentDetailPage({
                           {formatQty(line.qty)}
                           {/* S3: bentuk masukan berkemasan baris. */}
                           {line.packagingId && line.packagingName ? (
-                            <span className="block text-[10px] font-normal text-muted-foreground">
+                            <span className="block text-xs font-normal text-muted-foreground">
                               {formatQty(line.qtyInput)} {line.packagingName}
                             </span>
                           ) : null}
@@ -340,7 +340,7 @@ export default async function StockDocumentDetailPage({
                       <td className="num text-right font-medium">
                         {formatQty(line.qty)}
                         {line.packagingId && line.packagingName ? (
-                          <span className="block text-[10px] font-normal text-muted-foreground">
+                          <span className="block text-xs font-normal text-muted-foreground">
                             dari {formatQty(line.qtyInput)} {line.packagingName}
                           </span>
                         ) : null}

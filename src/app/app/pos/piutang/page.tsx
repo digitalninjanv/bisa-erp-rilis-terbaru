@@ -221,14 +221,14 @@ export default async function PosReceivablesPage({
                             <StatusBadge status="opening_balance" />
                           ) : null}
                         </div>
-                        <p className="text-[10px] text-muted-foreground">{formatDate(row.date)}</p>
+                        <p className="text-xs text-muted-foreground">{formatDate(row.date)}</p>
                       </td>
                       <td className="text-[12px]">
                         <span className="block">{row.partyName ?? "—"}</span>
                         {row.partyId ? (
                           <Link
                             href={`/app/pos/piutang/cetak?customerId=${row.partyId}`}
-                            className="text-[10px] font-medium text-primary hover:underline"
+                            className="text-xs font-medium text-primary hover:underline"
                           >
                             Cetak statement
                           </Link>
@@ -312,7 +312,7 @@ export default async function PosReceivablesPage({
                   </p>
                   <div className="mt-1.5 flex items-end justify-between gap-2">
                     <div>
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Sisa</p>
+                      <p className="text-xs font-medium text-muted-foreground">Sisa</p>
                       <p className="num text-[13px] font-semibold">{formatIDR(row.outstanding)}</p>
                     </div>
                     <p className="num text-[11px] text-muted-foreground">

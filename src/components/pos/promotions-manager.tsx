@@ -16,6 +16,7 @@ import { StatusBadge } from "@/components/blocks/status-badge";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { fieldClass } from "@/components/blocks/field-classes";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type ProductOption = { id: string; sku: string; name: string };
 
@@ -168,7 +169,7 @@ export function PromotionsManager({
               <label htmlFor={typeId} className="block text-[11px] font-medium">
                 Jenis diskon
               </label>
-              <select
+              <NativeSelect
                 id={typeId}
                 name="type"
                 value={type}
@@ -177,7 +178,7 @@ export function PromotionsManager({
               >
                 <option value="percent">Persen (%)</option>
                 <option value="nominal">Nominal / unit (Rp)</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="space-y-1">
               <label htmlFor={valueId} className="block text-[11px] font-medium">
@@ -217,7 +218,7 @@ export function PromotionsManager({
               placeholder="0"
               className={`${fieldClass} num text-right`}
             />
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Isi 0 jika promo berlaku untuk belanja nominal berapa pun.
             </p>
           </div>
@@ -226,7 +227,7 @@ export function PromotionsManager({
             <label htmlFor={productIdField} className="block text-[11px] font-medium">
               Target produk
             </label>
-            <select
+            <NativeSelect
               id={productIdField}
               name="productId"
               value={productId}
@@ -239,7 +240,7 @@ export function PromotionsManager({
                   {p.name} ({p.sku})
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
 
           <div className="flex items-center gap-2 pt-1">

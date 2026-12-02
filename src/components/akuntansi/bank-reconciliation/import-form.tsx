@@ -135,7 +135,7 @@ export function ImportStatementForm({
           <h2 className="flex items-center gap-2 text-[13px] font-semibold">
             <FileUp className="size-4" /> Impor mutasi bank (CSV)
           </h2>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             Format: kolom <code>Tanggal;Keterangan;Debit;Kredit</code> (pemisah <code>;</code> atau{" "}
             <code>,</code>). Tanggal DD/MM/YYYY atau YYYY-MM-DD; nominal format Indonesia
             (1.250.000,00) diterima. Tempelan TANPA baris header juga diterima bila urutan kolomnya
@@ -156,7 +156,7 @@ export function ImportStatementForm({
               className="sr-only"
             />
           </label>
-          <span className="text-[11px] text-muted-foreground">{fileName}</span>
+          <span className="text-xs text-muted-foreground">{fileName}</span>
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
           <button
             type="button"
@@ -189,11 +189,11 @@ export function ImportStatementForm({
           onChange={(event) => setCsvText(event.target.value)}
           placeholder={STATEMENT_CSV_EXAMPLE}
           rows={5}
-          className="w-full rounded-md border border-input bg-background px-2 py-2 font-mono text-[11px] outline-none focus:ring-2 focus:ring-ring/40"
+          className="w-full rounded-md border border-input bg-background px-2 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-ring/40"
         />
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-muted-foreground">
+            <span className="text-xs font-medium text-muted-foreground">
               Saldo akhir rekening koran (opsional)
             </span>
             <MoneyInput
@@ -205,11 +205,11 @@ export function ImportStatementForm({
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-muted-foreground">Saldo per tanggal</span>
+            <span className="text-xs font-medium text-muted-foreground">Saldo per tanggal</span>
             <DateField value={endingDate} onChange={setEndingDate} aria-label="Tanggal saldo akhir rekening koran" />
           </label>
         </div>
-        <p className="text-[11px] leading-4 text-muted-foreground">
+        <p className="text-xs leading-4 text-muted-foreground">
           Isi saldo akhir dari rekening koran agar halaman rekonsiliasi dapat membandingkan saldo buku
           per tanggal yang sama dan menandai berkas impor sebagai selesai.
         </p>
@@ -224,14 +224,14 @@ export function ImportStatementForm({
         {failure ? (
           <div
             role="alert"
-            className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-[11px] text-destructive"
+            className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
           >
             <p className="font-semibold">Impor gagal.</p>
             <p className="mt-0.5">{failure}</p>
           </div>
         ) : null}
         {report ? (
-          <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[11px]">
+          <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
             <p>
               Hasil impor terakhir: {report.insertedRows} masuk · {report.skippedRows} duplikat
               dilewati · {report.errors.length} baris bermasalah · dari {report.totalRows} baris

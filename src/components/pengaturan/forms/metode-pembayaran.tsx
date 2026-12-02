@@ -16,6 +16,7 @@ import { fieldClass } from "@/components/blocks/field-classes";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { RowMenu } from "@/components/blocks/row-menu";
 import { Field, Modal, type Account } from "./shared";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type PaymentMethodInput = {
   id: string;
@@ -164,12 +165,12 @@ export function PaymentMethodForm({
                 disabled={Boolean(method)}
               />
               {method ? (
-                <p className="mt-1 text-[10px] text-muted-foreground">Kode terkunci — kode adalah identitas metode pada riwayat transaksi, jadi tidak bisa diubah sesudah dibuat.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Kode terkunci — kode adalah identitas metode pada riwayat transaksi, jadi tidak bisa diubah sesudah dibuat.</p>
               ) : null}
             </Field>
             <Field label="Nama"><input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className={fieldClass} placeholder="Tunai" /></Field>
             <Field label="Jenis">
-              <select
+              <NativeSelect
                 value={form.type}
                 onChange={(event) => {
                   const nextType = event.target.value;
@@ -189,7 +190,7 @@ export function PaymentMethodForm({
                 <option value="qris">QRIS</option>
                 <option value="credit">Kredit / tempo</option>
                 <option value="customer_credit">Kredit pelanggan (retur)</option>
-              </select>
+              </NativeSelect>
             </Field>
             <Field
               label={
@@ -200,13 +201,13 @@ export function PaymentMethodForm({
                     : "Akun kas/bank"
               }
             >
-              <select value={form.accountId} onChange={(event) => setForm({ ...form, accountId: event.target.value })} className={fieldClass}>
+              <NativeSelect value={form.accountId} onChange={(event) => setForm({ ...form, accountId: event.target.value })} className={fieldClass}>
                 {visibleAccounts.map((row) => (
                   <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
                 ))}
-              </select>
+              </NativeSelect>
               {visibleAccounts.length === 0 ? (
-                <p className="mt-1 text-[10px] text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {form.type === "credit" || form.type === "customer_credit"
                     ? "Akun pemetaan untuk jenis ini belum diatur di tab Pemetaan akun."
                     : "Belum ada akun berkelas yang sesuai — buat akunnya dulu di Bagan Akun dan beri kelas kas/bank."}
@@ -231,10 +232,10 @@ export function PaymentMethodForm({
               {form.feeEnabled ? (
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   <Field label="Jenis tarif">
-                    <select value={form.feeType} onChange={(event) => setForm({ ...form, feeType: event.target.value })} className={fieldClass}>
+                    <NativeSelect value={form.feeType} onChange={(event) => setForm({ ...form, feeType: event.target.value })} className={fieldClass}>
                       <option value="fixed">Tetap per transaksi (Rp)</option>
                       <option value="percent">Persen dari nominal (%)</option>
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label={form.feeType === "percent" ? "Tarif — persen dari nominal" : "Tarif — nominal tetap per transaksi (Rp)"}>
                     {form.feeType === "percent" ? (
@@ -255,7 +256,7 @@ export function PaymentMethodForm({
                       />
                     )}
                   </Field>
-                  <p className="text-[10px] text-muted-foreground sm:col-span-2">
+                  <p className="text-xs text-muted-foreground sm:col-span-2">
                     Tarif ini adalah nilai awal di form pembayaran — nominal fee final selalu dapat diubah saat transaksi dan dibekukan di dokumen pembayaran.
                   </p>
                 </div>

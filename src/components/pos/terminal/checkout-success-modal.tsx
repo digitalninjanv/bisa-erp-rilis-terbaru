@@ -205,7 +205,7 @@ export function CheckoutSuccessModal({
 
     setPrintStatus("idle");
     setPrintMessage("Printer thermal belum terhubung");
-  }, [canReprint, companyId, sale, userId]);
+  }, [canReprint, companyId, desktopConfig, sale, userId]);
 
   // Status job cetak dipantau dari antrean, bukan dari durasi transport.
   useEffect(() => {

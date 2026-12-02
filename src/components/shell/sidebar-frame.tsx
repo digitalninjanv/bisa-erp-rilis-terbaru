@@ -2,12 +2,15 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { SidebarAside } from "@/components/ui/sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/sidebar-pref";
 import { cn } from "@/lib/utils";
 
@@ -83,52 +86,57 @@ export function SidebarFrame({
   );
   const collapsed = choice ?? narrow;
 
-  const toggle = () => {
+  const toggle = useCallback(() => {
     const next = !collapsed;
     setChoice(next);
     document.cookie = `${SIDEBAR_COLLAPSED_COOKIE}=${next ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
-  };
+  }, [collapsed]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "b") return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
+        return;
+      }
+      event.preventDefault();
+      toggle();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggle]);
 
   return (
     <SidebarCollapsedContext.Provider value={collapsed}>
-      <aside
-        data-collapsed={collapsed || undefined}
-        className={cn(
-          "module-sidebar no-print sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex",
-          collapsed
-            ? rail
-              ? "w-[72px]"
-              : "w-16"
-            : "w-[var(--shell-sidebar-width,232px)]",
-        )}
-      >
+      <SidebarAside collapsed={collapsed} rail={rail}>
         {children}
-        <div className={cn("pb-1", collapsed ? "px-2" : "px-3")}>
-            <button
-              type="button"
-              onClick={toggle}
-              aria-expanded={!collapsed}
-              aria-label={collapsed ? "Lebarkan sidebar" : "Ciutkan sidebar"}
-              title={collapsed ? "Lebarkan sidebar" : "Ciutkan sidebar"}
-              className={cn(
-                "flex items-center rounded-md text-shell-muted transition-colors hover:bg-shell-hover hover:text-shell-hover-foreground",
-                collapsed
-                  ? "mx-auto size-11 justify-center"
-                  : "w-full gap-2.5 px-2.5 py-2 text-[12px]",
-              )}
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="size-4 shrink-0" />
-              ) : (
-                <>
-                  <PanelLeftClose className="size-4 shrink-0" />
-                  <span>Ciutkan sidebar</span>
-                </>
-              )}
-            </button>
-          </div>
+        <div className={cn("pb-1", collapsed ? "px-2" : "px-2.5")}>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Lebarkan sidebar" : "Ciutkan sidebar"}
+            title={collapsed ? "Lebarkan sidebar (Ctrl+B)" : "Ciutkan sidebar (Ctrl+B)"}
+            className={cn(
+              "flex items-center rounded-md text-shell-muted transition-colors hover:bg-shell-hover hover:text-shell-hover-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+              collapsed
+                ? "mx-auto size-11 justify-center"
+                : "w-full gap-2.5 px-2.5 py-2 text-[12px]",
+            )}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="size-4 shrink-0" />
+            ) : (
+              <>
+                <PanelLeftClose className="size-4 shrink-0" />
+                <span>Ciutkan sidebar</span>
+              </>
+            )}
+          </button>
+        </div>
         {footer}
-      </aside>
+      </SidebarAside>
     </SidebarCollapsedContext.Provider>
   );
 }

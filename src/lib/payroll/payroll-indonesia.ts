@@ -100,7 +100,7 @@ export function terRateFor(
 ): Decimal {
   const gross = d(monthlyTaxGross);
   if (gross.lte(0)) return d(0);
-  const rows = [...(config.terBrackets[category] ?? [])].sort((a, b) => {
+  const rows = (config.terBrackets[category] ?? []).toSorted((a, b) => {
     const aUpper = a.upper === null || a.upper === undefined ? null : d(a.upper);
     const bUpper = b.upper === null || b.upper === undefined ? null : d(b.upper);
     if (aUpper === null && bUpper === null) return 0;
@@ -142,7 +142,7 @@ export interface StatutoryPreflightInput {
 
 function validateTerTable(config: StatutoryConfig, category: TerCategoryCode): StatutoryPreflightIssue[] {
   const issues: StatutoryPreflightIssue[] = [];
-  const rows = [...(config.terBrackets[category] ?? [])].sort((a, b) => {
+  const rows = (config.terBrackets[category] ?? []).toSorted((a, b) => {
     const aUpper = a.upper === null || a.upper === undefined ? null : d(a.upper);
     const bUpper = b.upper === null || b.upper === undefined ? null : d(b.upper);
     if (aUpper === null && bUpper === null) return 0;
@@ -208,7 +208,7 @@ function validateTerTable(config: StatutoryConfig, category: TerCategoryCode): S
 
 function validateTaxBrackets(config: StatutoryConfig): StatutoryPreflightIssue[] {
   const issues: StatutoryPreflightIssue[] = [];
-  const rows = [...config.taxBrackets].sort((a, b) => d(a.lower).comparedTo(d(b.lower)));
+  const rows = config.taxBrackets.toSorted((a, b) => d(a.lower).comparedTo(d(b.lower)));
   if (rows.length === 0) {
     issues.push({
       code: "tax_brackets_empty",
@@ -298,7 +298,7 @@ export function preflightStatutoryConfig(
   );
   if (jpRows.length > 0) {
     const reviewDate = `${input.year}-03-01`;
-    const latest = [...jpRows].sort((a, b) =>
+    const latest = jpRows.toSorted((a, b) =>
       (a.effectiveFrom ?? "0000-00-00") < (b.effectiveFrom ?? "0000-00-00") ? 1 : -1,
     )[0];
     const latestFrom = latest.effectiveFrom ?? "";
@@ -343,7 +343,7 @@ export function computeMonthlyPph21(input: {
 export function computeProgressiveTax(brackets: BracketRow[], pkp: MoneyInput): Decimal {
   const income = d(pkp);
   if (income.lte(0)) return d(0);
-  const rows = [...brackets].sort((a, b) => d(a.lower).comparedTo(d(b.lower)));
+  const rows = brackets.toSorted((a, b) => d(a.lower).comparedTo(d(b.lower)));
   let tax = d(0);
   for (const row of rows) {
     const lower = d(row.lower);
@@ -475,7 +475,7 @@ export function computeContributions(input: {
         rows.find((candidate) => candidate.riskClass === (input.jkkRiskClass ?? null)) ??
         rows.find((candidate) => candidate.riskClass === null) ??
         rows.find((candidate) => candidate.riskClass === "very_low") ??
-        [...rows].sort((a, b) => d(a.employerRate).comparedTo(d(b.employerRate)))[0];
+        rows.toSorted((a, b) => d(a.employerRate).comparedTo(d(b.employerRate)))[0];
     } else {
       row = rows.find((candidate) => candidate.riskClass === null) ?? rows[0];
     }

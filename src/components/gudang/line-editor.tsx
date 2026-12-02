@@ -11,6 +11,7 @@ import { DateField } from "@/components/date-field";
 import { MoneyInput } from "@/components/money-input";
 import { QtyInput } from "@/components/qty-input";
 import { TableScroll } from "@/components/blocks/table-scroll";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type DocLine = {
   productId: string;
@@ -331,7 +332,7 @@ export function LineEditor({
                 <tr>
                   <td className="cell-wrap">
                     <p className="max-w-[260px] truncate font-medium">{line.name}</p>
-                    <p className="num text-[10px] text-muted-foreground">
+                    <p className="num text-xs text-muted-foreground">
                       {line.sku}
                       {mode === "receipt" && showStock
                         ? ` · stok ${line.stock === undefined ? "…" : formatQty(line.stock)}`
@@ -339,7 +340,7 @@ export function LineEditor({
                     </p>
                     {mode !== "opname" && line.packagings && line.packagings.length > 0 ? (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <select
+                        <NativeSelect
                           value={line.packagingId ?? ""}
                           onChange={(event) => changePackaging(index, event.target.value)}
                           aria-label={`Satuan baris ${line.name}`}
@@ -351,9 +352,9 @@ export function LineEditor({
                               {pack.name} · isi {formatQty(pack.isi)}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                         {line.packagingId ? (
-                          <span className="num text-[10px] text-muted-foreground">
+                          <span className="num text-xs text-muted-foreground">
                             = {formatQty(docLineBaseQty(line))} satuan
                             {mode === "receipt" &&
                             docLineBaseQty(line).gt(0) &&
@@ -381,7 +382,7 @@ export function LineEditor({
                           aria-label={`Tanggal kedaluwarsa ${line.name}`}
                           className="h-9 w-32 px-1.5 text-[11px]"
                         />
-                        <span className="text-[10px] text-muted-foreground">Batch dilacak — nomor wajib, kedaluwarsa opsional.</span>
+                        <span className="text-xs text-muted-foreground">Batch dilacak — nomor wajib, kedaluwarsa opsional.</span>
                       </div>
                     ) : null}
                     {mode === "receipt" && line.trackSerial ? (
@@ -394,7 +395,7 @@ export function LineEditor({
                           rows={2}
                           className="num w-56 rounded border border-input bg-background px-1.5 py-1 text-[11px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
                         />
-                        <span className="block text-[10px] text-muted-foreground">
+                        <span className="block text-xs text-muted-foreground">
                           Seri dilacak — jumlah nomor seri harus persis qty satuan dasar ({formatQty(docLineBaseQty(line))}).
                         </span>
                       </div>
@@ -420,12 +421,12 @@ export function LineEditor({
                       }`}
                     />
                     {exceeds ? (
-                      <p className="mt-1 max-w-[150px] text-right text-[10px] font-medium leading-4 text-tone-amber">
+                      <p className="mt-1 max-w-[150px] text-right text-xs font-medium leading-4 text-tone-amber">
                         Melebihi stok tersedia ({formatQty(line.stock ?? 0)})
                       </p>
                     ) : null}
                     {expected && expectedDiff ? (
-                      <p className="mt-1 max-w-[150px] text-right text-[10px] leading-4">
+                      <p className="mt-1 max-w-[150px] text-right text-xs leading-4">
                         <span className="text-muted-foreground">
                           Diminta {formatQty(expected)} ·{" "}
                         </span>
@@ -460,7 +461,7 @@ export function LineEditor({
                   {receiptDiscount ? (
                     <td className="align-middle">
                       <div className="flex items-center gap-1">
-                        <select
+                        <NativeSelect
                           value={line.discountType ?? "percent"}
                           onChange={(event) =>
                             update(index, {
@@ -473,7 +474,7 @@ export function LineEditor({
                         >
                           <option value="percent">%</option>
                           <option value="nominal">Rp</option>
-                        </select>
+                        </NativeSelect>
                         <div className="min-w-0 flex-1">
                           <MoneyInput
                             value={line.discountValue ?? ""}
@@ -549,7 +550,7 @@ export function LineEditor({
             {showCost ? (
               <tfoot>
                 <tr className="border-t border-border bg-muted/40">
-                  <td colSpan={receiptDiscount ? 6 : receiptPricing ? 5 : showStock ? 4 : 3} className="text-right text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <td colSpan={receiptDiscount ? 6 : receiptPricing ? 5 : showStock ? 4 : 3} className="text-right text-xs uppercase tracking-wide text-muted-foreground">
                     {receiptPricing ? "Subtotal" : "Total"}
                   </td>
                   <td className="num text-right font-semibold">
@@ -566,7 +567,7 @@ export function LineEditor({
       )}
 
       {mode === "opname" ? (
-        <p className="text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {formatQty(lines.length)} baris dipilih. Selisih dihitung otomatis terhadap stok sistem.
         </p>
       ) : null}

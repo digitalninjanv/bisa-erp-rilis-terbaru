@@ -21,6 +21,7 @@ import { RowMenu } from "@/components/blocks/row-menu";
 import { requireFilled } from "@/components/use-action-runner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type CategoryRow = { id: string; name: string; parentId: string | null; isActive: boolean };
 export type UnitRow = { id: string; code: string; name: string; isActive: boolean };
@@ -206,14 +207,14 @@ export function TaxonomyManager({
           <TabsTrigger value="categories" className="gap-2 text-[12px]">
             <FolderTree className="size-3.5" />
             <span>Kategori</span>
-            <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
+            <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs">
               {categoryTree.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="units" className="gap-2 text-[12px]">
             <Ruler className="size-3.5" />
             <span>Satuan</span>
-            <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
+            <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs">
               {units.length}
             </Badge>
           </TabsTrigger>
@@ -246,7 +247,7 @@ export function TaxonomyManager({
                 />
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <select
+                <NativeSelect
                   value={newCategoryParent}
                   onChange={(e) => setNewCategoryParent(e.target.value)}
                   className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-[12px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
@@ -259,7 +260,7 @@ export function TaxonomyManager({
                       {row.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <button
                   type="submit"
                   disabled={busy || !newCategory.trim()}
@@ -312,7 +313,7 @@ export function TaxonomyManager({
                               {row.name}
                             </span>
                             {isChild && row.path ? (
-                              <span className="hidden text-[10px] text-muted-foreground lg:inline">
+                              <span className="hidden text-xs text-muted-foreground lg:inline">
                                 ({row.path})
                               </span>
                             ) : null}
@@ -485,7 +486,7 @@ export function TaxonomyManager({
           <div className="grid gap-3 py-1">
             {editing.kind === "unit" ? (
               <label className="block space-y-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Kode Satuan</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kode Satuan</span>
                 <input
                   value={editing.code}
                   onChange={(event) => setEditing({ ...editing, code: event.target.value.toUpperCase() })}
@@ -496,7 +497,7 @@ export function TaxonomyManager({
             ) : null}
 
             <label className="block space-y-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Nama</span>
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Nama</span>
               <input
                 value={editing.name}
                 onChange={(event) => setEditing({ ...editing, name: event.target.value })}
@@ -507,8 +508,8 @@ export function TaxonomyManager({
 
             {editing.kind === "category" ? (
               <label className="block space-y-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Kategori Induk</span>
-                <select
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kategori Induk</span>
+                <NativeSelect
                   value={editing.parentId ?? ""}
                   onChange={(event) =>
                     setEditing({ ...editing, parentId: event.target.value || null })
@@ -522,8 +523,8 @@ export function TaxonomyManager({
                       {row.name}
                     </option>
                   ))}
-                </select>
-                <span className="block text-[10px] leading-4 text-muted-foreground">
+                </NativeSelect>
+                <span className="block text-xs leading-4 text-muted-foreground">
                   Kategori tidak dapat menjadi induk bagi dirinya sendiri atau sub-kategorinya.
                 </span>
               </label>

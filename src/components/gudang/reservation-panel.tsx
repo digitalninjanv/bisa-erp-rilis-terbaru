@@ -16,6 +16,7 @@ import { Modal } from "@/components/blocks/modal";
 import { DateField } from "@/components/date-field";
 import { QtyInput } from "@/components/qty-input";
 import { ProductPicker, type PickedProduct } from "@/components/gudang/product-picker";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type ReservationWarehouseOption = { id: string; name: string };
 
@@ -84,13 +85,13 @@ export function ReservationForm({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="space-y-1">
                 <span className={labelClass}>Gudang</span>
-                <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className={fieldClass}>
                   {warehouses.map((warehouse) => (
                     <option key={warehouse.id} value={warehouse.id}>
                       {warehouse.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Qty</span>

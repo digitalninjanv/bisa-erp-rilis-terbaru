@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { Modal } from "@/components/blocks/modal";
 import { Field } from "@/components/blocks/field";
 import { RowMenu } from "@/components/blocks/row-menu";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type Group = { id: string; name: string };
 
@@ -332,12 +333,12 @@ export function CustomerForm({
             <Field label="Telepon"><input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} className={fieldClass} /></Field>
             <Field label="Email"><input value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className={fieldClass} /></Field>
             <Field label="Grup pelanggan">
-              <select value={form.groupId} onChange={(event) => setForm({ ...form, groupId: event.target.value })} className={fieldClass}>
+              <NativeSelect value={form.groupId} onChange={(event) => setForm({ ...form, groupId: event.target.value })} className={fieldClass}>
                 <option value="">Tanpa grup</option>
                 {groups.map((group) => (
                   <option key={group.id} value={group.id}>{group.name}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Limit kredit">
               <MoneyInput

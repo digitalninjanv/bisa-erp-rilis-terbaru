@@ -60,9 +60,9 @@ function DuePill({ dueDate, today }: { dueDate: string | null; today: string }) 
     <span
       className={
         overdue
-          ? "num rounded-full bg-tone-red-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-red"
+          ? "num rounded-full bg-tone-red-soft px-1.5 py-0.5 text-xs font-semibold text-tone-red"
           : soon
-            ? "num rounded-full bg-tone-amber-soft px-1.5 py-0.5 text-[10px] font-semibold text-tone-amber"
+            ? "num rounded-full bg-tone-amber-soft px-1.5 py-0.5 text-xs font-semibold text-tone-amber"
             : "num text-[11px] text-muted-foreground"
       }
     >
@@ -181,7 +181,7 @@ export default async function ReceivablePayablePage({
             }
           >
             {label}
-            <span className="num rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+            <span className="num rounded-full bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">
               {count}
             </span>
           </Link>
@@ -320,12 +320,12 @@ export default async function ReceivablePayablePage({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="num text-[11px] font-medium">{row.number}</span>
                           {row.source !== "document" ? (
-                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                               {SOURCE_LABELS[row.source] ?? row.source}
                             </span>
                           ) : null}
                         </div>
-                        <p className="text-[10px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {formatDate(row.date)}
                           {!isReceivable && row.reference ? ` · faktur ${row.reference}` : null}
                           {journalHref ? (

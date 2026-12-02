@@ -69,7 +69,7 @@ export default async function OpnameCountSheetPage({
     <div className="mx-auto max-w-3xl">
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             Lembar Hitung Opname
           </p>
           <h1 className="mt-1 text-lg font-semibold">{warehouse.name}</h1>
@@ -134,7 +134,7 @@ export default async function OpnameCountSheetPage({
                   <td className="num py-2 pr-2">{index + 1}</td>
                   <td className="py-2 pr-2">
                     <p className="font-medium">{row.name}</p>
-                    <p className="num text-[10px] text-black/60">{row.sku}</p>
+                    <p className="num text-xs text-black/60">{row.sku}</p>
                   </td>
                   <td className="py-2 pr-2" />
                   <td className="py-2" />

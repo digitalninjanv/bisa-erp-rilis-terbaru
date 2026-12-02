@@ -19,6 +19,7 @@ import {
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
 import { Modal } from "@/components/blocks/modal";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type AssetAccountOption = { id: string; label: string };
 export type AssetCategoryOption = {
@@ -193,14 +194,14 @@ export function AssetForm({
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Kategori</span>
-                <select value={categoryId} onChange={(event) => pickCategory(event.target.value)} className={fieldClass}>
+                <NativeSelect value={categoryId} onChange={(event) => pickCategory(event.target.value)} className={fieldClass}>
                   <option value="">— Tanpa kategori —</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.code} · {category.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Tanggal perolehan</span>
@@ -220,13 +221,13 @@ export function AssetForm({
               </label>
               <label className="space-y-1">
                 <span className={labelClass}>Akun sumber (kas/bank/modal)</span>
-                <select value={sourceAccountId} onChange={(event) => setSourceAccountId(event.target.value)} className={fieldClass}>
+                <NativeSelect value={sourceAccountId} onChange={(event) => setSourceAccountId(event.target.value)} className={fieldClass}>
                   {sourceAccounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1 sm:col-span-2">
                 <span className={labelClass}>Catatan / nomor seri</span>
@@ -370,13 +371,13 @@ export function DisposeAssetButton({
     <span className="inline-flex items-center gap-1">
       <DateField value={date} onChange={setDate} aria-label="Tanggal pelepasan" className="h-9 w-[132px] px-1 text-[11px]" />
       <MoneyInput value={proceeds} onChange={setProceeds} aria-label="Hasil pelepasan" className="h-9 w-[110px] px-1.5 text-[11px]" placeholder="Hasil jual" />
-      <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className="h-9 max-w-[140px] rounded border border-input bg-background px-1 text-[11px]" aria-label="Akun penerima">
+      <NativeSelect value={accountId} onChange={(event) => setAccountId(event.target.value)} className="h-9 max-w-[140px] rounded border border-input bg-background px-1 text-[11px]" aria-label="Akun penerima">
         {accounts.map((account) => (
           <option key={account.id} value={account.id}>
             {account.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       <button type="button" onClick={dispose} disabled={busy} className="inline-flex h-8 items-center rounded bg-primary px-1.5 text-[11px] font-medium text-primary-foreground disabled:opacity-40">
         {busy ? "…" : "OK"}
       </button>
@@ -401,14 +402,14 @@ function AccountSelect({
   return (
     <label className="space-y-1">
       <span className={labelClass}>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)} className={fieldClass}>
+      <NativeSelect value={value} onChange={(event) => onChange(event.target.value)} className={fieldClass}>
         <option value="">— Ikuti pemetaan —</option>
         {accounts.map((account) => (
           <option key={account.id} value={account.id}>
             {account.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }

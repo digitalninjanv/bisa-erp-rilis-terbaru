@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
@@ -90,9 +91,13 @@ export function CashMovementDialog({
           <DialogDescription>
             Setor ke bank berarti uang keluar dari laci ke rekening bank. Tarik dari bank berarti
             uang masuk ke laci. Untuk belanja/beban operasional, catat lewat{" "}
-            <a href="/app/akuntansi/beban" className="font-medium underline">
+            <Link
+              href="/app/akuntansi/beban"
+              onClick={() => onOpenChange(false)}
+              className="font-medium underline"
+            >
               Akuntansi → Beban
-            </a>{" "}
+            </Link>{" "}
             agar akun beban dan laci sama-sama benar.
           </DialogDescription>
         </DialogHeader>

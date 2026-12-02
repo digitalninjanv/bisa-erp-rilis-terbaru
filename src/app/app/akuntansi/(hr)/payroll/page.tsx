@@ -336,7 +336,7 @@ export default async function PayrollPage() {
                 </div>
               ) : null}
               {canSeeSalary ? (
-                <p className="num text-[10px] text-muted-foreground">
+                <p className="num text-xs text-muted-foreground">
                   Potongan tetap {formatIDR(run.totalDeductions)}
                   {Number(run.totalStatutoryEmployee) > 0
                     ? ` · BPJS ${formatIDR(run.totalStatutoryEmployee)}`

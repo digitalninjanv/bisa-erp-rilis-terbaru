@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { CustomFieldDefinition, CustomFieldValues } from "@/lib/custom-fields";
 import { inputClass } from "@/components/blocks/field-classes";
 import { DateField } from "@/components/date-field";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /**
  * Renders the inputs for a company's custom fields (T5-2, D-16) inside
@@ -64,13 +65,13 @@ export function CustomFieldInputs({
             : undefined;
         return (
         <label key={field.key} className="block space-y-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {field.label}
             {field.required ? <span className="text-destructive"> *</span> : null}
           </span>
           {field.type === "select" ? (
             <>
-              <select
+              <NativeSelect
                 value={isStale ? "" : rawValue}
                 onChange={(event) => onChange(field.key, event.target.value)}
                 className={inputClass}
@@ -80,9 +81,9 @@ export function CustomFieldInputs({
                 {(field.options ?? []).map((option) => (
                   <option key={option} value={option}>{option}</option>
                 ))}
-              </select>
+              </NativeSelect>
               {staleHint ? (
-                <span className="block text-[10px] leading-4 text-tone-amber">
+                <span className="block text-xs leading-4 text-tone-amber">
                   Nilai sebelumnya &ldquo;{staleHint}&rdquo; tidak lagi tersedia — pilih nilai
                   baru.
                 </span>

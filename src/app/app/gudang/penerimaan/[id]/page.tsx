@@ -144,7 +144,7 @@ export default async function ReceiptDetailPage({
                       <span className="font-medium text-foreground">{p.accountCode} — {p.accountName}</span>
                       <span className="num font-semibold text-foreground">{formatIDR(p.amount)}</span>
                     </div>
-                    <span className="font-mono text-[10px] text-muted-foreground">
+                    <span className="font-mono text-xs text-muted-foreground">
                       {p.number} · {formatDate(p.date)}{p.reference ? ` · Ref: ${p.reference}` : ""}
                     </span>
                   </li>
@@ -366,7 +366,7 @@ export default async function ReceiptDetailPage({
                           <>
                             {formatIDR(line.discountAmount)}
                             {line.discountType === "percent" ? (
-                              <span className="text-[10px]"> ({formatQty(line.discountValue)}%)</span>
+                              <span className="text-xs"> ({formatQty(line.discountValue)}%)</span>
                             ) : null}
                           </>
                         ) : (

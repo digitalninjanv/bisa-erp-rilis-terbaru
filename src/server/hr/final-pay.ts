@@ -453,9 +453,11 @@ export async function processFinalPay(tx: Tx, input: FinalPayInput): Promise<Fin
   /* Kasbon ditagihkan penuh sampai batas bersih, lalu sisa PINJAMAN
      ditagih dari sisanya (SIM-2 S7B-2 §6F — titik integrasi final pay
      diperluas dari kasbon saja menjadi kedua produk piutang). */
-  const remainingAdvance = await getOpenAdvanceTotal(tx, companyId, employeeId);
+  const [remainingAdvance, remainingLoan] = await Promise.all([
+    getOpenAdvanceTotal(tx, companyId, employeeId),
+    getOpenLoanTotal(tx, companyId, employeeId),
+  ]);
   const advanceCharge = Decimal.min(remainingAdvance, netBeforeAdvance);
-  const remainingLoan = await getOpenLoanTotal(tx, companyId, employeeId);
   const loanCharge = Decimal.min(remainingLoan, netBeforeAdvance.minus(advanceCharge));
   const leftover = remainingAdvance
     .minus(advanceCharge)

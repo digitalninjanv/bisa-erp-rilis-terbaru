@@ -24,6 +24,7 @@ import {
   saveStatutorySettingsAction,
   saveTerBracketRateAction,
 } from "@/server/actions/payroll-indonesia";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export interface ProgramRowData {
   program: string;
@@ -258,7 +259,7 @@ function ProgramSection({ programs, today, refresh }: { programs: ProgramRowData
                       {riskLabel ? <span className="text-muted-foreground"> · {riskLabel}</span> : null}
                     </p>
                     {row.fundingNote ? (
-                      <p className="max-w-105 text-[10px] leading-4 text-muted-foreground">{row.fundingNote}</p>
+                      <p className="max-w-105 text-xs leading-4 text-muted-foreground">{row.fundingNote}</p>
                     ) : null}
                   </td>
                   <td>
@@ -365,11 +366,11 @@ function PtkpSection({ rows, today, refresh }: { rows: PtkpRowData[]; today: str
                     <MoneyInput value={draft.annualAmount} onChange={(value) => set({ annualAmount: value })} className="h-9 w-40 text-[12px]" aria-label={`PTKP ${row.code}`} />
                   </td>
                   <td>
-                    <select value={draft.terCategory} onChange={(event) => set({ terCategory: event.target.value })} className={`${fieldClass} w-20`} aria-label={`Kategori TER ${row.code}`}>
+                    <NativeSelect value={draft.terCategory} onChange={(event) => set({ terCategory: event.target.value })} className={`${fieldClass} w-20`} aria-label={`Kategori TER ${row.code}`}>
                       <option value="A">A</option>
                       <option value="B">B</option>
                       <option value="C">C</option>
-                    </select>
+                    </NativeSelect>
                   </td>
                   <td>
                     <DateField value={draft.effectiveFrom} onChange={(value) => set({ effectiveFrom: value })} className={fieldWidths.date} aria-label="Tanggal efektif" />
@@ -542,7 +543,7 @@ function TerSection({ rows, today, refresh }: { rows: TerBracketRow[]; today: st
                         </td>
                         <td>
                           {isChanged(row) ? (
-                            <span className="inline-flex items-center gap-1.5 text-[10px] font-medium">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium">
                               <span aria-hidden className="size-1.5 rounded-full bg-tone-amber" />
                               Berubah
                             </span>

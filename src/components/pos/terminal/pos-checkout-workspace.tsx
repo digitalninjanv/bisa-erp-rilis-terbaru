@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ComponentProps } from "react";
 import { PauseCircle } from "lucide-react";
 import { formatIDR } from "@/lib/money";
@@ -84,7 +85,7 @@ function PaymentFooter({
     <div className="shrink-0 border-t border-[var(--pos-border-strong)] bg-[var(--pos-panel)] px-3 py-2.5">
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--pos-muted)]">
+          <p className="text-xs font-semibold text-[var(--pos-muted)]">
             Total
           </p>
           <p className="text-xs text-[var(--pos-muted)]">{cartCount} item</p>
@@ -104,9 +105,9 @@ function PaymentFooter({
             {openLabel}
           </button>
         ) : (
-          <a href="/app/pos/sesi" className={primaryClass}>
+          <Link href="/app/pos/sesi" className={primaryClass}>
             Buka sesi
-          </a>
+          </Link>
         )}
         <button
           type="button"

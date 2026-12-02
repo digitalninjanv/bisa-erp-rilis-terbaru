@@ -22,6 +22,7 @@ import { TableScroll } from "@/components/blocks/table-scroll";
 import { PurchaseOrderForm } from "@/components/gudang/purchase-order-form";
 import { PartyCombobox } from "@/components/blocks/party-combobox";
 import { DateRangeField } from "@/components/date-field";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Pesanan pembelian" };
 export const dynamic = "force-dynamic";
@@ -126,12 +127,12 @@ export default async function PurchaseOrdersPage({
             placeholder="Cari nomor PO atau nama pemasok…"
             resetHref={params.q || params.status || params.supplierId || params.from || params.to ? "/app/gudang/pembelian" : undefined}
           >
-            <select name="status" defaultValue={params.status ?? ""} aria-label="Filter status PO" className={dataListFilterClass}>
+            <NativeSelect name="status" defaultValue={params.status ?? ""} aria-label="Filter status PO" className={dataListFilterClass}>
               <option value="">Semua status</option>
               {Object.entries(PURCHASE_ORDER_STATUS_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
-            </select>
+            </NativeSelect>
             <PartyCombobox
               kind="supplier"
               name="supplierId"
@@ -236,7 +237,7 @@ export default async function PurchaseOrdersPage({
                     <td className="num text-[12px] text-muted-foreground">
                       {formatDate(row.date)}
                       {row.expectedDate ? (
-                        <span className="block text-[10px]">perkiraan tiba {formatDate(row.expectedDate)}</span>
+                        <span className="block text-xs">perkiraan tiba {formatDate(row.expectedDate)}</span>
                       ) : null}
                     </td>
                     <td className="text-[12px]">{row.supplierName ?? "—"}</td>
@@ -246,7 +247,7 @@ export default async function PurchaseOrdersPage({
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                         <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
                       </div>
-                      <span className="num text-[10px] text-muted-foreground">{progress}%</span>
+                      <span className="num text-xs text-muted-foreground">{progress}%</span>
                     </td>
                     {canSeeCost ? <td className="num text-right font-medium">{formatIDR(row.total)}</td> : null}
                     <td>

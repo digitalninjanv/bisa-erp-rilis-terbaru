@@ -252,7 +252,7 @@ export default async function ProductDetailPage({
                       <tr key={row.id}>
                         <td className="num whitespace-nowrap text-[11px] text-muted-foreground">
                           {formatDate(row.date)}
-                          <span className="ml-1 text-[10px] opacity-70">
+                          <span className="ml-1 text-xs opacity-70">
                             {formatDateTime(row.createdAt).split(" ").at(-1)}
                           </span>
                         </td>
@@ -314,7 +314,7 @@ export default async function ProductDetailPage({
                   >
                     {formatQty(row.qty)}
                     {breakdown ? (
-                      <span className="block text-[10px] font-normal text-muted-foreground">
+                      <span className="block text-xs font-normal text-muted-foreground">
                         {breakdown}
                       </span>
                     ) : null}
@@ -426,7 +426,7 @@ export default async function ProductDetailPage({
                         <td>
                           {status ? (
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                                 status.tone === "red"
                                   ? "bg-tone-red-soft text-destructive"
                                   : "bg-tone-amber-soft text-tone-amber"

@@ -164,7 +164,7 @@ export default async function ReservasiPage({
                   <td className="text-[12px]">{formatDate(row.date)}</td>
                   <td className="text-[12px] font-medium">
                     {row.productName}
-                    <span className="num ml-1.5 text-[10px] font-normal text-muted-foreground">{row.productSku}</span>
+                    <span className="num ml-1.5 text-xs font-normal text-muted-foreground">{row.productSku}</span>
                   </td>
                   <td className="text-[11px] text-muted-foreground">{row.warehouseName}</td>
                   <td className="num text-right text-[12px] font-medium">{formatQty(row.qty)}</td>

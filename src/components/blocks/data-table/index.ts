@@ -1,4 +1,5 @@
 export { DataTable } from "./data-table";
+export { ErpDataTable, type ErpDataTableProps } from "./erp-data-table";
 export { DataTableToolbar } from "./data-table-toolbar";
 export { DataTableColumnHeader } from "./data-table-column-header";
 export { DataTableViewOptions } from "./data-table-view-options";

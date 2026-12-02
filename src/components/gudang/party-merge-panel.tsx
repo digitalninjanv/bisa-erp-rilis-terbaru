@@ -92,7 +92,7 @@ export function PartyMergePanel({
               Duplikat dinonaktifkan dengan catatan penggabungan — tidak dihapus, histori tetap ada.
             </p>
             <div className="max-h-[60vh] overflow-y-auto">
-              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Record utama (yang dipertahankan)
               </p>
               <div className="space-y-2">
@@ -115,7 +115,7 @@ export function PartyMergePanel({
                     />
                     <span>
                       <span className="block text-[12px] font-medium">{party.name}</span>
-                      <span className="num block text-[10px] text-muted-foreground">
+                      <span className="num block text-xs text-muted-foreground">
                         {party.code}
                         {party.phone ? ` · ${party.phone}` : ""}
                         {party.isActive ? "" : " · Nonaktif"}
@@ -129,22 +129,22 @@ export function PartyMergePanel({
                 <div className="mt-4 space-y-3">
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="rounded-md bg-muted px-2 py-2">
-                      <p className="text-[10px] text-muted-foreground">Saldo utama</p>
+                      <p className="text-xs text-muted-foreground">Saldo utama</p>
                       <p className="num text-[13px] font-semibold">{formatIDR(preview.primary.outstanding)}</p>
                     </div>
                     <div className="rounded-md bg-muted px-2 py-2">
-                      <p className="text-[10px] text-muted-foreground">Saldo duplikat</p>
+                      <p className="text-xs text-muted-foreground">Saldo duplikat</p>
                       <p className="num text-[13px] font-semibold">{formatIDR(preview.duplicate.outstanding)}</p>
                     </div>
                     <div className="rounded-md bg-tone-green-soft px-2 py-2">
-                      <p className="text-[10px] text-tone-green">Saldo gabungan</p>
+                      <p className="text-xs text-tone-green">Saldo gabungan</p>
                       <p className="num text-[13px] font-semibold text-tone-green">
                         {formatIDR(preview.combinedOutstanding)}
                       </p>
                     </div>
                   </div>
                   <div>
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       Referensi duplikat yang akan berpindah
                     </p>
                     {preview.references.every((ref) => ref.count === 0) ? (

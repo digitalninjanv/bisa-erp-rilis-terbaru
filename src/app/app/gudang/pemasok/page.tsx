@@ -17,6 +17,7 @@ import { TableScroll } from "@/components/blocks/table-scroll";
 import { Pagination } from "@/components/blocks/pagination";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { CustomerForm, CustomerRowActions, SupplierForm, SupplierRowActions } from "@/components/gudang/partner-forms";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Pemasok & pelanggan" };
 export const dynamic = "force-dynamic";
@@ -177,7 +178,7 @@ export default async function PartnersPage({
         }
         toolbar={
           /* status TIDAK diteruskan sebagai hidden — ia sudah menjadi
-             <select> anak di bawah (pelajaran A-22 K1: parameter ganda
+             <NativeSelect> anak di bawah (pelajaran A-22 K1: parameter ganda
              mengerror halaman). tab + urutan dipertahankan lewat
              hidden karena tidak ada kontrol anak bernama sama. */
           <DataListToolbar
@@ -187,7 +188,7 @@ export default async function PartnersPage({
             hidden={{ tab, urut: sort, arah: dir }}
             resetHref={params.q || params.status ? `/app/gudang/pemasok?tab=${tab}` : undefined}
           >
-            <select
+            <NativeSelect
               name="status"
               defaultValue={params.status ?? ""}
               className={dataListFilterClass}
@@ -196,7 +197,7 @@ export default async function PartnersPage({
               <option value="">Semua status</option>
               <option value="aktif">Aktif</option>
               <option value="nonaktif">Nonaktif</option>
-            </select>
+            </NativeSelect>
           </DataListToolbar>
         }
         isEmpty={activePage.rows.length === 0}

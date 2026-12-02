@@ -116,6 +116,7 @@ export function useHeldSales(params: {
   // DILARANG menyentuh snapshot (resumeGuardRef) — di situlah satu-
   // satunya salinan keranjang aktif berada.
   const [resumeOffer, setResumeOffer] = useState<{
+    heldId: string | null;
     data: ResumeData;
     stored: StoredCart;
   } | null>(null);
@@ -125,7 +126,7 @@ export function useHeldSales(params: {
   // akhiri mode jaga resume — snapshot lokal kembali boleh ditulis
   // (isinya kini keranjang hasil resume).
   const applyResume = useCallback(
-    (data: ResumeData) => {
+    (data: ResumeData, targetHeldId: string | null = resumeId) => {
       setCart(
         data.lines.map((line) => ({
           productId: line.productId,
@@ -145,17 +146,17 @@ export function useHeldSales(params: {
       setCustomer?.(data.customer);
       setDueDate?.(data.dueDate ?? "");
       setReservationId?.(null);
-      setHeldSaleId(resumeId);
+      setHeldSaleId(targetHeldId);
       setHeldTotal(data.heldTotal);
       clearQuote();
       onResumeApplied?.();
       resumeGuardRef.current = false;
       storedActiveRef.current = null;
       setResumeOffer(null);
-      toast.success("Pesanan ditahan dilanjutkan.", { id: `pos.resume.${resumeId}` });
+      toast.success("Pesanan ditahan dilanjutkan.", { id: `pos.resume.${targetHeldId ?? "active"}` });
       // Buang parameter ?resume agar refresh tidak memproses tahanan
       // yang sama untuk kedua kalinya.
-      router.replace("/app/pos");
+      if (resumeId) router.replace("/app/pos");
     },
     [
       resumeId,
@@ -245,10 +246,10 @@ export function useHeldSales(params: {
       // keranjang aktif, resume berjalan langsung seperti sebelumnya.
       const stored = storedActiveRef.current;
       if (stored && stored.cart.length > 0 && stored.heldSaleId !== resumeId) {
-        setResumeOffer({ data: result.data, stored });
+        setResumeOffer({ heldId: resumeId, data: result.data, stored });
         return;
       }
-      applyResume(result.data);
+      applyResume(result.data, resumeId);
     })();
     return () => {
       cancelled = true;
@@ -364,7 +365,7 @@ export function useHeldSales(params: {
       const result = await runAction(holdAction({ ...request, idempotencyKey: attempt.idempotencyKey }));
       if (!result) return;
       resumeHoldAttemptRef.current = null;
-      applyResume(resumeOffer.data);
+      applyResume(resumeOffer.data, resumeOffer.heldId);
       router.refresh();
     } catch {
       toast.error("Gagal menahan keranjang aktif. Periksa koneksi lalu coba lagi.");
@@ -374,9 +375,43 @@ export function useHeldSales(params: {
     }
   }
 
+  const resumeById = useCallback(
+    async (id: string) => {
+      try {
+        const result = await resumeHeldSaleAction(id);
+        if (!result.ok) {
+          toast.error(result.message);
+          return false;
+        }
+        const active = activeContextRef.current;
+        if (active.cart.length > 0) {
+          const snapshot: StoredCart = {
+            cart: active.cart,
+            groupId: active.groupId,
+            warehouseId: active.selectedWarehouse,
+            heldSaleId: null,
+            heldTotal: null,
+            reservationId: active.reservationId,
+            dueDate: active.dueDate,
+          };
+          storedActiveRef.current = snapshot;
+          resumeGuardRef.current = true;
+          setResumeOffer({ heldId: id, data: result.data, stored: snapshot });
+          return true;
+        }
+        applyResume(result.data, id);
+        return true;
+      } catch {
+        toast.error("Gagal memuat pesanan ditahan. Periksa koneksi lalu coba lagi.");
+        return false;
+      }
+    },
+    [applyResume, resumeGuardRef, storedActiveRef],
+  );
+
   function resumeCancel() {
     restoreStoredActive();
-    router.replace("/app/pos");
+    if (resumeId) router.replace("/app/pos");
   }
 
   return {
@@ -388,6 +423,7 @@ export function useHeldSales(params: {
     resumeHolding,
     hold,
     applyResume,
+    resumeById,
     resumeHoldActiveFirst,
     resumeCancel,
   };

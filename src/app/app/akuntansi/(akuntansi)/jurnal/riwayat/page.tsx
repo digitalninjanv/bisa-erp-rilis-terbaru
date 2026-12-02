@@ -20,6 +20,7 @@ import { FilteredEmptyState } from "@/components/blocks/empty-state";
 import { SummaryStrip } from "@/components/blocks/summary-strip";
 import { JournalHistoryTable } from "@/components/akuntansi/journal-history-table";
 import { DateRangeField } from "@/components/date-field";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Riwayat jurnal" };
 export const dynamic = "force-dynamic";
@@ -167,31 +168,31 @@ export default async function JournalPage({
               from={{ name: "from", defaultValue: from }}
               to={{ name: "to", defaultValue: to }}
             />
-            <select name="source" defaultValue={params.source ?? ""} className={dataListFilterClass} aria-label="Sumber">
+            <NativeSelect name="source" defaultValue={params.source ?? ""} className={dataListFilterClass} aria-label="Sumber">
               <option value="">Semua sumber</option>
               {sourceOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
-            </select>
-            <select name="account" defaultValue={params.account ?? ""} className={dataListFilterWideClass} aria-label="Akun">
+            </NativeSelect>
+            <NativeSelect name="account" defaultValue={params.account ?? ""} className={dataListFilterWideClass} aria-label="Akun">
               <option value="">Semua akun</option>
               {data.accounts.map((account) => (
                 <option key={account.id} value={account.id}>{account.code} · {account.name}</option>
               ))}
-            </select>
-            <select name="status" defaultValue={params.status ?? ""} className={dataListFilterClass} aria-label="Status">
+            </NativeSelect>
+            <NativeSelect name="status" defaultValue={params.status ?? ""} className={dataListFilterClass} aria-label="Status">
               <option value="">Semua status</option>
               <option value="posted">Terposting</option>
               <option value="void">Dibatalkan</option>
               <option value="draft">Draf</option>
               <option value="pending-approval">Menunggu approval</option>
-            </select>
-            <select name="user" defaultValue={params.user ?? ""} className={dataListFilterWideClass} aria-label="User">
+            </NativeSelect>
+            <NativeSelect name="user" defaultValue={params.user ?? ""} className={dataListFilterWideClass} aria-label="User">
               <option value="">Semua user</option>
               {data.actors.map((actor) => (
                 <option key={actor.id} value={actor.id}>{actor.name}</option>
               ))}
-            </select>
+            </NativeSelect>
           </DataListToolbar>
         }
         isEmpty={data.rows.length === 0}

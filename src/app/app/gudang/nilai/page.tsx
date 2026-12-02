@@ -14,6 +14,7 @@ import { Pagination } from "@/components/blocks/pagination";
 import { DataList, DataListToolbar, dataListFilterClass } from "@/components/blocks/data-list";
 import { TableScroll } from "@/components/blocks/table-scroll";
 import { EmptyState } from "@/components/blocks/empty-state";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Nilai persediaan" };
 export const dynamic = "force-dynamic";
@@ -122,14 +123,14 @@ export default async function InventoryValuePage({
         }
         toolbar={
           /* A-22 K1 (UX-01): warehouse TIDAK diteruskan sebagai
-             hidden — ia sudah menjadi <select> anak di bawah. */
+             hidden — ia sudah menjadi <NativeSelect> anak di bawah. */
           <DataListToolbar
             action="/app/gudang/nilai"
             q={params.q}
             placeholder="Cari nama produk, SKU, atau kategori…"
             resetHref={params.q || params.warehouse ? "/app/gudang/nilai" : undefined}
           >
-            <select
+            <NativeSelect
               name="warehouse"
               defaultValue={params.warehouse ?? ""}
               className={dataListFilterClass}
@@ -141,7 +142,7 @@ export default async function InventoryValuePage({
                   {row.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </DataListToolbar>
         }
         isEmpty={visibleItems.length === 0}
@@ -203,7 +204,7 @@ export default async function InventoryValuePage({
                     <Link href={`/app/gudang/produk/${row.productId}`} className="text-[12px] font-medium hover:underline">
                       {row.name}
                     </Link>
-                    <p className="num text-[10px] text-muted-foreground">{row.sku}</p>
+                    <p className="num text-xs text-muted-foreground">{row.sku}</p>
                   </td>
                   <td className="text-[11px]">{row.category}</td>
                   <td className="text-[11px]">{row.unit}</td>
@@ -217,7 +218,7 @@ export default async function InventoryValuePage({
                             row.unit ?? "Pcs",
                           );
                           return label ? (
-                            <span className="block text-[10px] font-normal text-muted-foreground">{label}</span>
+                            <span className="block text-xs font-normal text-muted-foreground">{label}</span>
                           ) : null;
                         })()
                       : null}

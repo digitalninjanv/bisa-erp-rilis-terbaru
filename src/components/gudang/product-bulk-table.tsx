@@ -20,6 +20,7 @@ import { ProductRowActions } from "@/components/gudang/product-row-actions";
 import { fieldClass } from "@/components/blocks/field-classes";
 import { Modal } from "@/components/blocks/modal";
 import { DataTableFloatingBar } from "@/components/blocks/data-table";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type BulkTableRow = {
   id: string;
@@ -498,7 +499,7 @@ export function ProductBulkTable({
                   <div className="grid gap-2 sm:grid-cols-2">
                     <label className="block space-y-1">
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Operasi</span>
-                      <select
+                      <NativeSelect
                         value={opKind}
                         onChange={(event) => {
                           setOpKind(event.target.value as OpKind);
@@ -515,27 +516,27 @@ export function ProductBulkTable({
                         <option value="activate">Aktifkan</option>
                         <option value="deactivate">Nonaktifkan</option>
                         <option value="minStock">Set stok minimum</option>
-                      </select>
+                      </NativeSelect>
                     </label>
                     {opKind === "category" ? (
                       <label className="block space-y-1">
                         <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Kategori tujuan</span>
-                        <select value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPreview(null); }} className={fieldClass}>
+                        <NativeSelect value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPreview(null); }} className={fieldClass}>
                           <option value="">— Tanpa kategori —</option>
                           {categories.map((category) => (
                             <option key={category.id} value={category.id}>{category.label}</option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                     ) : opKind === "unit" ? (
                       <label className="block space-y-1">
                         <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Satuan tujuan</span>
-                        <select value={unitId} onChange={(event) => { setUnitId(event.target.value); setPreview(null); }} className={fieldClass}>
+                        <NativeSelect value={unitId} onChange={(event) => { setUnitId(event.target.value); setPreview(null); }} className={fieldClass}>
                           <option value="">Pilih satuan…</option>
                           {units.map((unit) => (
                             <option key={unit.id} value={unit.id}>{unit.code} — {unit.name}</option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                     ) : opKind === "activate" || opKind === "deactivate" ? (
                       <p className="self-end text-[12px] text-muted-foreground">

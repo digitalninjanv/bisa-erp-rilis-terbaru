@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
 import { DateRangeField } from "@/components/date-field";
 import { AutoFilterForm } from "@/components/blocks/auto-filter-form";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Audit trail" };
 export const dynamic = "force-dynamic";
@@ -193,7 +194,7 @@ export default async function AccountingHistoryPage({
               from={{ name: "from", defaultValue: from }}
               to={{ name: "to", defaultValue: to }}
             />
-            <select
+            <NativeSelect
               name="action"
               defaultValue={params.action ?? ""}
               aria-label="Aksi"
@@ -205,8 +206,8 @@ export default async function AccountingHistoryPage({
                   {actionLabel(action)}
                 </option>
               ))}
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               name="entity"
               defaultValue={params.entity ?? ""}
               aria-label="Entitas"
@@ -218,8 +219,8 @@ export default async function AccountingHistoryPage({
                   {entityLabel(entity)}
                 </option>
               ))}
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               name="user"
               defaultValue={params.user ?? ""}
               aria-label="Aktor"
@@ -231,7 +232,7 @@ export default async function AccountingHistoryPage({
                   {actor.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <button
               type="submit"
               className="h-9 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium transition-colors hover:bg-muted"
@@ -320,7 +321,7 @@ export default async function AccountingHistoryPage({
         </div>
       </DataList>
 
-      <p className="mt-3 text-[10px] leading-4 text-muted-foreground">
+      <p className="mt-3 text-xs leading-4 text-muted-foreground">
         Audit trail memuat aktivitas sejak {formatDate(from)} sampai {formatDate(to)}. Rincian
         posting dan saldo jurnal tersedia di menu Riwayat jurnal.
       </p>

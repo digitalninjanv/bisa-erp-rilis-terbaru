@@ -19,6 +19,7 @@ import { d, formatIDR, formatQty } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { newUuid } from "@/lib/uuid";
 import { labelClass, fieldClass } from "@/components/blocks/field-classes";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type OpenPayableOption = {
   kind: "receipt" | "opening";
@@ -240,7 +241,7 @@ function ApplyCreditForm({
           <>
             <label className="block space-y-1">
               <span className={labelClass}>Dokumen utang tujuan</span>
-              <select value={target} onChange={(event) => setTarget(event.target.value)} className={fieldClass}>
+              <NativeSelect value={target} onChange={(event) => setTarget(event.target.value)} className={fieldClass}>
                 <option value="">Otomatis — utang tertua dulu (FIFO)</option>
                 {openPayables.map((doc) => (
                   <option key={`${doc.kind}:${doc.id}`} value={`${doc.kind}:${doc.id}`}>
@@ -249,7 +250,7 @@ function ApplyCreditForm({
                     {doc.reference ? ` · ref ${doc.reference}` : ""} · {formatDate(doc.date)} · sisa {formatIDR(doc.outstanding)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
@@ -331,11 +332,11 @@ function RefundForm({
       <div className="space-y-2 p-4">
         <label className="block space-y-1">
           <span className={labelClass}>Uang masuk ke akun</span>
-          <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
+          <NativeSelect value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
             {paymentAccounts.map((row) => (
               <option key={row.id} value={row.id}>{row.code} — {row.name}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block space-y-1">
@@ -438,7 +439,7 @@ function ReplacementForm({
           <>
             <div className="overflow-hidden rounded-md border border-border">
               <table className="w-full text-[12px]">
-                <thead className="bg-muted/60 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-2 py-1.5 text-left">Produk</th>
                     <th className="px-2 py-1.5 text-right">Sisa belum diganti</th>
@@ -452,7 +453,7 @@ function ReplacementForm({
                       <tr key={line.returnLineId}>
                         <td className="px-2 py-1.5">
                           <p className="max-w-[220px] truncate font-medium">{line.productName}</p>
-                          <p className="num text-[10px] text-muted-foreground">
+                          <p className="num text-xs text-muted-foreground">
                             {line.sku} · nilai klaim {formatIDR(line.unitCost)}/unit
                           </p>
                           {line.trackBatch ? (
@@ -474,7 +475,7 @@ function ReplacementForm({
                           ) : null}
                         </td>
                         <td className="num px-2 py-1.5 text-right text-muted-foreground">
-                          {formatQty(line.remainingQty)} <span className="text-[10px]">(dari {formatQty(line.qty)}, diganti {formatQty(line.replacedQty)})</span>
+                          {formatQty(line.remainingQty)} <span className="text-xs">(dari {formatQty(line.qty)}, diganti {formatQty(line.replacedQty)})</span>
                         </td>
                         <td className="px-2 py-1.5">
                           {/* G2 (FRM-03): QtyInput bersama. */}

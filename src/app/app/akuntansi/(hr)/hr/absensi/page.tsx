@@ -218,7 +218,7 @@ export default async function AttendancePage({
                         >
                           {row.employeeName}
                         </Link>
-                        <span className="num ml-1.5 text-[10px] text-muted-foreground">
+                        <span className="num ml-1.5 text-xs text-muted-foreground">
                           {row.employeeCode}
                         </span>
                       </td>
@@ -249,15 +249,15 @@ export default async function AttendancePage({
                   </div>
                   <div className="mt-2 grid grid-cols-3 gap-2 rounded border border-border/60 bg-muted/20 p-2 text-[11px]">
                     <div>
-                      <span className="block text-[10px] text-muted-foreground">Hadir</span>
+                      <span className="block text-xs text-muted-foreground">Hadir</span>
                       <span className="num font-semibold text-tone-green">{row.counts.present} hari</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-muted-foreground">Izin / Sakit</span>
+                      <span className="block text-xs text-muted-foreground">Izin / Sakit</span>
                       <span className="num font-medium text-tone-amber">{row.counts.permit + row.counts.sick} hari</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-muted-foreground">Cuti / Alpa</span>
+                      <span className="block text-xs text-muted-foreground">Cuti / Alpa</span>
                       <span className="num font-medium">{row.counts.leave} / {row.counts.absent}</span>
                     </div>
                   </div>
@@ -276,7 +276,7 @@ export default async function AttendancePage({
       <section className="mt-3 overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex items-center gap-2 px-4 py-3">
           <h2 className="text-[13px] font-semibold">Catatan tanggal {formatDate(activeDate)}</h2>
-          <span className="num rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+          <span className="num rounded-full bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">
             {data.recent.length}
           </span>
         </div>
@@ -301,7 +301,7 @@ export default async function AttendancePage({
                     <td className="text-[12px]">{row.employeeName}</td>
                     <td>
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                        className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
                           STATUS_TONE[row.status] ?? "bg-muted text-muted-foreground"
                         }`}
                       >

@@ -61,7 +61,7 @@ export function OpnamePackagingPopover({
       <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)] p-3">
         <div>
           <p className="text-[11px] font-semibold">Hitung per kemasan</p>
-          <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{row.name}</p>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">{row.name}</p>
         </div>
 
         <div className="space-y-2 border-y border-border py-2.5">
@@ -69,7 +69,7 @@ export function OpnamePackagingPopover({
             <label key={pack.id} className="flex items-center justify-between gap-2">
               <span className="min-w-0">
                 <span className="block truncate text-[11px] font-medium">{pack.name}</span>
-                <span className="block text-[10px] text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   isi {formatQty(pack.isi)} {row.unitName ?? "satuan dasar"}
                 </span>
               </span>

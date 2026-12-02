@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { CompanySwitcher } from "@/components/shell/company-switcher";
 import { MobileNav } from "@/components/shell/mobile-nav";
+import { SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
 import { SidebarFrame } from "@/components/shell/sidebar-frame";
 import { SidebarNav, type NavBadges } from "@/components/shell/sidebar-nav";
 import {
@@ -124,22 +125,22 @@ export function ThemedSidebarHead({
     (item) => ctx.modules.includes(item.key) && ctx.enabledModules.includes(item.key),
   ).map((item) => item.key);
   return (
-    <div className="sb-head px-3 pb-1 pt-4">
-      <div className="sb-head-row flex items-center gap-2.5 px-1">
+    <SidebarHeader>
+      <div className="flex h-[52px] items-center gap-2.5 border-b border-sidebar-border px-3 group-data-[collapsed=true]/sidebar:justify-center group-data-[collapsed=true]/sidebar:px-0">
         <Link
           href="/app"
-          className="grid size-8 shrink-0 place-items-center rounded-md bg-shell-logo text-sm font-bold text-shell-logo-foreground"
+          className="grid size-7 shrink-0 place-items-center rounded-md bg-shell-logo text-xs font-bold text-shell-logo-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
           aria-label="Beranda"
           title="Beranda"
         >
           b
         </Link>
-        <div className="sb-head-text min-w-0 leading-tight">
+        <div className="min-w-0 leading-tight group-data-[collapsed=true]/sidebar:hidden">
           <p className="block truncate text-[13px] font-semibold text-shell-title">{ctx.company.name}</p>
           <p className="truncate text-[11px] text-shell-muted">Bisa ERP</p>
         </div>
       </div>
-      <div className="pt-3">
+      <div className="px-2.5 pb-1 pt-2.5 group-data-[collapsed=true]/sidebar:px-1.5">
         <AppSwitcher
           activeKey={activeKey}
           allowedKeys={allowedKeys}
@@ -147,7 +148,7 @@ export function ThemedSidebarHead({
           settingsActive={settingsActive}
         />
       </div>
-    </div>
+    </SidebarHeader>
   );
 }
 
@@ -157,17 +158,17 @@ export function ThemedSidebarHead({
  */
 export function SidebarUserCard({ ctx }: { ctx: CompanyContext }) {
   return (
-    <div className="sb-user-card border-t border-sidebar-border p-3">
-      <div className="sb-user-row flex items-center gap-2.5">
+    <SidebarFooter className="px-3 py-2.5 group-data-[collapsed=true]/sidebar:px-2">
+      <div className="flex items-center gap-2.5 group-data-[collapsed=true]/sidebar:justify-center">
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
           {initials(ctx.user.name)}
         </span>
-        <div className="sb-user-text min-w-0 flex-1 leading-tight">
+        <div className="min-w-0 flex-1 leading-tight group-data-[collapsed=true]/sidebar:hidden">
           <p className="truncate text-[12px] font-medium text-shell-title">{ctx.user.name}</p>
           <p className="truncate text-[11px] text-shell-muted">{ctx.roleName}</p>
         </div>
       </div>
-    </div>
+    </SidebarFooter>
   );
 }
 
@@ -269,7 +270,7 @@ export function HomeTopbar({ ctx }: { ctx: CompanyContext }) {
           </Link>
           <div>
             <p className="text-[13px] font-semibold leading-tight">Bisa ERP</p>
-            <p className="hidden text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:block">
+            <p className="hidden text-xs uppercase tracking-[0.16em] text-muted-foreground sm:block">
               Minimarket suite
             </p>
           </div>

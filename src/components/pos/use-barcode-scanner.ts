@@ -108,6 +108,7 @@ export function useBarcodeScannerCapture(options: {
     function onKey(event: KeyboardEvent) {
       const opts = optionsRef.current;
       if (!opts.enabled) return;
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
       const target = event.target as HTMLElement | null;
       if (opts.isIgnoredTarget?.(target)) return;

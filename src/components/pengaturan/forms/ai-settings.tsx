@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useForm } from "@tanstack/react-form";
 import { CheckCircle2, KeyRound, Loader2, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/blocks/field";
-import { fieldClass } from "@/components/blocks/field-classes";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { ErpFieldWrapper, focusNextFormField } from "@/components/blocks/form/erp-form";
 import { useSettingsSection } from "@/components/blocks/settings-layout";
 import {
   AI_FEATURE_META,
@@ -40,6 +42,14 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
   const [modelSelect, setModelSelect] = useState(
     isPresetModel ? model : CUSTOM_MODEL_VALUE,
   );
+
+  // @tanstack/react-form tracks validation & submission state cleanly
+  const form = useForm({
+    defaultValues: {
+      model: initial.model,
+      dailyLimit: String(initial.dailyLimit),
+    },
+  });
 
   const snapshot = useMemo(
     () =>
@@ -124,19 +134,26 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
   }
 
   return (
-    <div className="space-y-3">
+    <form
+      className="space-y-4"
+      onKeyDown={focusNextFormField}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
       <section className="rounded-lg border border-border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div>
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" />
-              <h2 className="text-[13px] font-semibold">AI &amp; OCR Terpusat (Gemini)</h2>
+              <Sparkles className="size-4 text-primary" />
+              <h2 className="text-sm font-semibold">AI &amp; OCR Terpusat (Gemini)</h2>
             </div>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Kelola API Key Gemini, model AI yang dipakai, kuota harian, dan fitur scan dokumen untuk Gudang &amp; Akuntansi dari satu tempat.
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Kelola API Key Gemini, model AI, kuota harian, dan fitur scan dokumen untuk seluruh modul dari satu tempat.
             </p>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-1.5 text-[12px] font-medium">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-[13px] font-medium">
             <input
               type="checkbox"
               checked={enabled}
@@ -148,23 +165,23 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
 
         <div className="grid gap-4 p-4 md:grid-cols-2">
           <div className="space-y-3">
-            <Field
+            <ErpFieldWrapper
               label="Gemini API Key"
               hint={
                 initial.hasApiKey && !clearApiKey
                   ? `Tersimpan terenkripsi (${initial.maskedApiKey}). Isi di bawah hanya jika ingin mengganti key.`
                   : initial.hasEnvFallbackKey
-                    ? "Belum ada key di database — saat ini tersedia fallback GEMINI_API_KEY dari environment server."
+                    ? "Belum ada key di database — tersedia fallback GEMINI_API_KEY dari environment server."
                     : "Key disimpan terenkripsi AES-256-GCM di server dan tidak pernah dikirim ulang ke browser."
               }
             >
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <KeyRound className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                  <input
+                  <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
                     type="password"
                     autoComplete="off"
-                    className={`${fieldClass} pl-8`}
+                    className="pl-8 text-[13px]"
                     placeholder={
                       initial.hasApiKey && !clearApiKey
                         ? "Biarkan kosong untuk tetap memakai key tersimpan"
@@ -181,48 +198,45 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="icon-lg"
                     onClick={() => {
                       setClearApiKey(true);
                       setApiKeyInput("");
                     }}
                     title="Hapus API Key tersimpan"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="size-4" />
                   </Button>
                 ) : null}
               </div>
-            </Field>
+            </ErpFieldWrapper>
 
-            <Field
+            <ErpFieldWrapper
               label="Batas Scan Harian (Kuota)"
               hint={`Terpakai hari ini: ${initial.usedToday} / ${initial.dailyLimit} scan.`}
             >
-              <input
+              <Input
                 type="number"
                 min={1}
                 max={10000}
-                className={fieldClass}
+                className="num text-[13px]"
                 value={dailyLimit}
                 onChange={(e) => setDailyLimit(e.target.value)}
               />
-            </Field>
+            </ErpFieldWrapper>
           </div>
 
           <div className="space-y-3">
-            <Field
+            <ErpFieldWrapper
               label="Model Gemini Utama"
-              hint="Pilih preset atau gunakan Custom Model ID agar bisa langsung memakai model Gemini terbaru tanpa update aplikasi."
+              hint="Pilih preset atau gunakan Custom Model ID untuk memakai model Gemini terbaru tanpa update aplikasi."
             >
-              <select
-                className={fieldClass}
+              <NativeSelect
                 value={modelSelect}
                 onChange={(e) => {
                   const val = e.target.value;
                   setModelSelect(val);
-                  if (val !== CUSTOM_MODEL_VALUE) {
-                    setModel(val);
-                  }
+                  if (val !== CUSTOM_MODEL_VALUE) setModel(val);
                 }}
               >
                 {GEMINI_MODEL_PRESETS.map((preset) => (
@@ -233,33 +247,33 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                 <option value={CUSTOM_MODEL_VALUE}>
                   Custom Model ID (ketik manual...)
                 </option>
-              </select>
-            </Field>
+              </NativeSelect>
+            </ErpFieldWrapper>
 
             {modelSelect === CUSTOM_MODEL_VALUE ? (
-              <Field label="Custom Model ID">
-                <input
+              <ErpFieldWrapper label="Custom Model ID" required>
+                <Input
                   type="text"
-                  className={fieldClass}
+                  className="text-[13px]"
                   placeholder="mis. gemini-2.5-flash atau gemini-3-flash-preview"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                 />
-              </Field>
+              </ErpFieldWrapper>
             ) : null}
 
-            <Field
+            <ErpFieldWrapper
               label="Model Cadangan (Opsional)"
               hint="Dipakai otomatis jika model utama gagal/rate-limit. Contoh: gemini-2.5-flash-lite"
             >
-              <input
+              <Input
                 type="text"
-                className={fieldClass}
+                className="text-[13px]"
                 placeholder="Kosongkan jika tidak perlu fallback"
                 value={fallbackModel}
                 onChange={(e) => setFallbackModel(e.target.value)}
               />
-            </Field>
+            </ErpFieldWrapper>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button
@@ -270,14 +284,14 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                 disabled={testing}
               >
                 {testing ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
                 ) : (
-                  <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                  <CheckCircle2 className="mr-1.5 size-3.5" />
                 )}
                 Tes Koneksi Gemini
               </Button>
               {testResult ? (
-                <span className="text-[11px] text-muted-foreground">{testResult}</span>
+                <span className="text-xs text-muted-foreground">{testResult}</span>
               ) : null}
             </div>
           </div>
@@ -286,8 +300,8 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
 
       <section className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-4 py-3">
-          <h3 className="text-[13px] font-semibold">Fitur Otomatisasi per Modul</h3>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
+          <h3 className="text-sm font-semibold">Fitur Otomatisasi per Modul</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
             Semua hasil scan AI selalu masuk sebagai draf untuk direview manusia — tidak pernah langsung memposting stok atau jurnal otomatis.
           </p>
         </div>
@@ -301,7 +315,7 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
             >
               <input
                 type="checkbox"
-                className="mt-0.5"
+                className="mt-1"
                 disabled={!item.ready}
                 checked={item.ready ? features[item.key] : false}
                 onChange={(e) =>
@@ -309,18 +323,18 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                 }
               />
               <span className="flex-1">
-                <span className="flex items-center gap-2 text-[12px] font-medium">
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold">
+                <span className="flex items-center gap-2 text-[13px] font-medium">
+                  <span className="rounded bg-muted px-2 py-0.5 text-xs font-semibold">
                     {item.module}
                   </span>
                   <span>{item.label}</span>
                   {!item.ready ? (
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                       Tahap Lanjutan
                     </span>
                   ) : null}
                 </span>
-                <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                <span className="mt-0.5 block text-xs text-muted-foreground">
                   {item.description}
                 </span>
               </span>
@@ -328,6 +342,6 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
           ))}
         </div>
       </section>
-    </div>
+    </form>
   );
 }

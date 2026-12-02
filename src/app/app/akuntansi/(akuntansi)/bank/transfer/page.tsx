@@ -21,6 +21,7 @@ import { StatusBadge } from "@/components/blocks/status-badge";
 import { DateRangeField } from "@/components/date-field";
 import { BankTransferVoidButton } from "@/components/akuntansi/bank-transfer-form";
 import { AutoFilterForm } from "@/components/blocks/auto-filter-form";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Riwayat transfer" };
 export const dynamic = "force-dynamic";
@@ -105,7 +106,7 @@ export default async function BankTransferHistoryPage({
         toolbar={
           <AutoFilterForm action="/app/akuntansi/bank/transfer" className="flex flex-wrap items-center gap-1.5">
             <DateRangeField from={{ name: "from", defaultValue: from }} to={{ name: "to", defaultValue: to }} />
-            <select
+            <NativeSelect
               name="account"
               defaultValue={params.account ?? ""}
               aria-label="Rekening"
@@ -115,8 +116,8 @@ export default async function BankTransferHistoryPage({
               {data.cashAccounts.map((row) => (
                 <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
               ))}
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               name="status"
               defaultValue={params.status ?? ""}
               aria-label="Status"
@@ -125,8 +126,8 @@ export default async function BankTransferHistoryPage({
               <option value="">Semua status</option>
               <option value="posted">Transfer</option>
               <option value="void">Dibatalkan</option>
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               name="user"
               defaultValue={params.user ?? ""}
               aria-label="User"
@@ -136,7 +137,7 @@ export default async function BankTransferHistoryPage({
               {data.actors.map((actor) => (
                 <option key={actor.id} value={actor.id}>{actor.name}</option>
               ))}
-            </select>
+            </NativeSelect>
             <button
               type="submit"
               className="h-9 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium transition-colors hover:bg-muted"
@@ -231,7 +232,7 @@ export default async function BankTransferHistoryPage({
                         {row.reversalJournalId ? (
                           <Link
                             href={`/app/akuntansi/jurnal/${row.reversalJournalId}`}
-                            className="num text-[10px] text-muted-foreground transition-colors hover:underline"
+                            className="num text-xs text-muted-foreground transition-colors hover:underline"
                           >
                             pembalik: {row.reversalJournalNumber ?? "lihat"}
                           </Link>

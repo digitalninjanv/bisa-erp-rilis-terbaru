@@ -142,7 +142,7 @@ export function ReceiptInvoiceNumberForm({
         <label className="space-y-1">
           <span className="text-[11px] font-medium">Jatuh tempo</span>
           <DateField value={dueDate} onChange={setDueDate} aria-label="Jatuh tempo faktur" className="h-9 w-40" />
-          <span className="block text-[10px] leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 text-muted-foreground">
             Kosongkan untuk dihitung otomatis dari tanggal faktur + termin.
           </span>
         </label>

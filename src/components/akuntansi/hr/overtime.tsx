@@ -16,8 +16,10 @@ import { DateField } from "@/components/date-field";
 import { QtyInput } from "@/components/qty-input";
 import { useActionRunner } from "@/components/use-action-runner";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
-import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
+import { DecisionButtons } from "@/components/akuntansi/hr/decision-buttons";
+
 import type { SimpleEmployee } from "./shared";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /* ------------------------------------------------------------------ */
 /* Lembur & THR (§6D)                                                  */
@@ -69,12 +71,12 @@ export function OvertimeRequestForm({ employees }: { employees: SimpleEmployee[]
       <div className="flex flex-wrap items-end gap-2 p-4">
         <label className="min-w-44 flex-1 space-y-1">
           <span className={labelClass}>Karyawan</span>
-          <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
+          <NativeSelect value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
             <option value="">— pilih —</option>
             {employees.map((person) => (
               <option key={person.id} value={person.id}>{person.code} · {person.name}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="space-y-1">
           <span className={labelClass}>Tanggal</span>
@@ -82,11 +84,11 @@ export function OvertimeRequestForm({ employees }: { employees: SimpleEmployee[]
         </label>
         <label className="min-w-48 flex-1 space-y-1">
           <span className={labelClass}>Jenis hari</span>
-          <select value={dayType} onChange={(event) => setDayType(event.target.value)} className={fieldClass}>
+          <NativeSelect value={dayType} onChange={(event) => setDayType(event.target.value)} className={fieldClass}>
             {OVERTIME_DAY_TYPES.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="w-20 space-y-1">
           <span className={labelClass}>Jam</span>
@@ -111,52 +113,12 @@ export function OvertimeRequestForm({ employees }: { employees: SimpleEmployee[]
 }
 
 export function OvertimeDecisionButtons({ id }: { id: string }) {
-  const router = useRouter();
-  const { busy, run } = useActionRunner();
-  /* G1 (FRM-02): catatan keputusan dikumpulkan dialog bersama,
-     bukan window.prompt. Semantik lama dipertahankan: catatan
-     opsional di kedua arah. */
-  const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
-
-  async function decide(approve: boolean, note: string) {
-    const data = await run(decideOvertimeRequestAction({ id, approve, note: note || undefined }));
-    setDecision(null);
-    if (data === null) return;
-    toast.success(approve ? "Lembur disahkan." : "Lembur ditolak.");
-    router.refresh();
-  }
-
   return (
-    <span className="flex gap-1.5">
-      <button
-        type="button"
-        onClick={() => setDecision("approve")}
-        disabled={busy}
-        className="h-8 rounded border border-border px-1.5 text-[11px] transition-colors hover:bg-tone-green-soft disabled:opacity-50"
-      >
-        Sahkan
-      </button>
-      <button
-        type="button"
-        onClick={() => setDecision("reject")}
-        disabled={busy}
-        className="h-8 rounded border border-border px-1.5 text-[11px] transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-      >
-        Tolak
-      </button>
-      <ConfirmDialog
-        open={decision !== null}
-        title={decision === "approve" ? "Sahkan pengajuan lembur?" : "Tolak pengajuan lembur?"}
-        confirmLabel={decision === "approve" ? "Sahkan" : "Tolak"}
-        danger={decision === "reject"}
-        busy={busy}
-        reason={{
-          label: decision === "approve" ? "Catatan persetujuan (opsional)" : "Alasan penolakan (opsional)",
-          minLength: 0,
-        }}
-        onConfirm={(note) => void decide(decision === "approve", note)}
-        onCancel={() => setDecision(null)}
-      />
-    </span>
+    <DecisionButtons
+      id={id}
+      subject="Lembur"
+      noun="pengajuan lembur"
+      onDecide={decideOvertimeRequestAction}
+    />
   );
 }

@@ -13,6 +13,7 @@ import {
   revokePosTerminalAction,
   setDesktopReleaseAction,
 } from "@/server/actions/pos-terminals";
+import { NativeSelect } from "@/components/ui/native-select";
 
 /**
  * Panel administrasi terminal POS desktop (POS Native Langkah 6).
@@ -94,7 +95,7 @@ export function TerminalCreateForm({
         </label>
         <label className="block">
           <span className={labelClass}>Gudang / cabang</span>
-          <select
+          <NativeSelect
             className={fieldClass}
             value={warehouseId}
             onChange={(event) => setWarehouseId(event.target.value)}
@@ -105,11 +106,11 @@ export function TerminalCreateForm({
                 {warehouse.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="block">
           <span className={labelClass}>Kasir / aktor penyinkron</span>
-          <select
+          <NativeSelect
             className={fieldClass}
             value={userId}
             onChange={(event) => setUserId(event.target.value)}
@@ -120,7 +121,7 @@ export function TerminalCreateForm({
                 {actor.name} ({actor.role})
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <div className="mt-3 flex justify-end">
@@ -380,7 +381,7 @@ export function DesktopDownloadSection() {
           <div>
             <div className="flex items-center gap-1 text-xs font-semibold">
               <span>Linux x86-64</span>
-              <span className="rounded bg-green-100 px-1.5 py-0.5 font-mono text-[10px] text-green-800 dark:bg-green-950 dark:text-green-300">
+              <span className="rounded bg-green-100 px-1.5 py-0.5 font-mono text-xs text-green-800 dark:bg-green-950 dark:text-green-300">
                 .AppImage
               </span>
             </div>
@@ -401,7 +402,7 @@ export function DesktopDownloadSection() {
           <div>
             <div className="flex items-center gap-1 text-xs font-semibold">
               <span>Windows x86-64</span>
-              <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+              <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs text-blue-800 dark:bg-blue-950 dark:text-blue-300">
                 .exe
               </span>
             </div>

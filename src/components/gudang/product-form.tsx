@@ -29,6 +29,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type Option = { id: string; name: string };
 // T5-3 (D-17): categories may be nested; the picker shows the tree.
@@ -266,7 +267,7 @@ export function ProductForm({
                 <input value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value })} className={inputClass} placeholder="899…" />
               </Field>
               <Field label="Kategori">
-                <select value={form.categoryId} onChange={(event) => setForm({ ...form, categoryId: event.target.value })} className={inputClass}>
+                <NativeSelect value={form.categoryId} onChange={(event) => setForm({ ...form, categoryId: event.target.value })} className={inputClass}>
                   <option value="">Tanpa kategori</option>
                   {sortCategoryTree(categories.map((row) => ({ ...row, parentId: row.parentId ?? null }))).map((row) => (
                     <option key={row.id} value={row.id}>
@@ -274,25 +275,25 @@ export function ProductForm({
                       {row.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Satuan">
-                <select value={form.unitId} onChange={(event) => setForm({ ...form, unitId: event.target.value })} className={inputClass}>
+                <NativeSelect value={form.unitId} onChange={(event) => setForm({ ...form, unitId: event.target.value })} className={inputClass}>
                   <option value="">Tanpa satuan</option>
                   {units.map((row) => (
                     <option key={row.id} value={row.id}>
                       {row.name} ({row.code}){row.isActive === false ? " — nonaktif" : ""}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Pemasok utama">
-                <select value={form.supplierId} onChange={(event) => setForm({ ...form, supplierId: event.target.value })} className={inputClass}>
+                <NativeSelect value={form.supplierId} onChange={(event) => setForm({ ...form, supplierId: event.target.value })} className={inputClass}>
                   <option value="">Tanpa pemasok</option>
                   {suppliers.map((row) => (
                     <option key={row.id} value={row.id}>{row.name}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Stok minimum">
                 {/* G2 (FRM-03): stok minimum kini QtyInput bersama. */}
@@ -345,6 +346,7 @@ export function ProductForm({
                         value={targetMargin}
                         onChange={(event) => setTargetMargin(event.target.value)}
                         onKeyDown={(event) => {
+                          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                           if (event.key === "Enter") {
                             event.preventDefault();
                             applyTargetMargin();
@@ -377,7 +379,7 @@ export function ProductForm({
               </Field>
               {customFields.length > 0 ? (
                 <div className="sm:col-span-2">
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Kolom kustom
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">

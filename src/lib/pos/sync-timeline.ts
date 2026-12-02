@@ -20,7 +20,7 @@ const TIE_PRIORITY: Record<PosSyncEventKind, number> = {
  * precede activity, and closing must follow it, including equal timestamps.
  */
 export function orderPosSyncEvents<T>(events: PosSyncEvent<T>[]): PosSyncEvent<T>[] {
-  return [...events].sort((left, right) => {
+  return events.toSorted((left, right) => {
     const leftTime = Date.parse(left.occurredAt);
     const rightTime = Date.parse(right.occurredAt);
     const timeOrder =

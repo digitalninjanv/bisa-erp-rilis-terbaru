@@ -346,7 +346,7 @@ export async function getEmployeeDetail(tx: Tx, companyId: string, employeeId: s
   ]);
   const paramRecord: Record<string, string> = {};
   const today = todayISO();
-  for (const row of [...paramRows].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))) {
+  for (const row of paramRows.toSorted((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))) {
     if (row.effectiveFrom > today) continue;
     if (row.effectiveTo !== null && row.effectiveTo < today) continue;
     if (!(row.key in paramRecord)) paramRecord[row.key] = row.value;

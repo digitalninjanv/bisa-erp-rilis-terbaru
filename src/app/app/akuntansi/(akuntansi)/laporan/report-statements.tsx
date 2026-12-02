@@ -120,13 +120,13 @@ export function BalanceSheet({
   return (
     <div data-balance-layout className="grid gap-6 lg:grid-cols-2 lg:items-start">
       <div className="space-y-4">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Aset</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Aset</h3>
         <StatementGroup title="Aset lancar" rows={data.currentAssets} total={data.totalCurrentAssets} range={range} hideZero={hideZero} priorRows={prior?.currentAssets} priorTotal={prior?.totalCurrentAssets} compareLabel={compareLabel} />
         <StatementGroup title="Aset tidak lancar" rows={data.nonCurrentAssets} total={data.totalNonCurrentAssets} range={range} hideZero={hideZero} priorRows={prior?.nonCurrentAssets} priorTotal={prior?.totalNonCurrentAssets} compareLabel={compareLabel} />
         <StatementRow label="Total aset" value={data.totalAssets} prior={prior?.totalAssets} compareLabel={compareLabel} strong final />
       </div>
       <div className="space-y-4">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           Liabilitas & ekuitas
         </h3>
         <StatementGroup title="Liabilitas jangka pendek" rows={data.currentLiabilities} total={data.totalCurrentLiabilities} range={range} hideZero={hideZero} priorRows={prior?.currentLiabilities} priorTotal={prior?.totalCurrentLiabilities} compareLabel={compareLabel} />
@@ -172,12 +172,12 @@ export function CashFlow({
             const rows = data.rows.filter((row) => row.group === group);
             return (
               <section key={group} className="mt-5">
-                <h3 className="border-b border-border pb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                <h3 className="border-b border-border pb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                   Arus kas {groupLabels[group].toLowerCase()}
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="sticky-head mt-1 w-full text-[12px]">
-                    <thead className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    <thead className="text-xs uppercase tracking-wide text-muted-foreground">
                       <tr>
                         <th className="py-1 text-left font-medium">Sumber</th>
                         <th className="py-1 text-right font-medium">Masuk</th>
@@ -241,7 +241,7 @@ function StatementGroup({
   const priorByAccount = priorMap(priorRows);
   return (
     <section data-statement-group>
-      <h3 className="border-b border-border pb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+      <h3 className="border-b border-border pb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
         {title}
       </h3>
       <div className="overflow-x-auto">
@@ -260,7 +260,7 @@ function StatementGroup({
             {visible.map((row) => (
               <tr key={row.accountId} className="border-b border-border/40 last:border-0 even:bg-muted/25 hover:bg-muted/40 print:bg-transparent print:hover:bg-transparent">
                 <td className="py-1.5 pl-5">
-                  <span className="num mr-2 text-[10px] text-muted-foreground">{row.code}</span>
+                  <span className="num mr-2 text-xs text-muted-foreground">{row.code}</span>
                   {row.code ? (
                     <Link
                       href={`/app/akuntansi/buku-besar?account=${row.accountId}&from=${range.from}&to=${range.to}`}

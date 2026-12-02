@@ -29,7 +29,16 @@ export function TemplateDivider({
   if (style.divider === "hairline") {
     return <div className="my-3" style={{ borderTop: "1px solid rgba(0,0,0,0.25)" }} aria-hidden />;
   }
-  if (style.divider === "dashed" || dashed) {
+  if (dashed) {
+    return (
+      <div
+        className={style.dense ? "my-1.5" : "my-2"}
+        style={{ borderTop: "1px dashed #000" }}
+        aria-hidden
+      />
+    );
+  }
+  if (style.divider === "dashed") {
     return (
       <div
         className={style.dense ? "my-1.5" : "my-2"}

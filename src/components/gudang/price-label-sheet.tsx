@@ -120,7 +120,7 @@ export function PriceLabelSheet({
               >
                 <div className="min-w-0">
                   <p className="truncate font-medium">{product.name}</p>
-                  <p className="num text-[10px] text-muted-foreground">
+                  <p className="num text-xs text-muted-foreground">
                     {product.barcode ?? product.sku} · {formatIDR(product.salePrice)}
                   </p>
                 </div>
@@ -168,7 +168,7 @@ export function PriceLabelSheet({
                     <span className="truncate">{companyName}</span>
                     <span className="shrink-0">{printedDate}</span>
                   </div>
-                  <h3 className="mt-0.5 line-clamp-2 text-[10px] font-bold leading-tight">
+                  <h3 className="mt-0.5 line-clamp-2 text-xs font-bold leading-tight">
                     {product.name}
                   </h3>
                 </div>
@@ -177,7 +177,7 @@ export function PriceLabelSheet({
                   <p className="num text-[16px] font-extrabold leading-none tracking-tight">
                     {formatIDR(product.salePrice)}
                     {product.unitCode ? (
-                      <span className="ml-1 text-[9px] font-semibold text-neutral-700">
+                      <span className="ml-1 text-xs font-semibold text-neutral-700">
                         / {product.unitCode}
                       </span>
                     ) : null}

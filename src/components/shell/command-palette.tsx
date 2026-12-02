@@ -200,7 +200,7 @@ export function CommandPalette({ pages }: { pages: PalettePage[] }) {
       >
         <Search className="size-3.5 shrink-0" />
         <span className="hidden min-w-0 flex-1 truncate text-left sm:inline">Cari apa saja…</span>
-        <kbd className="hidden rounded border border-border bg-muted px-1 text-[10px] sm:inline">Ctrl K</kbd>
+        <kbd className="hidden rounded border border-border bg-muted px-1 text-xs sm:inline">Ctrl K</kbd>
       </button>
 
       {open ? (
@@ -259,7 +259,7 @@ export function CommandPalette({ pages }: { pages: PalettePage[] }) {
                   if (groupItems.length === 0) return null;
                   return (
                     <div key={group} className="mb-1">
-                      <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{group}</p>
+                      <p className="px-2.5 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group}</p>
                       {groupItems.map((item) => {
                         const index = items.indexOf(item);
                         return (

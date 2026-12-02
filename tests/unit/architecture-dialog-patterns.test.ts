@@ -30,7 +30,6 @@ const OVERLAY_EXCEPTIONS: Record<string, string> = {
   "components/ui/alert-dialog.tsx": "Primitif shadcn/Base UI; bukan overlay form per fitur.",
   "components/ui/sheet.tsx": "Primitif shadcn/Base UI (laci); bukan overlay form per fitur.",
   "components/shell/command-palette.tsx": "Overlay shell (palet perintah), bukan form per fitur.",
-  "components/shell/mobile-nav.tsx": "Laci navigasi shell, bukan form per fitur.",
   "components/pos/pos-terminal.tsx":
     "Pengambilalihan layar penuh terminal POS (bukan dialog) — alur offline kasir; migrasi membahayakan alur itu.",
 };

@@ -84,13 +84,13 @@ export function OpnameReviewPanel({
     <>
       <div className="grid grid-cols-2 gap-px border-y border-border bg-border sm:grid-cols-4">
         <div className="bg-card px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Dihitung
           </p>
           <p className="num mt-1 text-[15px] font-semibold">{summary.countedCount}</p>
         </div>
         <div className="bg-card px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Selisih
           </p>
           <p
@@ -102,13 +102,13 @@ export function OpnameReviewPanel({
           </p>
         </div>
         <div className="bg-card px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Cocok
           </p>
           <p className="num mt-1 text-[15px] font-semibold">{summary.matchCount}</p>
         </div>
         <div className="bg-card px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {showValues ? "Total nilai selisih" : "Belum dihitung"}
           </p>
           <p className="num mt-1 text-[15px] font-semibold">
@@ -148,7 +148,7 @@ export function OpnameReviewPanel({
                 hitung dimulai. Pergerakan setelah hitung dimulai tetap ditampilkan agar Anda dapat
                 memastikan angka fisik masih berlaku; bila tidak, hitung ulang sebelum menyimpan.
               </p>
-              <ul className="mt-1.5 max-h-32 space-y-0.5 overflow-auto font-mono text-[10px]">
+              <ul className="mt-1.5 max-h-32 space-y-0.5 overflow-auto font-mono text-xs">
                 {movementExceptions.slice(0, 12).map((movement, index) => (
                   <li key={`${movement.productId}-${index}`}>
                     {movement.productName} · {movement.qty} · {movement.type}
@@ -246,7 +246,7 @@ export function OpnameReviewPanel({
                           >
                             {row.name}
                           </p>
-                          <p className="num text-[10px] text-muted-foreground">{row.sku}</p>
+                          <p className="num text-xs text-muted-foreground">{row.sku}</p>
                         </td>
                         <td className="num text-right text-[12px] text-muted-foreground">
                           {formatQty(row.system)}
@@ -254,7 +254,7 @@ export function OpnameReviewPanel({
                         <td className="text-right">
                           <p className="num text-[12px]">{formatQty(row.countedQty ?? 0)}</p>
                           {row.breakdown ? (
-                            <p className="num mt-0.5 text-[10px] text-muted-foreground">
+                            <p className="num mt-0.5 text-xs text-muted-foreground">
                               {row.breakdown}
                             </p>
                           ) : null}

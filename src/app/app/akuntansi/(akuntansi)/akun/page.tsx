@@ -136,22 +136,22 @@ export default async function AccountsPage({
         kpis={
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-4">
             <div className="bg-card px-4 py-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Total akun</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total akun</p>
               <p className="num mt-1 text-[18px] font-semibold leading-none">{balances.length}</p>
               <p className="mt-1.5 text-[11px] text-muted-foreground">{balances.filter((row) => row.isActive).length} aktif</p>
             </div>
             <div className="bg-card px-4 py-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Aset</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Aset</p>
               <p className="num mt-1 text-[18px] font-semibold leading-none">{formatIDRSigned(detailTotal(balances.filter((row) => row.type === "asset")))}</p>
               <p className="mt-1.5 text-[11px] text-muted-foreground">Saldo akun detail</p>
             </div>
             <div className="bg-card px-4 py-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Liabilitas</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Liabilitas</p>
               <p className="num mt-1 text-[18px] font-semibold leading-none">{formatIDRSigned(detailTotal(balances.filter((row) => row.type === "liability")))}</p>
               <p className="mt-1.5 text-[11px] text-muted-foreground">Saldo akun detail</p>
             </div>
             <div className="bg-card px-4 py-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Ekuitas</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ekuitas</p>
               <p className="num mt-1 text-[18px] font-semibold leading-none">{formatIDRSigned(detailTotal(balances.filter((row) => row.type === "equity")))}</p>
               <p className="mt-1.5 text-[11px] text-muted-foreground">Saldo akun detail</p>
             </div>
@@ -184,7 +184,7 @@ export default async function AccountsPage({
               />
             </div>
             {!params.type && !term ? (
-              <p className="mt-1 text-[10px] text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Pilih kelompok untuk melihat akunnya. Pencarian membuka hasil lintas kelompok otomatis.
               </p>
             ) : null}
@@ -338,7 +338,7 @@ export default async function AccountsPage({
                                 ikatan pemetaan/metode (isSystem di model
                                 baca), bukan kolom bendera. */}
                             {row.isSystem ? (
-                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-muted px-1 py-px text-[10px] font-medium text-muted-foreground" title="Akun sistem — dirujuk pemetaan akun dan/atau metode pembayaran">
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-muted px-1 py-px text-xs font-medium text-muted-foreground" title="Akun sistem — dirujuk pemetaan akun dan/atau metode pembayaran">
                                 <Lock className="size-2.5" />
                                 Sistem
                               </span>
@@ -346,7 +346,7 @@ export default async function AccountsPage({
                           </span>
                           {/* A-27 B3: rincian bank tampil termasker di daftar — nomor penuh hanya untuk formulir ubah. */}
                           {row.cashBankKind === "bank" && row.bankAccountNumber ? (
-                            <span className="block text-[10px] font-normal text-muted-foreground" style={{ paddingLeft: depthOf(row.id) * 14 }}>
+                            <span className="block text-xs font-normal text-muted-foreground" style={{ paddingLeft: depthOf(row.id) * 14 }}>
                               {row.bankName ?? "Bank"} · {maskBankAccountNumber(row.bankAccountNumber)}
                             </span>
                           ) : null}

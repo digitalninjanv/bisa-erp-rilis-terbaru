@@ -165,9 +165,9 @@ export default async function PurchaseOrderDetailPage({
                   <tr key={line.id}>
                     <td>
                       <p className="font-medium">{line.productName}</p>
-                      <p className="num text-[10px] text-muted-foreground">{line.sku}</p>
+                      <p className="num text-xs text-muted-foreground">{line.sku}</p>
                       {line.packagingId ? (
-                        <p className="text-[10px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Dipesan sebagai {formatQty(line.qtyInput)} {line.packagingName ?? "kemasan"} · isi {formatQty(line.isiSnapshot)} — qty & harga di tabel ini satuan dasar
                         </p>
                       ) : null}
@@ -181,7 +181,7 @@ export default async function PurchaseOrderDetailPage({
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                         <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
                       </div>
-                      <span className="num text-[10px] text-muted-foreground">{progress}%</span>
+                      <span className="num text-xs text-muted-foreground">{progress}%</span>
                     </td>
                     {canSeeCost ? <td className="num text-right">{formatIDR(line.unitCost)}</td> : null}
                     {canSeeCost ? <td className="num text-right font-medium">{formatIDR(line.lineTotal)}</td> : null}

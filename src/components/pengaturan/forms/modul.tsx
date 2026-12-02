@@ -65,7 +65,7 @@ export function ModuleSettingsForm({ initial }: { initial: unknown }) {
     <div className="rounded-lg border border-border bg-card">
       <div className="border-b border-border px-4 py-3">
         <h2 className="text-[13px] font-semibold">Modul aktif</h2>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           Matikan modul yang tidak dipakai perusahaan ini — misalnya POS untuk usaha yang hanya
           menjual lewat faktur. Modul yang mati hilang dari navigasi dan halamannya dialihkan ke
           Beranda; data di dalamnya tidak dihapus. Beranda dan Pengaturan selalu aktif.
@@ -83,13 +83,13 @@ export function ModuleSettingsForm({ initial }: { initial: unknown }) {
               }
             />
             <span>
-              <span className="block text-[12px] font-medium">
+              <span className="block text-[13px] font-medium">
                 {module.name}
-                <span className="ml-2 text-[11px] font-normal text-muted-foreground">
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
                   {enabled[module.key] ? "Aktif" : "Nonaktif"}
                 </span>
               </span>
-              <span className="mt-0.5 block text-[11px] text-muted-foreground">
+              <span className="mt-0.5 block text-xs text-muted-foreground">
                 {MODULE_SWITCH_DESCRIPTIONS[module.key]}
               </span>
             </span>

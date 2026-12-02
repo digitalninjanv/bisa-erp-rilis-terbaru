@@ -20,7 +20,9 @@ import {
 import { cn } from "@/lib/utils";
 import { UserMenu } from "@/components/shell/user-menu";
 import { PosOverlayHistory } from "@/components/pos/pos-overlay-history";
+import { POS_DISPLAY_DEFAULTS, posDisplayStyle, resolvePosActionTheme, useHydrated, usePosDisplayPrefs } from "@/components/pos/pos-display";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SidebarFooter, SidebarHeader, sidebarMenuButtonVariants } from "@/components/ui/sidebar";
 import type { CompanyContext } from "@/lib/session";
 
 const PRIMARY = [
@@ -75,6 +77,10 @@ function pageTitle(pathname: string) {
 export function PosShell({ ctx, children }: { ctx: CompanyContext; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { prefs: display } = usePosDisplayPrefs();
+  const hydrated = useHydrated();
+  const activePrefs = hydrated ? display : POS_DISPLAY_DEFAULTS;
+  const activeTheme = resolvePosActionTheme(activePrefs);
   const [moreOpen, setMoreOpen] = useState(false);
   const isTerminal = pathname === "/app/pos";
   const title = pageTitle(pathname);
@@ -105,43 +111,31 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
       className="pos-native-shell min-h-dvh bg-[var(--pos-canvas)] text-[var(--pos-ink)]"
       style={
         {
-          "--pos-canvas": "#e7ddcc",
-          "--pos-panel": "#fffdf8",
-          "--pos-tray": "#dfd3bf",
-          "--pos-surface-alt": "#f4ecdd",
-          "--pos-command": "#064e3b",
+          ...posDisplayStyle(activePrefs),
           "--pos-command-fg": "#ffffff",
-          "--pos-command-muted": "#c7e0d4",
           "--pos-gold": "#f3b63f",
           "--pos-gold-soft": "#fde68a",
           "--pos-gold-ink": "#3f2c05",
-          "--pos-ink": "#1c1917",
-          "--pos-muted": "#4f4a42",
-          "--pos-border-strong": "#6f6658",
-          "--background": "#fffdf8",
-          "--foreground": "#1c1917",
-          "--card": "#fffdf8",
-          "--card-foreground": "#1c1917",
-          "--primary": "#047857",
-          "--primary-foreground": "#ffffff",
-          "--border": "#c9bca8",
-          "--input": "#8a7d6c",
+          "--secondary": "#f6f0e4",
+          "--secondary-foreground": "#1c1917",
+          "--primary": activeTheme.primary,
+          "--primary-foreground": activeTheme.foreground,
           "--ring": "#b7791f",
         } as React.CSSProperties
       }
     >
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-[88px] flex-col bg-[var(--pos-command)] text-[var(--pos-command-fg)] md:flex xl:w-[220px]">
-        <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-3 xl:px-4">
+        <SidebarHeader className="flex h-14 items-center gap-2.5 border-b border-white/10 px-3 xl:px-4">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--pos-gold)] text-base font-black text-[var(--pos-gold-ink)]">
             b
           </span>
           <div className="min-w-0 leading-tight xl:block">
             <p className="hidden truncate text-[13px] font-bold xl:block">POS</p>
-            <p className="hidden truncate text-[10px] text-[var(--pos-command-muted)] xl:block">
+            <p className="hidden truncate text-xs text-[var(--pos-command-muted)] xl:block">
               {ctx.company.name}
             </p>
           </div>
-        </div>
+        </SidebarHeader>
 
         <nav aria-label="Navigasi POS" className="flex-1 space-y-1 p-2">
           {PRIMARY.map((item) => {
@@ -152,12 +146,7 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-semibold transition-colors xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[13px]",
-                  active
-                    ? "bg-white/12 text-[var(--pos-gold-soft)]"
-                    : "text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white",
-                )}
+                className={sidebarMenuButtonVariants({ variant: "pos", active })}
               >
                 <Icon className="size-5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{item.label}</span>
@@ -170,19 +159,14 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
             type="button"
             onClick={() => setMoreOpen(true)}
             aria-current={moreActive ? "page" : undefined}
-            className={cn(
-              "flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-semibold transition-colors xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[13px]",
-              moreActive
-                ? "bg-white/12 text-[var(--pos-gold-soft)]"
-                : "text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white",
-            )}
+            className={cn(sidebarMenuButtonVariants({ variant: "pos", active: moreActive }), "w-full")}
           >
             <MoreHorizontal className="size-5 shrink-0" aria-hidden="true" />
             <span className="truncate">Lainnya</span>
           </button>
         </nav>
 
-        <div className="border-t border-white/10 p-2 xl:p-3">
+        <SidebarFooter className="border-white/10 p-2 xl:p-3">
           <div className="hidden items-center gap-2 xl:flex">
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--pos-gold)] text-[11px] font-bold text-[var(--pos-gold-ink)]">
               {ctx.user.name.slice(0, 1).toUpperCase()}
@@ -194,13 +178,13 @@ export function PosShell({ ctx, children }: { ctx: CompanyContext; children: Rea
           </div>
           <Link
             href="/app"
-            className="mt-2 flex min-h-10 items-center justify-center gap-2 rounded-lg text-[10px] font-medium text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white xl:justify-start xl:px-2 xl:text-[12px]"
+            className="mt-2 flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-medium text-[var(--pos-command-muted)] hover:bg-white/8 hover:text-white xl:justify-start xl:px-2 xl:text-[12px]"
           >
             <LayoutDashboard className="size-4" aria-hidden="true" />
             <span className="truncate xl:hidden">ERP</span>
             <span className="hidden truncate xl:inline">Dashboard ERP</span>
           </Link>
-        </div>
+        </SidebarFooter>
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col md:pl-[88px] xl:pl-[220px]">
