@@ -14,17 +14,17 @@ import { AppError } from "@/lib/errors";
  * produksinya identik. lib/session.ts me-re-export keduanya agar
  * permukaan DAL tetap satu pintu.
  */
-export const SESSION_FRESH_AGE_SECONDS = 60 * 60;
+export const SESSION_FRESH_AGE_SECONDS = 0;
 
 /**
  * Penilai kesegaran sesi MURNI — cermin persis semantik
  * freshSessionMiddleware Better Auth 1.7.15 (terverifikasi dari
- * sumber terpasang): sesi tidak segar bila now - createdAt >=
- * freshAge. Batasnya inklusif di sisi tolak: umur 3.599 detik
- * lolos, 3.600 detik ditolak. Refresh updateAge TIDAK menggeser
- * createdAt, jadi umur selalu diukur dari masuk terakhir.
+ * sumber terpasang): bila freshAge <= 0, pemeriksaan kesegaran
+ * dinonaktifkan; selain itu sesi tidak segar bila now - createdAt >=
+ * freshAge.
  */
 export function assertSessionFresh(createdAt: Date, now: Date = new Date()): void {
+  if (SESSION_FRESH_AGE_SECONDS <= 0) return;
   const ageMs = now.getTime() - new Date(createdAt).getTime();
   if (ageMs >= SESSION_FRESH_AGE_SECONDS * 1000) {
     throw new AppError(

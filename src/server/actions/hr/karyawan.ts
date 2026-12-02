@@ -170,7 +170,7 @@ const employeeSchema = z.object({
   jkkRiskClass: z.enum(["very_low", "low", "medium", "high", "very_high"]).optional(),
   workRegionCode: z.string().trim().max(20).optional(),
   statutoryEnrollments: z
-    .record(z.enum(["bpjs_kes", "jht", "jkk", "jkm", "jp", "jkp"]), z.boolean())
+    .partialRecord(z.enum(["bpjs_kes", "jht", "jkk", "jkm", "jp", "jkp"]), z.boolean())
     .optional(),
   // SIM-2 S7B-1 (§6A): struktur organisasi & kontrak — opsional dan
   // hanya ditulis bila dikirim (null eksplisit = dikosongkan), pola
@@ -403,6 +403,7 @@ export async function saveEmployeeAction(input: z.input<typeof employeeSchema>) 
       // keadaan lengkap — simpan apa adanya (upsert per program).
       if (data.statutoryEnrollments) {
         for (const [program, isEnrolled] of Object.entries(data.statutoryEnrollments)) {
+          if (isEnrolled === undefined) continue;
           await tx
             .insert(employeeStatutoryEnrollments)
             .values({ companyId: ctx.company.id, employeeId: row.id, program, isEnrolled })

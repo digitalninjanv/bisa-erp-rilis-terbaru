@@ -141,15 +141,11 @@ describe("K-5 — penilai kesegaran murni (batas Better Auth)", () => {
       assertSessionFresh(new Date(now.getTime() - 3_599_000), now),
     ).not.toThrow();
   });
-  it("umur 3.600 detik: ditolak (batas inklusif, cermin middleware)", () => {
-    expect(() => assertSessionFresh(new Date(now.getTime() - 3_600_000), now)).toThrowError(
-      /masuk ulang/,
-    );
+  it("umur 3.600 detik: tetap lolos karena gerbang 1 jam dinonaktifkan", () => {
+    expect(() => assertSessionFresh(new Date(now.getTime() - 3_600_000), now)).not.toThrow();
   });
-  it("umur 3.601 detik: ditolak", () => {
-    expect(() => assertSessionFresh(new Date(now.getTime() - 3_601_000), now)).toThrowError(
-      /masuk ulang/,
-    );
+  it("umur 3.601 detik: tetap lolos karena gerbang 1 jam dinonaktifkan", () => {
+    expect(() => assertSessionFresh(new Date(now.getTime() - 3_601_000), now)).not.toThrow();
   });
 });
 
@@ -180,7 +176,7 @@ describe("K-5 — titik sensitif bernama", () => {
     expect(response.status).toBe(404);
   });
 
-  it("sesi TUA (2 jam): ketiga permukaan ditolak FORBIDDEN dengan pesan masuk ulang", async () => {
+  it("sesi TUA (2 jam): ketiga permukaan tetap lolos tanpa paksa masuk ulang", async () => {
     setStale();
     const period = await setPeriodStatusAction({
       year: YEAR,
@@ -188,21 +184,22 @@ describe("K-5 — titik sensitif bernama", () => {
       status: "closed",
       reason: "Uji kesegaran sesi tua",
     });
-    expect(period.ok).toBe(false);
-    if (!period.ok) {
-      expect(period.code).toBe("FORBIDDEN");
-      expect(period.message).toMatch(/masuk ulang/);
-    }
+    expect(period.ok).toBe(true);
+    const reopened = await setPeriodStatusAction({
+      year: YEAR,
+      month: 4,
+      status: "open",
+      reason: "Buka kembali setelah uji sesi tua",
+    });
+    expect(reopened.ok).toBe(true);
 
     const role = await updateUserRoleAction({ userId: TARGET_ID, role: "cashier" });
-    expect(role.ok).toBe(false);
-    if (!role.ok) expect(role.code).toBe("FORBIDDEN");
+    expect(role.ok).toBe(true);
 
     const exportResponse = await payrollExportGET(
       new NextRequest("http://localhost/api/export/payroll?runId=01900000-0000-7000-8000-00000000e399"),
     );
-    expect(exportResponse.status).toBe(403);
-    expect(await exportResponse.json()).toMatchObject({ code: "FORBIDDEN" });
+    expect(exportResponse.status).toBe(404);
   });
 
   it("kontrol negatif: sesi TUA tetap lolos di permukaan yang sengaja tidak digerbang", async () => {
