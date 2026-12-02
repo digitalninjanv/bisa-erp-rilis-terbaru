@@ -7,12 +7,20 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withCompany } from "@/db/tenant";
 import {
+  attendanceRecords,
   branches,
   departments,
+  employeeAdvances,
+  employeeLoans,
   employeeStatutoryEnrollments,
   employees,
   jobPositions,
+  leaveRequests,
   member,
+  overtimeRequests,
+  payrollItems,
+  purchaseRequests,
+  reimbursementClaims,
 } from "@/db/schema";
 import {
   AppError,
@@ -214,6 +222,25 @@ export async function saveEmployeeAction(input: z.input<typeof employeeSchema>) 
           throw new AppError(
             "VALIDATION",
             "Akun yang dipilih bukan anggota perusahaan ini. Tambahkan pengguna terlebih dahulu di Pengaturan → Pengguna.",
+          );
+        }
+        const [dupUser] = await withCompany(ctx.company.id, (tx) =>
+          tx
+            .select({ id: employees.id, name: employees.name, code: employees.code })
+            .from(employees)
+            .where(
+              and(
+                eq(employees.companyId, ctx.company.id),
+                eq(employees.userId, data.userId as string),
+                data.id ? ne(employees.id, data.id) : undefined,
+              ),
+            )
+            .limit(1),
+        );
+        if (dupUser) {
+          throw new AppError(
+            "CONFLICT",
+            `Akun login tersebut sudah tertaut ke karyawan ${dupUser.name} (${dupUser.code}). Satu akun pengguna hanya bisa terhubung ke satu karyawan.`,
           );
         }
       }
@@ -419,7 +446,132 @@ export async function saveEmployeeAction(input: z.input<typeof employeeSchema>) 
       }
       return row;
     });
+    revalidateHrPaths();
     revalidatePath("/app/akuntansi/payroll");
     return result;
+  });
+}
+
+const deleteEmployeeSchema = z.object({
+  id: z.string().uuid(),
+});
+
+/**
+ * Hapus permanen karyawan yang belum pernah memiliki riwayat gaji,
+ * kasbon, pinjaman, klaim, presensi, cuti, lembur, PR, atau bawahan.
+ * Jika sudah memiliki riwayat, gunakan nonaktif/terminasi agar jejak
+ * keuangan dan audit tetap utuh.
+ */
+export async function deleteEmployeeAction(input: z.input<typeof deleteEmployeeSchema>) {
+  return guard(async () => {
+    const ctx = await requirePermissionInModule("payroll.manage", "hr");
+    const data = parseInput(deleteEmployeeSchema, input);
+
+    const deleted = await withCompany(ctx.company.id, async (tx) => {
+      const [target] = await tx
+        .select({
+          id: employees.id,
+          code: employees.code,
+          name: employees.name,
+          userId: employees.userId,
+        })
+        .from(employees)
+        .where(and(eq(employees.companyId, ctx.company.id), eq(employees.id, data.id)))
+        .limit(1);
+      if (!target) {
+        throw new AppError("NOT_FOUND", "Karyawan tidak ditemukan.");
+      }
+
+      const checks: Array<{ label: string; found: boolean }> = [];
+      const [hasPayroll] = await tx
+        .select({ id: payrollItems.id })
+        .from(payrollItems)
+        .where(eq(payrollItems.employeeId, data.id))
+        .limit(1);
+      checks.push({ label: "slip gaji", found: Boolean(hasPayroll) });
+
+      const [hasAdvance] = await tx
+        .select({ id: employeeAdvances.id })
+        .from(employeeAdvances)
+        .where(and(eq(employeeAdvances.companyId, ctx.company.id), eq(employeeAdvances.employeeId, data.id)))
+        .limit(1);
+      checks.push({ label: "kasbon", found: Boolean(hasAdvance) });
+
+      const [hasLoan] = await tx
+        .select({ id: employeeLoans.id })
+        .from(employeeLoans)
+        .where(and(eq(employeeLoans.companyId, ctx.company.id), eq(employeeLoans.employeeId, data.id)))
+        .limit(1);
+      checks.push({ label: "pinjaman", found: Boolean(hasLoan) });
+
+      const [hasClaim] = await tx
+        .select({ id: reimbursementClaims.id })
+        .from(reimbursementClaims)
+        .where(and(eq(reimbursementClaims.companyId, ctx.company.id), eq(reimbursementClaims.employeeId, data.id)))
+        .limit(1);
+      checks.push({ label: "klaim biaya", found: Boolean(hasClaim) });
+
+      const [hasAttendance] = await tx
+        .select({ id: attendanceRecords.id })
+        .from(attendanceRecords)
+        .where(and(eq(attendanceRecords.companyId, ctx.company.id), eq(attendanceRecords.employeeId, data.id)))
+        .limit(1);
+      checks.push({ label: "daftar hadir", found: Boolean(hasAttendance) });
+
+      const [hasLeave] = await tx
+        .select({ id: leaveRequests.id })
+        .from(leaveRequests)
+        .where(and(eq(leaveRequests.companyId, ctx.company.id), eq(leaveRequests.employeeId, data.id)))
+        .limit(1);
+      checks.push({ label: "pengajuan cuti", found: Boolean(hasLeave) });
+
+      const [hasOvertime] = await tx
+        .select({ id: overtimeRequests.id })
+        .from(overtimeRequests)
+        .where(and(eq(overtimeRequests.companyId, ctx.company.id), eq(overtimeRequests.employeeId, data.id)))
+        .limit(1);
+      checks.push({ label: "lembur", found: Boolean(hasOvertime) });
+
+      const [hasPr] = await tx
+        .select({ id: purchaseRequests.id })
+        .from(purchaseRequests)
+        .where(and(eq(purchaseRequests.companyId, ctx.company.id), eq(purchaseRequests.requesterEmployeeId, data.id)))
+        .limit(1);
+      checks.push({ label: "permintaan pembelian", found: Boolean(hasPr) });
+
+      const [hasSubordinate] = await tx
+        .select({ id: employees.id })
+        .from(employees)
+        .where(and(eq(employees.companyId, ctx.company.id), eq(employees.managerEmployeeId, data.id)))
+        .limit(1);
+      checks.push({ label: "bawahan langsung", found: Boolean(hasSubordinate) });
+
+      const blocking = checks.filter((item) => item.found).map((item) => item.label);
+      if (blocking.length > 0) {
+        throw new AppError(
+          "CONFLICT",
+          `Karyawan ${target.name} sudah memiliki catatan ${blocking.join(", ")} sehingga tidak dapat dihapus permanen. Ubah status menjadi nonaktif atau lakukan terminasi.`,
+        );
+      }
+
+      await tx
+        .delete(employees)
+        .where(and(eq(employees.companyId, ctx.company.id), eq(employees.id, data.id)));
+
+      await writeAudit(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        action: "employee.delete",
+        entityType: "employee",
+        entityId: target.id,
+        before: { code: target.code, name: target.name, userId: target.userId },
+      });
+
+      return { id: target.id };
+    });
+
+    revalidateHrPaths();
+    revalidatePath("/app/akuntansi/payroll");
+    return deleted;
   });
 }

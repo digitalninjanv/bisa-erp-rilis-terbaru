@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Save, Sparkles, UserPlus } from "lucide-react";
+import { Link2, Save, Sparkles, Trash2, UserPlus } from "lucide-react";
 import { AiIntakeDialog } from "@/components/ai/ai-intake-dialog";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-input";
-import { saveEmployeeAction } from "@/server/actions/hr/karyawan";
+import { deleteEmployeeAction, saveEmployeeAction } from "@/server/actions/hr/karyawan";
 import { voidPayrollRunAction } from "@/server/actions/hr/payroll";
 import { fieldClass, labelClass } from "@/components/akuntansi/field-classes";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
@@ -61,12 +62,14 @@ export function EmployeeForm({
   userOptions = [],
   canManageUsers = false,
   suggestedCode,
+  linkedUserByUserId = {},
 }: {
   employee?: Employee;
   orgOptions?: EmployeeOrgOptions;
   userOptions?: LinkableUser[];
   canManageUsers?: boolean;
   suggestedCode?: string;
+  linkedUserByUserId?: Record<string, { employeeId: string; employeeName: string }>;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -197,6 +200,45 @@ export function EmployeeForm({
               }}
             />
             <div className="grid gap-2 sm:grid-cols-2">
+              {canManageUsers ? (
+                <div className="space-y-1 sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={labelClass}>Akun login (dari Pengaturan → Pengguna)</span>
+                    <Link
+                      href="/app/pengaturan/pengguna"
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Kelola / buat akun baru →
+                    </Link>
+                  </div>
+                  <NativeSelect
+                    value={userId}
+                    onChange={(event) => {
+                      const nextId = event.target.value;
+                      setUserId(nextId);
+                      if (!employee && nextId) {
+                        const account = userOptions.find((item) => item.id === nextId);
+                        if (account && (!name.trim() || userOptions.some((u) => u.name === name))) {
+                          setName(account.name);
+                        }
+                      }
+                    }}
+                    className={fieldClass}
+                  >
+                    <option value="">— Tanpa akun login (pekerja lapangan / non-aplikasi) —</option>
+                    {userOptions.map((account) => {
+                      const linked = linkedUserByUserId[account.id];
+                      const usedByOther = Boolean(linked && linked.employeeId !== employee?.id);
+                      return (
+                        <option key={account.id} value={account.id} disabled={usedByOther}>
+                          {account.name} · {account.email} ({account.role})
+                          {usedByOther ? ` — sudah tertaut ke ${linked.employeeName}` : ""}
+                        </option>
+                      );
+                    })}
+                  </NativeSelect>
+                </div>
+              ) : null}
               <label className="space-y-1">
                 <span className={labelClass}>Kode karyawan <span className="text-destructive">*</span></span>
                 <input value={code} onChange={(event) => setCode(event.target.value)} className={fieldClass} placeholder="EMP-001" />
@@ -356,22 +398,6 @@ export function EmployeeForm({
                   <span className={labelClass}>Akhir kontrak</span>
                   <DateField value={contractEnd} onChange={setContractEnd} aria-label="Akhir kontrak" />
                 </label>
-                {canManageUsers ? (
-                  <label className="space-y-1 sm:col-span-2">
-                    <span className={labelClass}>Akun login tertaut</span>
-                    <NativeSelect value={userId} onChange={(event) => setUserId(event.target.value)} className={fieldClass}>
-                      <option value="">— Tidak ada akses aplikasi —</option>
-                      {userOptions.map((account) => (
-                        <option key={account.id} value={account.id}>
-                          {account.name} · {account.email} ({account.role})
-                        </option>
-                      ))}
-                    </NativeSelect>
-                    <span className="block text-[11px] text-muted-foreground">
-                      Dipakai saat terminasi: akses akun ini dicabut berdasarkan relasi, bukan nama.
-                    </span>
-                  </label>
-                ) : null}
               </div>
               <div className="mt-3 border-t border-border pt-2">
                 <p className="text-[11px] font-semibold">Kepesertaan program statutory</p>
@@ -472,6 +498,217 @@ export function PayrollVoidButton({
         onConfirm={(reason) => void remove(reason)}
         onCancel={() => setOpen(false)}
       />
+    </>
+  );
+}
+
+export function DeleteEmployeeButton({
+  id,
+  name,
+}: {
+  id: string;
+  name: string;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function remove() {
+    setBusy(true);
+    const result = await deleteEmployeeAction({ id });
+    setBusy(false);
+    setOpen(false);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    toast.success(`Karyawan ${name} dihapus.`);
+    router.refresh();
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={busy}
+        title={`Hapus ${name}`}
+        className="inline-flex h-8 items-center gap-1 rounded border border-border px-2 text-[11px] text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+      >
+        <Trash2 className="size-3" />
+        <span className="hidden sm:inline">Hapus</span>
+      </button>
+      <ConfirmDialog
+        open={open}
+        title={`Hapus karyawan ${name}?`}
+        description="Karyawan hanya dapat dihapus permanen bila belum memiliki catatan gaji, kasbon, pinjaman, atau daftar hadir. Jika sudah ada riwayat, ubah status menjadi nonaktif."
+        confirmLabel="Ya, hapus"
+        danger
+        busy={busy}
+        onConfirm={() => void remove()}
+        onCancel={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
+type SyncDraftRow = {
+  selected: boolean;
+  userId: string;
+  name: string;
+  email: string;
+  role: string;
+  code: string;
+  position: string;
+  baseSalary: string;
+};
+
+export function SyncUsersModal({
+  unlinkedUsers,
+  nextCodeStart,
+}: {
+  unlinkedUsers: LinkableUser[];
+  nextCodeStart: number;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState<SyncDraftRow[]>([]);
+
+  function openModal() {
+    setRows(
+      unlinkedUsers.map((account, idx) => ({
+        selected: true,
+        userId: account.id,
+        name: account.name,
+        email: account.email,
+        role: account.role,
+        code: `EMP-${String(nextCodeStart + idx).padStart(3, "0")}`,
+        position: account.role,
+        baseSalary: "0",
+      })),
+    );
+    setOpen(true);
+  }
+
+  async function submit() {
+    const chosen = rows.filter((row) => row.selected);
+    if (chosen.length === 0) {
+      toast.error("Pilih minimal satu akun pengguna untuk disambungkan ke HR.");
+      return;
+    }
+    setBusy(true);
+    let savedCount = 0;
+    for (const row of chosen) {
+      const res = await saveEmployeeAction({
+        code: row.code.trim() || `EMP-${Date.now().toString().slice(-4)}`,
+        name: row.name.trim() || row.email,
+        position: row.position.trim() || undefined,
+        baseSalary: row.baseSalary || "0",
+        allowances: "0",
+        deductions: "0",
+        isActive: true,
+        userId: row.userId,
+        statutoryEnrollments: {},
+      });
+      if (!res.ok) {
+        setBusy(false);
+        toast.error(`${row.name}: ${res.message}`);
+        return;
+      }
+      savedCount += 1;
+    }
+    setBusy(false);
+    toast.success(`${savedCount} akun pengguna berhasil disambungkan ke data karyawan HR.`);
+    setOpen(false);
+    router.refresh();
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={openModal}
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-3 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
+      >
+        <Link2 className="size-3.5" /> Ambil dari Pengguna ({unlinkedUsers.length})
+      </button>
+
+      {open ? (
+        <Modal
+          title="Sambungkan akun dari Pengaturan → Pengguna"
+          wide
+          busy={busy}
+          submitLabel="Tambahkan ke HR"
+          onClose={() => setOpen(false)}
+          onSubmit={() => void submit()}
+        >
+          <p className="mb-3 text-[12px] text-muted-foreground">
+            Akun di bawah diambil langsung dari{" "}
+            <Link href="/app/pengaturan/pengguna" className="font-medium text-primary hover:underline">
+              Pengaturan → Pengguna
+            </Link>{" "}
+            dan belum memiliki profil karyawan di HR. Pilih akun yang ingin dimasukkan ke daftar karyawan:
+          </p>
+          <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+            {rows.map((row, idx) => (
+              <div
+                key={row.userId}
+                className="grid gap-2 rounded-md border border-border bg-muted/20 p-2.5 sm:grid-cols-[auto_1.2fr_100px_1fr_130px] sm:items-center"
+              >
+                <input
+                  type="checkbox"
+                  checked={row.selected}
+                  aria-label={`Pilih ${row.name}`}
+                  onChange={(event) =>
+                    setRows((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, selected: event.target.checked } : item)),
+                    )
+                  }
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-[12px] font-semibold">{row.name}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {row.email} · {row.role}
+                  </p>
+                </div>
+                <input
+                  value={row.code}
+                  aria-label={`Kode ${row.name}`}
+                  onChange={(event) =>
+                    setRows((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, code: event.target.value } : item)),
+                    )
+                  }
+                  className={fieldClass}
+                  placeholder="EMP-001"
+                />
+                <input
+                  value={row.position}
+                  aria-label={`Jabatan ${row.name}`}
+                  onChange={(event) =>
+                    setRows((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, position: event.target.value } : item)),
+                    )
+                  }
+                  className={fieldClass}
+                  placeholder="Jabatan"
+                />
+                <MoneyInput
+                  value={row.baseSalary}
+                  aria-label={`Gaji pokok ${row.name}`}
+                  onChange={(value) =>
+                    setRows((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, baseSalary: value } : item)),
+                    )
+                  }
+                  className="h-9 px-2 text-[12px]"
+                />
+              </div>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
     </>
   );
 }

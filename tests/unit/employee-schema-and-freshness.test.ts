@@ -7,6 +7,8 @@ import {
 
 const insertedEmployees: unknown[] = [];
 const insertedEnrollments: unknown[] = [];
+const deletedEmployees: unknown[] = [];
+const selectQueue: unknown[][] = [];
 
 vi.mock("next/cache", () => ({
   revalidatePath: () => undefined,
@@ -16,7 +18,7 @@ vi.mock("@/lib/session", () => ({
   requirePermissionInModule: async () => ({
     company: { id: "01900000-0000-7000-8000-000000000001" },
     user: { id: "01900000-0000-7000-8000-000000000002" },
-    permissions: new Set(["payroll.manage"]),
+    permissions: ["payroll.manage", "users.manage"],
   }),
 }));
 
@@ -26,7 +28,7 @@ vi.mock("@/db/tenant", () => ({
       select: () => ({
         from: () => ({
           where: () => ({
-            limit: async () => [],
+            limit: async () => (selectQueue.length > 0 ? (selectQueue.shift() ?? []) : []),
           }),
         }),
       }),
@@ -48,6 +50,12 @@ vi.mock("@/db/tenant", () => ({
           };
         },
       }),
+      delete: () => ({
+        where: async (cond: unknown) => {
+          deletedEmployees.push(cond);
+          return undefined;
+        },
+      }),
     };
     return fn(tx);
   },
@@ -57,7 +65,7 @@ vi.mock("@/server/audit", () => ({
   writeAudit: async () => undefined,
 }));
 
-import { saveEmployeeAction } from "@/server/actions/hr/karyawan";
+import { deleteEmployeeAction, saveEmployeeAction } from "@/server/actions/hr/karyawan";
 
 describe("session-freshness (1-hour gate disabled)", () => {
   it("sets SESSION_FRESH_AGE_SECONDS to 0 and allows sessions older than 1 hour", () => {
@@ -71,8 +79,9 @@ describe("session-freshness (1-hour gate disabled)", () => {
   });
 });
 
-describe("saveEmployeeAction statutoryEnrollments validation (Zod v4)", () => {
+describe("saveEmployeeAction statutoryEnrollments & userId uniqueness", () => {
   it("accepts empty statutoryEnrollments {} from EmployeeForm", async () => {
+    selectQueue.length = 0;
     insertedEmployees.length = 0;
     insertedEnrollments.length = 0;
     const res = await saveEmployeeAction({
@@ -93,6 +102,7 @@ describe("saveEmployeeAction statutoryEnrollments validation (Zod v4)", () => {
   });
 
   it("accepts partial statutoryEnrollments when only some checkboxes are toggled", async () => {
+    selectQueue.length = 0;
     insertedEmployees.length = 0;
     insertedEnrollments.length = 0;
     const res = await saveEmployeeAction({
@@ -103,5 +113,55 @@ describe("saveEmployeeAction statutoryEnrollments validation (Zod v4)", () => {
     });
     expect(res.ok).toBe(true);
     expect(insertedEnrollments).toHaveLength(2);
+  });
+
+  it("rejects linking a userId that is already linked to another employee", async () => {
+    selectQueue.length = 0;
+    // 1. member check -> found; 2. dupUser check -> found existing employee
+    selectQueue.push([{ userId: "user-1" }], [{ id: "emp-other", name: "Andi", code: "EMP-010" }]);
+    const res = await saveEmployeeAction({
+      code: "EMP-011",
+      name: "Budi",
+      baseSalary: "3000000",
+      userId: "user-1",
+      statutoryEnrollments: {},
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("CONFLICT");
+      expect(res.message).toContain("Andi");
+    }
+  });
+});
+
+describe("deleteEmployeeAction safe delete", () => {
+  it("deletes an employee with no financial or attendance records", async () => {
+    selectQueue.length = 0;
+    deletedEmployees.length = 0;
+    // 1. target employee exists; remaining 9 checks return []
+    selectQueue.push([{ id: "01900000-0000-7000-8000-000000000055", code: "EMP-055", name: "Rina", userId: null }]);
+    const res = await deleteEmployeeAction({ id: "01900000-0000-7000-8000-000000000055" });
+    expect(res).toEqual({
+      ok: true,
+      data: { id: "01900000-0000-7000-8000-000000000055" },
+    });
+    expect(deletedEmployees).toHaveLength(1);
+  });
+
+  it("rejects deleting an employee who already has payroll history", async () => {
+    selectQueue.length = 0;
+    deletedEmployees.length = 0;
+    // 1. target exists; 2. payrollItems check returns a row
+    selectQueue.push(
+      [{ id: "01900000-0000-7000-8000-000000000056", code: "EMP-056", name: "Dodi", userId: null }],
+      [{ id: "payroll-item-1" }],
+    );
+    const res = await deleteEmployeeAction({ id: "01900000-0000-7000-8000-000000000056" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("CONFLICT");
+      expect(res.message).toContain("slip gaji");
+    }
+    expect(deletedEmployees).toHaveLength(0);
   });
 });

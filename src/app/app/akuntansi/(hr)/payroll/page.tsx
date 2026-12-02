@@ -48,6 +48,11 @@ export default async function PayrollPage() {
     d(0),
   );
   const suggestedCode = `EMP-${String(data.staff.length + 1).padStart(3, "0")}`;
+  const linkedUserByUserId = Object.fromEntries(
+    data.staff
+      .filter((row) => Boolean(row.userId))
+      .map((row) => [row.userId as string, { employeeId: row.id, employeeName: row.name }]),
+  );
 
   return (
     <div>
@@ -69,6 +74,7 @@ export default async function PayrollPage() {
                 userOptions={userOptions}
                 canManageUsers={canManageUsers}
                 suggestedCode={suggestedCode}
+                linkedUserByUserId={linkedUserByUserId}
               />
             ) : null}
           </div>

@@ -11,8 +11,10 @@ import { StatusBadge } from "@/components/blocks/status-badge";
 import { TableScroll } from "@/components/blocks/table-scroll";
 import { HrTabBar } from "@/components/akuntansi/hr/hr-tabs";
 import {
+  DeleteEmployeeButton,
   EmployeeForm,
   PayrollVoidButton,
+  SyncUsersModal,
   type Employee,
   type EmployeeOrgOptions,
   type LinkableUser,
@@ -78,6 +80,26 @@ export function PayrollWorkspace({
     });
   }, [staff, query, statusFilter]);
 
+  const linkedUserByUserId = useMemo(() => {
+    const map: Record<string, { employeeId: string; employeeName: string }> = {};
+    for (const row of staff) {
+      if (row.userId) {
+        map[row.userId] = { employeeId: row.id, employeeName: row.name };
+      }
+    }
+    return map;
+  }, [staff]);
+
+  const userById = useMemo(
+    () => new Map(userOptions.map((u) => [u.id, u])),
+    [userOptions],
+  );
+
+  const unlinkedUsers = useMemo(
+    () => userOptions.filter((u) => !linkedUserByUserId[u.id]),
+    [userOptions, linkedUserByUserId],
+  );
+
   const processedRuns: PayrollProcessedRun[] = useMemo(
     () =>
       runs
@@ -126,27 +148,32 @@ export function PayrollWorkspace({
                 className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-3 text-[12px] outline-none focus:border-primary"
               />
             </div>
-            <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-[11px]">
-              {(
-                [
-                  ["active", "Aktif"],
-                  ["all", "Semua"],
-                  ["inactive", "Nonaktif"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setStatusFilter(value)}
-                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
-                    statusFilter === value
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              {canManageUsers && manageable && unlinkedUsers.length > 0 ? (
+                <SyncUsersModal unlinkedUsers={unlinkedUsers} nextCodeStart={staff.length + 1} />
+              ) : null}
+              <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-[11px]">
+                {(
+                  [
+                    ["active", "Aktif"],
+                    ["all", "Semua"],
+                    ["inactive", "Nonaktif"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setStatusFilter(value)}
+                    className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                      statusFilter === value
+                        ? "bg-muted text-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -172,6 +199,7 @@ export function PayrollWorkspace({
                 const net = canSeeSalary
                   ? d(row.baseSalary).plus(d(row.allowances)).minus(d(row.deductions))
                   : null;
+                const linkedAccount = row.userId ? userById.get(row.userId) : undefined;
                 return (
                   <div key={row.id} className="flex items-start justify-between gap-3 p-4">
                     <div className="min-w-0 space-y-1">
@@ -184,6 +212,11 @@ export function PayrollWorkspace({
                       <p className="num text-[11px] text-muted-foreground">
                         {row.code} · {row.position ?? "—"}
                       </p>
+                      {linkedAccount ? (
+                        <p className="truncate text-[11px] text-primary">
+                          Akun: {linkedAccount.email} ({linkedAccount.role})
+                        </p>
+                      ) : null}
                       {net ? (
                         <p className="num text-[11px] text-muted-foreground">
                           Gaji bersih {formatIDR(net)}
@@ -192,12 +225,16 @@ export function PayrollWorkspace({
                       <StatusBadge status={row.isActive ? "active" : "inactive"} />
                     </div>
                     {manageable ? (
-                      <EmployeeForm
-                        employee={row}
-                        orgOptions={orgOptions}
-                        userOptions={userOptions}
-                        canManageUsers={canManageUsers}
-                      />
+                      <div className="flex shrink-0 items-center gap-1">
+                        <EmployeeForm
+                          employee={row}
+                          orgOptions={orgOptions}
+                          userOptions={userOptions}
+                          canManageUsers={canManageUsers}
+                          linkedUserByUserId={linkedUserByUserId}
+                        />
+                        <DeleteEmployeeButton id={row.id} name={row.name} />
+                      </div>
                     ) : null}
                   </div>
                 );
@@ -226,6 +263,7 @@ export function PayrollWorkspace({
                     const net = canSeeSalary
                       ? d(row.baseSalary).plus(d(row.allowances)).minus(d(row.deductions))
                       : null;
+                    const linkedAccount = row.userId ? userById.get(row.userId) : undefined;
                     return (
                       <tr key={row.id}>
                         <td>
@@ -238,6 +276,11 @@ export function PayrollWorkspace({
                           <span className="num ml-1.5 text-[11px] text-muted-foreground">
                             {row.code}
                           </span>
+                          {linkedAccount ? (
+                            <span className="block text-[11px] text-primary">
+                              {linkedAccount.email} · {linkedAccount.role}
+                            </span>
+                          ) : null}
                         </td>
                         <td className="text-[11px] text-muted-foreground">{row.position ?? "—"}</td>
                         {canSeeSalary && net ? (
@@ -261,12 +304,16 @@ export function PayrollWorkspace({
                         </td>
                         {manageable ? (
                           <td className="text-right">
-                            <EmployeeForm
-                              employee={row}
-                              orgOptions={orgOptions}
-                              userOptions={userOptions}
-                              canManageUsers={canManageUsers}
-                            />
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <EmployeeForm
+                                employee={row}
+                                orgOptions={orgOptions}
+                                userOptions={userOptions}
+                                canManageUsers={canManageUsers}
+                                linkedUserByUserId={linkedUserByUserId}
+                              />
+                              <DeleteEmployeeButton id={row.id} name={row.name} />
+                            </div>
                           </td>
                         ) : null}
                       </tr>
