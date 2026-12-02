@@ -7,8 +7,8 @@ export const GudangReceiptLineExtractionSchema = z.object({
   qty: z.number().nonnegative(),
   unit: z.string().nullable().optional(),
   unitPrice: z.number().nonnegative(),
-  discountAmount: z.number().nonnegative().optional().default(0),
-  lineTotal: z.number().nonnegative().optional(),
+  discountAmount: z.number().nonnegative().nullable().optional(),
+  lineTotal: z.number().nonnegative().nullable().optional(),
 });
 
 export const GudangReceiptExtractionSchema = z.object({

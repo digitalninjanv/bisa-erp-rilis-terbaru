@@ -86,7 +86,7 @@ export function AiIntakeDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   docType: AiDocType;
-  onApplyResult?: (response: AiIntakeResponse) => void;
+  onApplyResult?: (response: AiIntakeResponse) => boolean | void;
   onApplyGudangReceipt?: (result: GudangReceiptMatchedResult) => void;
   onApplyAkuntansiExpense?: (result: AkuntansiExpenseMatchedResult) => void;
 }) {
@@ -94,6 +94,7 @@ export function AiIntakeDialog({
   const [scanning, setScanning] = useState(false);
   const [response, setResponse] = useState<AiIntakeResponse | null>(null);
   const scanAbortRef = useRef<AbortController | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const previewUrl = useMemo(() => {
     if (!file || file.type === "application/pdf") return null;
@@ -118,6 +119,12 @@ export function AiIntakeDialog({
     setFile(null);
     setResponse(null);
     setScanning(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleDialogOpenChange(next: boolean) {
+    if (!next) resetState();
+    onOpenChange(next);
   }
 
   async function handleScan() {
@@ -145,9 +152,9 @@ export function AiIntakeDialog({
         body: formData,
         signal: controller.signal,
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        toast.error(json?.message || "Gagal memproses dokumen dengan AI.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        toast.error(json?.error || json?.message || "Gagal memproses dokumen dengan AI.");
         return;
       }
       setResponse(json.data as AiIntakeResponse);
@@ -172,8 +179,9 @@ export function AiIntakeDialog({
 
   function handleApply() {
     if (!response) return;
+    let applied: boolean | void = true;
     if (onApplyResult) {
-      onApplyResult(response);
+      applied = onApplyResult(response);
     } else if (response.docType === "gudang_receipt" && onApplyGudangReceipt) {
       onApplyGudangReceipt(response.result);
     } else if (
@@ -182,18 +190,12 @@ export function AiIntakeDialog({
     ) {
       onApplyAkuntansiExpense(response.result);
     }
-    onOpenChange(false);
-    resetState();
+    if (applied === false) return;
+    handleDialogOpenChange(false);
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) resetState();
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent className="sm:max-w-4xl" showCloseButton>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -216,11 +218,26 @@ export function AiIntakeDialog({
                 PNG, JPEG, WebP, atau PDF • Maksimal 5 MB
               </div>
               <input
+                ref={fileInputRef}
                 type="file"
                 className="hidden"
+                disabled={scanning}
                 accept="image/png,image/jpeg,image/webp,application/pdf"
                 onChange={(e) => {
                   const picked = e.target.files?.[0] ?? null;
+                  if (picked) {
+                    const allowed = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
+                    if (!allowed.includes(picked.type)) {
+                      toast.error("Format file harus PNG, JPEG, WebP, atau PDF.");
+                      e.target.value = "";
+                      return;
+                    }
+                    if (picked.size <= 0 || picked.size > 5 * 1024 * 1024) {
+                      toast.error("Ukuran dokumen harus antara 1 byte sampai 5 MB.");
+                      e.target.value = "";
+                      return;
+                    }
+                  }
                   setFile(picked);
                   setResponse(null);
                 }}
@@ -294,7 +311,7 @@ export function AiIntakeDialog({
             )}
 
             <div className="flex justify-end gap-2 border-t border-border pt-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" size="sm" onClick={() => handleDialogOpenChange(false)}>
                 Batal
               </Button>
               <Button type="button" size="sm" disabled={!response} onClick={handleApply}>

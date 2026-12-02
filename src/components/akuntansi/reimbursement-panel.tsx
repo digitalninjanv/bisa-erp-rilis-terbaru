@@ -124,7 +124,7 @@ export function ClaimForm({
                 if (res.suggestedAccount && expenseAccounts.some((a) => a.id === res.suggestedAccount!.id)) {
                   setExpenseAccountId(res.suggestedAccount.id);
                 }
-                if (ext.taxAmount && ext.taxAmount > 0) setTaxIncluded(true);
+                setTaxIncluded(Boolean(ext.taxAmount && ext.taxAmount > 0));
                 toast.success("Struk klaim diisi dari AI.");
               }}
             />

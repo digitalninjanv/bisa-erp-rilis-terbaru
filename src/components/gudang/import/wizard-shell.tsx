@@ -38,6 +38,7 @@ export function ImportUploadCard(props: {
   templateHref: string;
   fileName: string | null;
   uploading: boolean;
+  allowAiCatalogScan?: boolean;
   onFileChange: (file: File | null) => void;
   onUpload: () => void;
 }) {
@@ -96,13 +97,16 @@ export function ImportUploadCard(props: {
         >
           <Download className="size-3.5" /> Unduh template Excel
         </Link>
-        <button
-          type="button"
-          onClick={() => setAiScanOpen(true)}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] font-medium hover:bg-muted"
-        >
-          <Sparkles className="size-3.5 text-primary" /> Scan Daftar Harga (AI)
-        </button>
+        {props.allowAiCatalogScan ? (
+          <button
+            type="button"
+            disabled={props.uploading}
+            onClick={() => setAiScanOpen(true)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] font-medium hover:bg-muted disabled:opacity-50"
+          >
+            <Sparkles className="size-3.5 text-primary" /> Scan Daftar Harga (AI)
+          </button>
+        ) : null}
       </div>
       <p className="mt-3 text-[11px] text-muted-foreground">{props.hint}</p>
     </div>

@@ -22,7 +22,7 @@ function tokenSimilarity(a: string, b: string): number {
   const nb = normalizeText(b);
   if (!na || !nb) return 0;
   if (na === nb) return 1;
-  if (na.includes(nb) || nb.includes(na)) return 0.85;
+  if (na.length >= 4 && nb.length >= 4 && (na.includes(nb) || nb.includes(na))) return 0.85;
   const setA = new Set(na.split(" ").filter((t) => t.length > 1));
   const setB = new Set(nb.split(" ").filter((t) => t.length > 1));
   if (setA.size === 0 || setB.size === 0) return 0;
@@ -85,9 +85,9 @@ export async function matchGudangReceiptEntities(
   let matchedSupplier: MatchedSupplier | null = null;
   if (extracted.supplierTaxId) {
     const cleanTax = extracted.supplierTaxId.replace(/\D/g, "");
-    const byTax = activeSuppliers.find(
-      (s) => s.taxId && s.taxId.replace(/\D/g, "") === cleanTax,
-    );
+    const byTax = cleanTax
+      ? activeSuppliers.find((s) => s.taxId && s.taxId.replace(/\D/g, "") === cleanTax)
+      : undefined;
     if (byTax) {
       matchedSupplier = { id: byTax.id, code: byTax.code, name: byTax.name, score: 1 };
     }

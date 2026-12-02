@@ -110,20 +110,24 @@ export const AI_FEATURE_META: {
 
 export const GEMINI_MODEL_PRESETS = [
   {
-    id: "gemini-2.5-flash",
-    label: "Gemini 2.5 Flash (Direkomendasikan — cepat & akurat untuk faktur/struk)",
+    id: "gemini-3.8-flash",
+    label: "Gemini 3.8 Flash (Direkomendasikan — paling cerdas & akurat untuk faktur/KTP)",
+  },
+  {
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash-Lite (Cepat & hemat kuota untuk struk/katalog)",
+  },
+  {
+    id: "gemini-3.6-flash",
+    label: "Gemini 3.6 Flash (Stabil untuk dokumen tabel & mutasi bank)",
   },
   {
     id: "gemini-2.5-flash-lite",
-    label: "Gemini 2.5 Flash Lite (Paling hemat & cepat untuk struk sederhana)",
-  },
-  {
-    id: "gemini-2.5-pro",
-    label: "Gemini 2.5 Pro (Akurasi tertinggi untuk faktur padat / tulisan tangan)",
+    label: "Gemini 2.5 Flash-Lite (Legacy cepat & hemat)",
   },
 ] as const;
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_AI_DAILY_LIMIT = 100;
 
 export type AiSettingsPublic = {

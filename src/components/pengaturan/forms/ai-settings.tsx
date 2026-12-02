@@ -67,7 +67,38 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
 
   const baselineRef = useRef(snapshot);
 
+  function validateModelId(raw: string, label: string): string {
+    const clean = raw.trim();
+    if (!clean) {
+      throw new Error(`${label} wajib diisi.`);
+    }
+    if (/\s/.test(clean) || clean.startsWith("models/")) {
+      throw new Error(`${label} harus berupa ID model langsung (tanpa spasi atau awalan "models/"), mis. gemini-3.8-flash.`);
+    }
+    return clean;
+  }
+
   async function saveAll() {
+    let cleanModel: string;
+    let cleanFallback: string | null = null;
+    try {
+      cleanModel = validateModelId(model, "Model Gemini Utama");
+      if (fallbackModel.trim()) {
+        cleanFallback = validateModelId(fallbackModel, "Model Cadangan");
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Nama model tidak valid.";
+      toast.error(msg);
+      throw err;
+    }
+
+    const cleanKey = apiKeyInput.trim();
+    if (cleanKey && cleanKey.length < 20) {
+      const msg = "Format API key Gemini terlalu pendek (minimal 20 karakter).";
+      toast.error(msg);
+      throw new Error(msg);
+    }
+
     const parsedLimit = Number(dailyLimit);
     if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 10000) {
       toast.error("Batas scan harian harus angka bulat antara 1 sampai 10.000.");
@@ -76,10 +107,10 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
 
     const res = await saveAiSettingsAction({
       enabled,
-      apiKey: apiKeyInput.trim() || null,
+      apiKey: cleanKey || null,
       clearApiKey,
-      model: model.trim(),
-      fallbackModel: fallbackModel.trim() || null,
+      model: cleanModel,
+      fallbackModel: cleanFallback,
       dailyLimit: parsedLimit,
       features,
     });
@@ -90,6 +121,8 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
 
     setApiKeyInput("");
     setClearApiKey(false);
+    setModel(res.data.model);
+    setFallbackModel(res.data.fallbackModel ?? "");
     baselineRef.current = JSON.stringify({
       enabled: res.data.enabled,
       apiKeyInput: "",
@@ -109,16 +142,36 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
   }, [snapshot, setDirty]);
 
   async function handleTestConnection() {
-    if (!model.trim()) {
-      toast.error("Pilih atau isi nama model Gemini terlebih dahulu.");
+    let cleanModel: string;
+    try {
+      cleanModel = validateModelId(model, "Model Gemini Utama");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Pilih atau isi nama model Gemini terlebih dahulu.";
+      toast.error(msg);
+      setTestResult(`Gagal: ${msg}`);
       return;
     }
+
+    const cleanKey = apiKeyInput.trim();
+    if (clearApiKey && !cleanKey) {
+      const msg = "Key tersimpan ditandai untuk dihapus. Isi API Key baru atau batalkan penghapusan untuk menguji.";
+      toast.error(msg);
+      setTestResult(`Gagal: ${msg}`);
+      return;
+    }
+    if (cleanKey && cleanKey.length < 20) {
+      const msg = "Format API key Gemini terlalu pendek (minimal 20 karakter).";
+      toast.error(msg);
+      setTestResult(`Gagal: ${msg}`);
+      return;
+    }
+
     setTesting(true);
     setTestResult(null);
     try {
       const res = await testAiConnectionAction({
-        apiKey: apiKeyInput.trim() || null,
-        model: model.trim(),
+        apiKey: cleanKey || null,
+        model: cleanModel,
       });
       if (!res.ok) {
         toast.error(res.message);
@@ -128,6 +181,10 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
       const msg = `Terhubung ke ${res.data.model} (${res.data.latencyMs} ms)`;
       setTestResult(msg);
       toast.success(msg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal menghubungi server untuk uji koneksi Gemini.";
+      toast.error(msg);
+      setTestResult(`Gagal: ${msg}`);
     } finally {
       setTesting(false);
     }
@@ -190,6 +247,7 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                     value={apiKeyInput}
                     onChange={(e) => {
                       setApiKeyInput(e.target.value);
+                      setTestResult(null);
                       if (e.target.value) setClearApiKey(false);
                     }}
                   />
@@ -202,10 +260,23 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                     onClick={() => {
                       setClearApiKey(true);
                       setApiKeyInput("");
+                      setTestResult(null);
                     }}
                     title="Hapus API Key tersimpan"
                   >
                     <Trash2 className="size-4" />
+                  </Button>
+                ) : clearApiKey ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setClearApiKey(false);
+                      setTestResult(null);
+                    }}
+                  >
+                    Batal hapus
                   </Button>
                 ) : null}
               </div>
@@ -236,6 +307,7 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                 onChange={(e) => {
                   const val = e.target.value;
                   setModelSelect(val);
+                  setTestResult(null);
                   if (val !== CUSTOM_MODEL_VALUE) setModel(val);
                 }}
               >
@@ -255,9 +327,12 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                 <Input
                   type="text"
                   className="text-[13px]"
-                  placeholder="mis. gemini-2.5-flash atau gemini-3-flash-preview"
+                  placeholder="mis. gemini-3.8-flash atau gemini-3.5-flash-lite"
                   value={model}
-                  onChange={(e) => setModel(e.target.value)}
+                  onChange={(e) => {
+                    setModel(e.target.value);
+                    setTestResult(null);
+                  }}
                 />
               </ErpFieldWrapper>
             ) : null}
@@ -291,7 +366,15 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                 Tes Koneksi Gemini
               </Button>
               {testResult ? (
-                <span className="text-xs text-muted-foreground">{testResult}</span>
+                <span
+                  className={
+                    testResult.startsWith("Gagal:")
+                      ? "text-xs font-medium text-destructive"
+                      : "text-xs font-medium text-tone-green"
+                  }
+                >
+                  {testResult}
+                </span>
               ) : null}
             </div>
           </div>

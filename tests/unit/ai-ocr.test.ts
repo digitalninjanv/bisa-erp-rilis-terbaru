@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { ThinkingLevel } from "@google/genai";
 import { AppError } from "@/lib/errors";
 import { sanitizeAiFeatures } from "@/lib/ai-config";
 import { settingsActiveHref } from "@/lib/settings-nav";
 import { decryptApiKey, encryptApiKey, maskApiKey } from "@/server/ai/crypto";
 import {
   mapGeminiErrorToAppError,
+  sanitizeGeminiJsonSchema,
   shouldFallbackGeminiError,
   thinkingConfigForModel,
 } from "@/server/ai/gemini";
+import { GudangReceiptExtractionSchema } from "@/server/ai/schemas";
 import {
   normalizeIsoDate,
   verifyAkuntansiBank,
@@ -143,10 +147,34 @@ describe("AI & OCR centralized helpers", () => {
     expect(warnings[0]).toContain("Total struk");
   });
 
-  it("disables thinking on Gemini 2.5 Flash variants but preserves Pro thinking", () => {
+  it("configures thinking depth cleanly across Gemini 2.5 and Gemini 3 models", () => {
+    expect(thinkingConfigForModel("gemini-3.8-flash")).toEqual({
+      thinkingLevel: ThinkingLevel.MINIMAL,
+    });
+    expect(thinkingConfigForModel("gemini-3.1-pro-preview")).toEqual({
+      thinkingLevel: ThinkingLevel.LOW,
+    });
     expect(thinkingConfigForModel("gemini-2.5-flash")).toEqual({ thinkingBudget: 0 });
     expect(thinkingConfigForModel("gemini-2.5-flash-lite")).toEqual({ thinkingBudget: 0 });
     expect(thinkingConfigForModel("gemini-2.5-pro")).toBeUndefined();
+  });
+
+  it("sanitizes Zod v4 JSON Schema for Gemini responseJsonSchema", () => {
+    const raw = z.toJSONSchema(GudangReceiptExtractionSchema, { unrepresentable: "any" });
+    const clean = sanitizeGeminiJsonSchema(raw) as Record<string, unknown>;
+    expect(clean.$schema).toBeUndefined();
+    const props = clean.properties as Record<string, Record<string, unknown>>;
+    expect(props.supplierName).toEqual({
+      anyOf: [{ type: "string" }, { type: "null" }],
+    });
+    expect(props.confidence.default).toBeUndefined();
+  });
+
+  it("rejects impossible calendar dates and pivots 2-digit birth years properly", () => {
+    expect(normalizeIsoDate("31/02/2026")).toBeNull();
+    expect(normalizeIsoDate("2026-99-99")).toBeNull();
+    expect(normalizeIsoDate("01/12/202")).toBeNull();
+    expect(normalizeIsoDate("15/08/95")).toBe("1995-08-15");
   });
 
   it("only falls back on transient/upstream Gemini errors, not validation or auth", () => {

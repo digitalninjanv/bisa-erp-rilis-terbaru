@@ -35,7 +35,7 @@ export function OpnameAiScanButton({
             }));
           if (counts.length === 0) {
             toast.error("Tidak ada barang pada lembar hitung yang cocok dengan katalog.");
-            return;
+            return false;
           }
           onApplyCounts(counts);
           toast.success(`${counts.length} hasil hitung fisik diterapkan dari AI.`);

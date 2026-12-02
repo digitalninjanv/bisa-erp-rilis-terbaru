@@ -70,8 +70,10 @@ export function ReceiptAiScanButton({ setters }: { setters: ReceiptAiSetters }) 
             setters.setDate(result.extracted.documentDate);
           }
           if (result.extracted.dueDate) setters.setDueDate(result.extracted.dueDate);
-          if (result.extracted.taxPercent && result.extracted.taxPercent > 0) {
+          if (result.extracted.taxPercent != null) {
             setters.setTaxPercent(String(result.extracted.taxPercent));
+          } else if (result.extracted.taxAmount === 0) {
+            setters.setTaxPercent("0");
           }
           if (result.extracted.notes) setters.setNotes(result.extracted.notes);
           if (lines.length > 0) setters.setLines(lines);

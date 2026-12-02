@@ -1,6 +1,14 @@
-import { GoogleGenAI, type ContentListUnion } from "@google/genai";
+import dns from "node:dns";
+import { GoogleGenAI, ThinkingLevel, type ContentListUnion, type ThinkingConfig } from "@google/genai";
 import { z } from "zod";
 import { AppError } from "@/lib/errors";
+
+// Hindari timeout IPv6 blackhole pada VPS saat resolve generativelanguage.googleapis.com.
+try {
+  dns.setDefaultResultOrder("ipv4first");
+} catch {
+  // Ignore on runtimes that do not support setDefaultResultOrder.
+}
 
 export type GeminiExtractionCallResult<T> = {
   data: T;
@@ -10,12 +18,64 @@ export type GeminiExtractionCallResult<T> = {
   latencyMs: number;
 };
 
-const GEMINI_TIMEOUT_MS = 35_000;
-const GEMINI_TEST_TIMEOUT_MS = 12_000;
+const GEMINI_TIMEOUT_MS = 45_000;
+const GEMINI_TEST_TIMEOUT_MS = 25_000;
 
-/** Matikan thinking bawaan pada varian Gemini 2.5 Flash agar latensi & token OCR lebih hemat. */
-export function thinkingConfigForModel(model: string): { thinkingBudget: number } | undefined {
-  return model.trim().startsWith("gemini-2.5-flash") ? { thinkingBudget: 0 } : undefined;
+/**
+ * Atur mode thinking sesuai generasi model Gemini:
+ * - Gemini 3 (default HIGH sangat lambat): set MINIMAL pada Flash/Lite, LOW pada Pro.
+ * - Gemini 2.5 Flash: matikan thinking (budget 0) untuk kecepatan OCR.
+ */
+export function thinkingConfigForModel(model: string): ThinkingConfig | undefined {
+  const normalized = model.trim().toLowerCase();
+  if (normalized.startsWith("gemini-3")) {
+    return {
+      thinkingLevel: normalized.includes("pro") ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+    };
+  }
+  if (normalized.startsWith("gemini-2.5-flash")) {
+    return { thinkingBudget: 0 };
+  }
+  return undefined;
+}
+
+const UNSUPPORTED_GEMINI_SCHEMA_KEYS = new Set([
+  "$schema",
+  "default",
+  "minLength",
+  "maxLength",
+]);
+
+/** Bersihkan keyword JSON Schema 2020-12 dari Zod v4 agar sesuai subset responseJsonSchema Gemini. */
+export function sanitizeGeminiJsonSchema(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map(sanitizeGeminiJsonSchema);
+  }
+  if (!node || typeof node !== "object") {
+    return node;
+  }
+  const input = node as Record<string, unknown>;
+  // Ubah `type: ["string", "null"]` menjadi `anyOf: [{ type: "string" }, { type: "null" }]`.
+  if (Array.isArray(input.type)) {
+    const rest: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(input)) {
+      if (k !== "type" && !UNSUPPORTED_GEMINI_SCHEMA_KEYS.has(k)) {
+        rest[k] = sanitizeGeminiJsonSchema(v);
+      }
+    }
+    return {
+      ...rest,
+      anyOf: input.type.map((t) => ({ type: t })),
+    };
+  }
+
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (UNSUPPORTED_GEMINI_SCHEMA_KEYS.has(key)) continue;
+    if (key === "maximum" && value === Number.MAX_SAFE_INTEGER) continue;
+    out[key] = sanitizeGeminiJsonSchema(value);
+  }
+  return out;
 }
 
 /** Terjemahkan error GoogleGenAI / jaringan menjadi AppError yang informatif bagi pengguna. */
@@ -77,7 +137,9 @@ async function runSingleStructuredCall<T>(params: {
 }): Promise<GeminiExtractionCallResult<T>> {
   const startedAt = Date.now();
   const ai = new GoogleGenAI({ apiKey: params.apiKey });
-  const responseJsonSchema = z.toJSONSchema(params.schema);
+  const responseJsonSchema = sanitizeGeminiJsonSchema(
+    z.toJSONSchema(params.schema, { unrepresentable: "any" }),
+  );
   const controller = new AbortController();
   const timeoutMs = params.timeoutMs ?? GEMINI_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -219,6 +281,7 @@ export async function testGeminiConnection(params: {
       config: {
         responseMimeType: "application/json",
         temperature: 0,
+        maxOutputTokens: 32,
         thinkingConfig: thinkingConfigForModel(params.model),
         abortSignal: controller.signal,
       },

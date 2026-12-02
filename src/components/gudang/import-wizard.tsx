@@ -265,6 +265,7 @@ export function ImportWizard({
           templateHref="/api/import/template/products?format=xlsx"
           fileName={flow.file?.name ?? null}
           uploading={flow.uploading}
+          allowAiCatalogScan
           onFileChange={flow.setFile}
           onUpload={() => void flow.upload()}
         />

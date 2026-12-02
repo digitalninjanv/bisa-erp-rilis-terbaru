@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,30 +16,52 @@ const PRESET_QUESTIONS = [
 export function AnalisaAiPanel({ from, to }: { from: string; to: string }) {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<AnalisaAssistResult | null>(null);
+  const [resultEntry, setResultEntry] = useState<{
+    periodKey: string;
+    data: AnalisaAssistResult;
+  } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const periodKey = `${from}:${to}`;
+  const result = resultEntry?.periodKey === periodKey ? resultEntry.data : null;
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort("period-changed-or-unmount");
+      abortRef.current = null;
+    };
+  }, [periodKey]);
 
   async function ask(customQuestion?: string) {
+    abortRef.current?.abort("superseded");
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const targetPeriodKey = periodKey;
     setLoading(true);
     try {
       const res = await fetch("/api/ai/assist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           from,
           to,
           question: (customQuestion ?? question).trim() || undefined,
         }),
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        toast.error(json?.message || "Gagal membuat ringkasan AI.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        toast.error(json?.error || json?.message || "Gagal membuat ringkasan AI.");
         return;
       }
-      setResult(json.data as AnalisaAssistResult);
+      setResultEntry({ periodKey: targetPeriodKey, data: json.data as AnalisaAssistResult });
     } catch {
+      if (controller.signal.aborted) return;
       toast.error("Gangguan jaringan saat menghubungi asisten AI.");
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -73,10 +95,18 @@ export function AnalisaAiPanel({ from, to }: { from: string; to: string }) {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Input
           type="text"
+          maxLength={300}
+          disabled={loading}
           className="max-w-md text-[13px]"
           placeholder="Tanya kondisi bisnis (opsional), mis. stok mana yang macet?"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void ask();
+            }
+          }}
         />
         {PRESET_QUESTIONS.map((q) => (
           <Button
