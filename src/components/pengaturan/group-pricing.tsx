@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Filter, Layers, Plus, Tags } from "lucide-react";
+import { Check, ChevronDown, Filter, Layers, Plus, Search, Tags, X } from "lucide-react";
 import { toast } from "sonner";
 import { formatIDR, roundTo, type RoundDirection } from "@/lib/money";
 import { Pagination } from "@/components/blocks/pagination";
@@ -315,6 +315,10 @@ export function GroupPriceTable({
   const [bulkRuleType, setBulkRuleType] = useState<"normal" | "percent" | "fixed">("percent");
   const [bulkValue, setBulkValue] = useState("10");
   const [confirmingBulkCategory, setConfirmingBulkCategory] = useState(false);
+  const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
+  const [categoryQuery, setCategoryQuery] = useState("");
+  const [draftCategoryIds, setDraftCategoryIds] = useState<string[]>(selectedCategoryIds);
+  const categoryMenuRef = useRef<HTMLDivElement>(null);
   // G2 (FRM-05): status sibuk clearAll & bulkApply kini runner bersama.
   const { busy: clearing, run: runClear } = useActionRunner();
   const { busy: bulkBusy, run: runBulk } = useActionRunner();
@@ -322,7 +326,41 @@ export function GroupPriceTable({
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const selectedCatSet = useMemo(() => new Set(selectedCategoryIds), [selectedCategoryIds]);
+  const draftCatSet = useMemo(() => new Set(draftCategoryIds), [draftCategoryIds]);
   const allOnPageSelected = rows.length > 0 && rows.every((row) => selectedSet.has(row.id));
+
+  const categoryNameById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories],
+  );
+
+  const filteredCategories = useMemo(() => {
+    const term = categoryQuery.trim().toLowerCase();
+    if (!term) return categories;
+    return categories.filter((c) => c.name.toLowerCase().includes(term));
+  }, [categories, categoryQuery]);
+
+  useEffect(() => {
+    setDraftCategoryIds(selectedCategoryIds);
+  }, [selectedCategoryIds]);
+
+  useEffect(() => {
+    if (!categoryMenuOpen) return;
+    function onMouseDown(event: MouseEvent) {
+      if (categoryMenuRef.current && !categoryMenuRef.current.contains(event.target as Node)) {
+        setCategoryMenuOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setCategoryMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [categoryMenuOpen]);
 
   function navigateCategories(nextIds: string[]) {
     const sp = new URLSearchParams();
@@ -331,14 +369,18 @@ export function GroupPriceTable({
     if (q?.trim()) sp.set("q", q.trim());
     if (nextIds.length > 0) sp.set("category", nextIds.join(","));
     setSelectedIds([]);
+    setCategoryMenuOpen(false);
     router.push(`/app/pengaturan?${sp.toString()}`);
   }
 
-  function toggleCategory(catId: string) {
-    const next = selectedCatSet.has(catId)
-      ? selectedCategoryIds.filter((id) => id !== catId)
-      : [...selectedCategoryIds, catId];
-    navigateCategories(next);
+  function toggleDraftCategory(catId: string) {
+    setDraftCategoryIds((prev) =>
+      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId],
+    );
+  }
+
+  function removeActiveCategory(catId: string) {
+    navigateCategories(selectedCategoryIds.filter((id) => id !== catId));
   }
 
   function toggleAllOnPage() {
@@ -490,105 +532,255 @@ export function GroupPriceTable({
         />
       </div>
 
-      <div className="space-y-3 border-b border-border px-3 py-3">
-        <SearchForm
-          action="/app/pengaturan"
-          q={q}
-          placeholder="Cari nama, SKU, atau barcode…"
-          hidden={{
-            tab: "grup",
-            group: group.id,
-            ...(selectedCategoryIds.length > 0 ? { category: selectedCategoryIds.join(",") } : {}),
-          }}
-        >
-          <span className="text-[11px] text-muted-foreground">{total.toLocaleString("id-ID")} produk</span>
-        </SearchForm>
-
-        {categories.length > 0 ? (
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                <Filter className="size-3" /> Filter per kategori (bisa pilih lebih dari satu):
+      <div className="space-y-2.5 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <SearchForm
+              action="/app/pengaturan"
+              q={q}
+              placeholder="Cari nama, SKU, atau barcode…"
+              hidden={{
+                tab: "grup",
+                group: group.id,
+                ...(selectedCategoryIds.length > 0 ? { category: selectedCategoryIds.join(",") } : {}),
+              }}
+            >
+              <span className="rounded-md bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                {total.toLocaleString("id-ID")} produk
               </span>
-              {selectedCategoryIds.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => navigateCategories([])}
-                  className="text-[11px] font-medium text-primary hover:underline"
-                >
-                  Reset kategori ({selectedCategoryIds.length})
-                </button>
+            </SearchForm>
+          </div>
+
+          {categories.length > 0 ? (
+            <div ref={categoryMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftCategoryIds(selectedCategoryIds);
+                  setCategoryQuery("");
+                  setCategoryMenuOpen((open) => !open);
+                }}
+                aria-expanded={categoryMenuOpen}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-[12px] font-medium transition-colors ${
+                  selectedCategoryIds.length > 0
+                    ? "border-primary bg-primary/10 text-primary hover:bg-primary/15"
+                    : "border-input bg-background text-foreground hover:bg-muted"
+                }`}
+              >
+                <Filter className="size-3.5" />
+                <span>
+                  Kategori{selectedCategoryIds.length > 0 ? ` (${selectedCategoryIds.length})` : ""}
+                </span>
+                <ChevronDown className="size-3.5 opacity-70" />
+              </button>
+
+              {categoryMenuOpen ? (
+                <div className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-lg border border-border bg-popover p-2.5 shadow-lg sm:w-80">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+                    <input
+                      type="text"
+                      value={categoryQuery}
+                      onChange={(event) => setCategoryQuery(event.target.value)}
+                      placeholder="Cari kategori…"
+                      autoFocus
+                      className="h-8 w-full rounded-md border border-input bg-background pl-8 pr-7 text-[12px] outline-none focus:border-primary"
+                    />
+                    {categoryQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setCategoryQuery("")}
+                        aria-label="Hapus pencarian kategori"
+                        className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-2 flex items-center justify-between border-b border-border pb-1.5 text-[11px]">
+                    <span className="text-muted-foreground">
+                      {draftCategoryIds.length} dari {categories.length} dipilih
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = new Set(draftCategoryIds);
+                          for (const c of filteredCategories) next.add(c.id);
+                          setDraftCategoryIds([...next]);
+                        }}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Pilih semua
+                      </button>
+                      {draftCategoryIds.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setDraftCategoryIds([])}
+                          className="text-muted-foreground hover:text-foreground hover:underline"
+                        >
+                          Reset
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="mt-1.5 max-h-60 space-y-0.5 overflow-y-auto pr-1">
+                    {filteredCategories.map((cat) => {
+                      const checked = draftCatSet.has(cat.id);
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => toggleDraftCategory(cat.id)}
+                          className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[12px] transition-colors ${
+                            checked
+                              ? "bg-primary/10 font-medium text-primary"
+                              : "text-foreground hover:bg-muted"
+                          }`}
+                        >
+                          <span className="truncate pr-2">{cat.name}</span>
+                          <span
+                            className={`flex size-4 shrink-0 items-center justify-center rounded border ${
+                              checked
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-input bg-background"
+                            }`}
+                          >
+                            {checked ? <Check className="size-3" /> : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {filteredCategories.length === 0 ? (
+                      <p className="py-4 text-center text-[11px] text-muted-foreground">
+                        Kategori tidak ditemukan.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-2.5 flex items-center justify-end gap-2 border-t border-border pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setCategoryMenuOpen(false)}
+                      className="h-8 rounded-md border border-border px-2.5 text-[11px] font-medium hover:bg-muted"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateCategories(draftCategoryIds)}
+                      className="h-8 rounded-md bg-primary px-3 text-[11px] font-medium text-primary-foreground hover:bg-primary/90"
+                    >
+                      Terapkan filter
+                    </button>
+                  </div>
+                </div>
               ) : null}
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {categories.map((cat) => {
-                const active = selectedCatSet.has(cat.id);
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => toggleCategory(cat.id)}
-                    aria-pressed={active}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                    }`}
-                  >
-                    {cat.name}
-                  </button>
-                );
-              })}
-            </div>
+          ) : null}
+        </div>
+
+        {selectedCategoryIds.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted-foreground">Filter kategori:</span>
+            {selectedCategoryIds.map((catId) => (
+              <span
+                key={catId}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary"
+              >
+                <span>{categoryNameById.get(catId) ?? "Kategori"}</span>
+                <button
+                  type="button"
+                  onClick={() => removeActiveCategory(catId)}
+                  aria-label={`Hapus filter ${categoryNameById.get(catId) ?? "kategori"}`}
+                  className="rounded-full p-0.5 hover:bg-primary/20"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={() => navigateCategories([])}
+              className="ml-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
+            >
+              Hapus semua
+            </button>
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-end gap-2 rounded-md border border-border bg-muted/30 p-2.5">
-          <div className="flex items-center gap-1.5 self-center text-[11px] font-semibold text-foreground">
-            <Layers className="size-3.5 text-primary" />
-            <span>Atur massal:</span>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-border bg-muted/40 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+              <Layers className="size-3.5 text-primary" />
+              Atur massal
+            </span>
+            <span className="text-muted-foreground">·</span>
+            <span className="text-muted-foreground">
+              {selectedIds.length > 0
+                ? `${selectedIds.length} produk dicentang`
+                : selectedCategoryIds.length > 0
+                  ? `${selectedCategoryIds.length} kategori aktif`
+                  : "Centang produk atau pilih kategori"}
+            </span>
+            {selectedIds.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="font-medium text-primary hover:underline"
+              >
+                Batal pilih
+              </button>
+            ) : null}
           </div>
-          <NativeSelect
-            value={bulkRuleType}
-            onChange={(event) => setBulkRuleType(event.target.value as "normal" | "percent" | "fixed")}
-            aria-label="Aturan harga massal"
-            className="h-8 rounded border border-input bg-background px-2 text-[11px]"
-          >
-            <option value="percent">Diskon %</option>
-            <option value="fixed">Harga tetap (Rp)</option>
-            <option value="normal">Normal (hapus aturan)</option>
-          </NativeSelect>
-          {bulkRuleType === "percent" ? (
-            <PercentInput
-              value={bulkValue}
-              onChange={setBulkValue}
-              aria-label="Nilai diskon persen massal"
-              className="h-8 w-24 text-[11px]"
-            />
-          ) : bulkRuleType === "fixed" ? (
-            <MoneyInput
-              value={bulkValue}
-              onChange={setBulkValue}
-              aria-label="Nilai harga tetap massal"
-              className="h-8 w-28 text-[11px]"
-            />
-          ) : null}
-          <button
-            type="button"
-            disabled={bulkBusy || selectedIds.length === 0}
-            onClick={() => void applyBulk("products")}
-            className="inline-flex h-8 items-center rounded border border-border bg-background px-2.5 text-[11px] font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {bulkBusy ? "Menerapkan…" : `Terapkan ke ${selectedIds.length} dicentang`}
-          </button>
-          <button
-            type="button"
-            disabled={bulkBusy || selectedCategoryIds.length === 0}
-            onClick={() => setConfirmingBulkCategory(true)}
-            className="inline-flex h-8 items-center rounded bg-primary px-2.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Terapkan ke semua di {selectedCategoryIds.length} kategori terpilih
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <NativeSelect
+              value={bulkRuleType}
+              onChange={(event) => setBulkRuleType(event.target.value as "normal" | "percent" | "fixed")}
+              aria-label="Aturan harga massal"
+              className="h-8 rounded-md border border-input bg-background px-2 text-[11px]"
+            >
+              <option value="percent">Diskon %</option>
+              <option value="fixed">Harga tetap (Rp)</option>
+              <option value="normal">Normal (hapus aturan)</option>
+            </NativeSelect>
+            {bulkRuleType === "percent" ? (
+              <PercentInput
+                value={bulkValue}
+                onChange={setBulkValue}
+                aria-label="Nilai diskon persen massal"
+                className="h-8 w-24 text-[11px]"
+              />
+            ) : bulkRuleType === "fixed" ? (
+              <MoneyInput
+                value={bulkValue}
+                onChange={setBulkValue}
+                aria-label="Nilai harga tetap massal"
+                className="h-8 w-28 text-[11px]"
+              />
+            ) : null}
+            <button
+              type="button"
+              disabled={bulkBusy || selectedIds.length === 0}
+              onClick={() => void applyBulk("products")}
+              className="inline-flex h-8 items-center rounded-md border border-border bg-background px-2.5 text-[11px] font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {bulkBusy ? "Menerapkan…" : `Terapkan ke ${selectedIds.length} dicentang`}
+            </button>
+            {selectedCategoryIds.length > 0 ? (
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setConfirmingBulkCategory(true)}
+                className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Terapkan ke semua di {selectedCategoryIds.length} kategori
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <ConfirmDialog
@@ -612,12 +804,13 @@ export function GroupPriceTable({
         <table className="data-table">
           <thead>
             <tr>
-              <th className="w-8">
+              <th className="w-10 text-center">
                 <input
                   type="checkbox"
                   checked={allOnPageSelected}
                   onChange={toggleAllOnPage}
                   aria-label="Pilih semua produk di halaman ini"
+                  className="size-3.5 rounded border-input accent-primary align-middle"
                 />
               </th>
               <th>Produk</th>
@@ -635,14 +828,16 @@ export function GroupPriceTable({
               const value = edit?.value ?? row.ruleValue;
               const groupPrice = preview.get(row.id) ?? row.groupPrice;
               const dirty = Boolean(edit) && (edit.ruleType !== row.ruleType || edit.value !== row.ruleValue);
+              const isChecked = selectedSet.has(row.id);
               return (
-                <tr key={row.id}>
-                  <td>
+                <tr key={row.id} className={isChecked ? "bg-primary/[0.04]" : undefined}>
+                  <td className="text-center">
                     <input
                       type="checkbox"
-                      checked={selectedSet.has(row.id)}
+                      checked={isChecked}
                       onChange={() => toggleRow(row.id)}
                       aria-label={`Pilih ${row.name}`}
+                      className="size-3.5 rounded border-input accent-primary align-middle"
                     />
                   </td>
                   <td>
@@ -659,7 +854,7 @@ export function GroupPriceTable({
                       onChange={(event) =>
                         setRow(row.id, event.target.value as "normal" | "percent" | "fixed", value)
                       }
-                      className="h-9 rounded border border-input bg-background px-1.5 text-[11px]"
+                      className="h-8 rounded border border-input bg-background px-1.5 text-[11px]"
                       aria-label={`Aturan harga ${row.name}`}
                     >
                       <option value="normal">Normal</option>
@@ -678,14 +873,14 @@ export function GroupPriceTable({
                       <PercentInput
                         value={value}
                         onChange={(next) => setRow(row.id, ruleType, next)}
-                        className="h-9 w-24 text-[11px]"
+                        className="h-8 w-24 text-[11px]"
                         aria-label={`Nilai ${row.name}`}
                       />
                     ) : (
                       <MoneyInput
                         value={value}
                         onChange={(next) => setRow(row.id, ruleType, next)}
-                        className="h-9 w-24 text-[11px]"
+                        className="h-8 w-24 text-[11px]"
                         aria-label={`Nilai ${row.name}`}
                       />
                     )}
