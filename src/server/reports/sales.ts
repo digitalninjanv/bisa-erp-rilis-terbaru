@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm";
 import type { Tx } from "@/db";
 import { d } from "@/lib/money";
+import { computeExclTaxRevenueAndProfit } from "@/lib/nomenclature";
 import {
   branches,
   cashSessions,
@@ -197,7 +198,8 @@ export async function getSalesByCategory(tx: Tx, companyId: string, range: Range
         name: categories.name,
         qty: sql<string>`coalesce(sum(${saleLines.qty}), 0)`,
         total: sql<string>`coalesce(sum(${saleLines.lineTotal}), 0)`,
-        profit: sql<string>`coalesce(sum(${saleLines.lineTotal} - (${saleLines.unitCost} * ${saleLines.qty})), 0)`,
+        tax: sql<string>`coalesce(sum(${saleLines.taxAmount}), 0)`,
+        cost: sql<string>`coalesce(sum(${saleLines.unitCost} * ${saleLines.qty}), 0)`,
       })
       .from(saleLines)
       .innerJoin(sales, eq(saleLines.saleId, sales.id))
@@ -248,11 +250,16 @@ export async function getSalesByCategory(tx: Tx, companyId: string, range: Range
     .map((name) => {
       const row = rows.find((item) => (item.name ?? "Tanpa kategori") === name);
       const ret = returnsByName.get(name);
+      const { grossProfit } = computeExclTaxRevenueAndProfit({
+        grossInclTax: row?.total ?? 0,
+        taxAmount: row?.tax ?? 0,
+        costTotal: row?.cost ?? 0,
+      });
       return {
         name,
         qty: d(row?.qty ?? 0).minus(ret?.qty ?? 0).toNumber(),
         total: d(row?.total ?? 0).minus(ret?.total ?? 0).toNumber(),
-        profit: d(row?.profit ?? 0).minus(ret?.profit ?? 0).toNumber(),
+        profit: d(grossProfit).minus(ret?.profit ?? 0).toNumber(),
       };
     })
     .sort((a, b) => b.total - a.total);
@@ -267,7 +274,8 @@ export async function getTopProducts(tx: Tx, companyId: string, range: Range, li
         sku: saleLines.productSku,
         qty: sql<string>`coalesce(sum(${saleLines.qty}), 0)`,
         total: sql<string>`coalesce(sum(${saleLines.lineTotal}), 0)`,
-        profit: sql<string>`coalesce(sum(${saleLines.lineTotal} - (${saleLines.unitCost} * ${saleLines.qty})), 0)`,
+        tax: sql<string>`coalesce(sum(${saleLines.taxAmount}), 0)`,
+        cost: sql<string>`coalesce(sum(${saleLines.unitCost} * ${saleLines.qty}), 0)`,
       })
       .from(saleLines)
       .innerJoin(sales, eq(saleLines.saleId, sales.id))
@@ -321,18 +329,24 @@ export async function getTopProducts(tx: Tx, companyId: string, range: Range, li
       sku: row.sku,
       qty: "0",
       total: "0",
-      profit: "0",
+      tax: "0",
+      cost: "0",
     }));
   return [...rows, ...returnOnlyRows]
     .map((r) => {
       const ret = returnsByProduct.get(r.productId);
+      const { grossProfit } = computeExclTaxRevenueAndProfit({
+        grossInclTax: r.total,
+        taxAmount: r.tax,
+        costTotal: r.cost,
+      });
       return {
         productId: r.productId,
         name: r.name,
         sku: r.sku,
         qty: d(r.qty).minus(ret?.qty ?? 0).toNumber(),
         total: d(r.total).minus(ret?.total ?? 0).toNumber(),
-        profit: d(r.profit).minus(ret?.profit ?? 0).toNumber(),
+        profit: d(grossProfit).minus(ret?.profit ?? 0).toNumber(),
       };
     })
     .sort((a, b) => b.total - a.total)

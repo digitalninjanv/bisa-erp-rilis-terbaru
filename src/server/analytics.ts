@@ -12,6 +12,7 @@ import {
   stockMovements,
 } from "@/db/schema";
 import { d } from "@/lib/money";
+import { computeExclTaxRevenueAndProfit } from "@/lib/nomenclature";
 import { getAccountMap } from "@/server/accounting";
 import {
   getBalanceSheet,
@@ -92,8 +93,8 @@ export async function getBusinessHealth(
     getCashFlow(tx, companyId, tsRange),
   ]);
 
-  const revenue = currentSales.total;
-  const priorRevenue = priorSales.total;
+  const revenue = d(currentSales.total).minus(d(currentSales.tax)).toNumber();
+  const priorRevenue = d(priorSales.total).minus(d(priorSales.tax)).toNumber();
   const growth =
     priorRevenue > 0 ? ((revenue - priorRevenue) / priorRevenue) * 100 : null;
   const grossMargin =
@@ -130,8 +131,8 @@ export async function getPerformanceDrivers(
         category: categories.name,
         qty: sql<string>`coalesce(sum(${saleLines.qty}), 0)`,
         revenue: sql<string>`coalesce(sum(${saleLines.lineTotal}), 0)`,
-        netRevenue: sql<string>`coalesce(sum(${saleLines.lineTotal}), 0)`,
-        profit: sql<string>`coalesce(sum(${saleLines.lineTotal} - (${saleLines.unitCost} * ${saleLines.qty})), 0)`,
+        netRevenue: sql<string>`coalesce(sum(${saleLines.lineTotal} - ${saleLines.taxAmount}), 0)`,
+        profit: sql<string>`coalesce(sum(${saleLines.lineTotal} - ${saleLines.taxAmount} - (${saleLines.unitCost} * ${saleLines.qty})), 0)`,
         transactions: sql<number>`count(distinct ${sales.id})`,
         lastSoldDate: sql<string>`max(${sales.date})`,
       })

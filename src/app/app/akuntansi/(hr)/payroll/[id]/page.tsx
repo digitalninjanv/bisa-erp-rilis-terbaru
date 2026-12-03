@@ -13,6 +13,7 @@ import { listAccountBalances } from "@/server/reports";
 import { requirePermissionPage } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { d, formatIDR } from "@/lib/money";
+import { CANONICAL_TERMS, computeTotalPayrollDeductions } from "@/lib/nomenclature";
 import { formatMonth, todayISO } from "@/lib/format";
 import { DocumentPage, DocumentMetaRows } from "@/components/blocks/document-page";
 import { DocumentJournals } from "@/components/blocks/document-journals";
@@ -133,8 +134,8 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
             { label: "Karyawan", value: `${items.length} orang` },
             ...(canSeeSalary
               ? [
-                  { label: "Total bruto", value: formatIDR(run.totalGross) },
-                  { label: "Potongan", value: formatIDR(run.totalDeductions) },
+                  { label: CANONICAL_TERMS.grossPay, value: formatIDR(run.totalGross) },
+                  { label: CANONICAL_TERMS.fixedAndLeaveDeductions, value: formatIDR(run.totalDeductions) },
                   { label: "Potongan kasbon", value: formatIDR(run.totalAdvanceDeductions) },
                   { label: "Cicilan pinjaman", value: formatIDR(run.totalLoanDeductions) },
                   ...(hasStatutory
@@ -154,7 +155,11 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
                         },
                       ]
                     : []),
-                  { label: "Total bersih", value: formatIDR(run.totalNet) },
+                  {
+                    label: CANONICAL_TERMS.allPayrollDeductions,
+                    value: formatIDR(computeTotalPayrollDeductions(run)),
+                  },
+                  { label: CANONICAL_TERMS.netPay, value: formatIDR(run.totalNet) },
                 ]
               : [{ label: "Angka gaji", value: "Tidak ditampilkan (butuh izin lihat angka gaji)" }]),
           ]}

@@ -180,7 +180,7 @@ const RAW_TEMPLATE: RawEntry[] = [
   { code: "110201", name: "Deposito Bank", type: "asset", section: "current_asset", parent: "1102", kind: "bank" },
   { code: "400004", name: "Diskon Penjualan", type: "revenue", section: "revenue", parent: "4000", balance: "debit", contraOf: "400001" },
   { code: "4401", name: "Diskon Penjualan", type: "revenue", section: "revenue", parent: null, header: true },
-  { code: "440101", name: "Diskon Penjualan IDR", type: "revenue", section: "revenue", parent: "4401", balance: "debit", contraOf: "400001", key: "sales_discount" },
+  { code: "440101", name: "Diskon Penjualan", type: "revenue", section: "revenue", parent: "4401", balance: "debit", contraOf: "400001", key: "sales_discount" },
   { code: "300001", name: "Equitas Saldo Awal", type: "equity", section: "equity", parent: "3000", key: "equity" },
   { code: "110105", name: "FLIP", type: "asset", section: "current_asset", parent: "1101", kind: "bank" },
   { code: "120002", name: "Gedung", type: "asset", section: "non_current_asset", parent: "1200" },

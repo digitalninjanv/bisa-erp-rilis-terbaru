@@ -1,5 +1,6 @@
 import { and, eq, ne } from "drizzle-orm";
 import type { Tx } from "@/db";
+import { normalizeUnitCode } from "@/lib/nomenclature";
 import { accounts, products, stockReceipts, suppliers } from "@/db/schema";
 import type {
   AkuntansiExpenseExtraction,
@@ -294,7 +295,7 @@ export async function matchGudangCatalogEntities(
         safe(item.barcode),
         safe(item.name),
         safe(item.categoryName || "Umum"),
-        safe(item.unitName || "pcs"),
+        safe(item.unitName ? normalizeUnitCode(item.unitName) : normalizeUnitCode(null)),
         String(item.costPrice ?? 0),
         String(item.salePrice ?? item.costPrice ?? 0),
       ].join(","),

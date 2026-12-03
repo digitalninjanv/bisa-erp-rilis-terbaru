@@ -19,6 +19,7 @@ import { useSettingsSection } from "@/components/blocks/settings-layout";
 import { requireFilled, runActionResult, useActionRunner } from "@/components/use-action-runner";
 import { clearGroupProductPricesAction, deleteCustomerGroupAction, saveCustomerGroupAction, saveGroupProductPriceAction } from "@/server/actions/settings/kelompok-harga";
 import { NativeSelect } from "@/components/ui/native-select";
+import { DEPRECATED_DUPLICATE_ACCOUNT_CODES } from "@/lib/nomenclature";
 
 export type GroupRecord = {
   id: string;
@@ -259,9 +260,13 @@ export function CustomerGroupManager({
                   className={fieldClass}
                 >
                   <option value="">Ikuti pemetaan akun</option>
-                  {accounts.map((row) => (
-                    <option key={row.id} value={row.id}>{row.code} · {row.name}</option>
-                  ))}
+                  {accounts
+                    .filter((row) => !DEPRECATED_DUPLICATE_ACCOUNT_CODES.has(row.code) || row.id === form.discountAccountId)
+                    .map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.code} · {row.name}
+                      </option>
+                    ))}
                 </NativeSelect>
               </Field>
               <label className="flex items-end gap-2 pb-1 text-[12px]">

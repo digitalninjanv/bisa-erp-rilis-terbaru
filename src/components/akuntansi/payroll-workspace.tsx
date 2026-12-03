@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, Users } from "lucide-react";
 import { d, formatIDR } from "@/lib/money";
+import { computeTotalPayrollDeductions } from "@/lib/nomenclature";
 import { formatMonth } from "@/lib/format";
 import { DataList } from "@/components/blocks/data-list";
 import { EmptyState } from "@/components/blocks/empty-state";
@@ -425,7 +426,7 @@ export function PayrollWorkspace({
                     {canSeeSalary ? (
                       <>
                         <th className="text-right">Gaji kotor</th>
-                        <th className="text-right">Potongan</th>
+                        <th className="text-right">Total potongan</th>
                         <th className="text-right">Gaji bersih</th>
                       </>
                     ) : null}
@@ -458,7 +459,7 @@ export function PayrollWorkspace({
                             {formatIDR(run.totalGross)}
                           </td>
                           <td className="num text-right text-[12px]">
-                            {formatIDR(run.totalDeductions)}
+                            {formatIDR(computeTotalPayrollDeductions(run))}
                           </td>
                           <td className="num text-right text-[12px] font-semibold">
                             {formatIDR(run.totalNet)}
