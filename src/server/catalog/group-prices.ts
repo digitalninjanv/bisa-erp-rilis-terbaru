@@ -4,7 +4,7 @@
  * kelompok pelanggan. Badan kueri dipindah apa adanya; mekanik
  * paginasi kini lewat lib/pagination (P-06).
  */
-import { and, asc, count, eq, ilike, or } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, or } from "drizzle-orm";
 import type { Tx } from "@/db";
 import { categories, customerGroupPrices, products } from "@/db/schema";
 import { d, roundTo, type RoundDirection } from "@/lib/money";
@@ -39,14 +39,19 @@ export async function listGroupProductPrices(
     roundingStep: number;
     roundingDirection: RoundDirection;
     q?: string;
+    categoryIds?: string[];
     page?: number;
     pageSize?: number;
   },
 ): Promise<PageResult<GroupPriceRow>> {
   const { page, pageSize } = normalizePageParams(input, 25);
   const q = input.q?.trim();
+  const categoryIds = (input.categoryIds ?? []).filter(Boolean);
 
   const conditions = [eq(products.companyId, input.companyId), eq(products.isActive, true)];
+  if (categoryIds.length > 0) {
+    conditions.push(inArray(products.categoryId, categoryIds));
+  }
   if (q) {
     conditions.push(
       or(

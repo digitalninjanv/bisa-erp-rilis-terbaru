@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Tags } from "lucide-react";
+import { Filter, Layers, Plus, Tags } from "lucide-react";
 import { toast } from "sonner";
 import { formatIDR, roundTo, type RoundDirection } from "@/lib/money";
 import { Pagination } from "@/components/blocks/pagination";
@@ -17,7 +17,13 @@ import { MoneyInput } from "@/components/money-input";
 import { PercentInput } from "@/components/percent-input";
 import { useSettingsSection } from "@/components/blocks/settings-layout";
 import { requireFilled, runActionResult, useActionRunner } from "@/components/use-action-runner";
-import { clearGroupProductPricesAction, deleteCustomerGroupAction, saveCustomerGroupAction, saveGroupProductPriceAction } from "@/server/actions/settings/kelompok-harga";
+import {
+  bulkApplyGroupPricesAction,
+  clearGroupProductPricesAction,
+  deleteCustomerGroupAction,
+  saveCustomerGroupAction,
+  saveGroupProductPriceAction,
+} from "@/server/actions/settings/kelompok-harga";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DEPRECATED_DUPLICATE_ACCOUNT_CODES } from "@/lib/nomenclature";
 
@@ -291,6 +297,8 @@ export function GroupPriceTable({
   page,
   pageSize,
   q,
+  categories = [],
+  selectedCategoryIds = [],
 }: {
   group: GroupRecord;
   rows: GroupPriceRowView[];
@@ -298,12 +306,74 @@ export function GroupPriceTable({
   page: number;
   pageSize: number;
   q?: string;
+  categories?: Array<{ id: string; name: string }>;
+  selectedCategoryIds?: string[];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Record<string, { ruleType: "normal" | "percent" | "fixed"; value: string }>>({});
-  // G2 (FRM-05): status sibuk clearAll kini runner bersama.
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkRuleType, setBulkRuleType] = useState<"normal" | "percent" | "fixed">("percent");
+  const [bulkValue, setBulkValue] = useState("10");
+  const [confirmingBulkCategory, setConfirmingBulkCategory] = useState(false);
+  // G2 (FRM-05): status sibuk clearAll & bulkApply kini runner bersama.
   const { busy: clearing, run: runClear } = useActionRunner();
+  const { busy: bulkBusy, run: runBulk } = useActionRunner();
   const [confirmingClear, setConfirmingClear] = useState(false);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedCatSet = useMemo(() => new Set(selectedCategoryIds), [selectedCategoryIds]);
+  const allOnPageSelected = rows.length > 0 && rows.every((row) => selectedSet.has(row.id));
+
+  function navigateCategories(nextIds: string[]) {
+    const sp = new URLSearchParams();
+    sp.set("tab", "grup");
+    sp.set("group", group.id);
+    if (q?.trim()) sp.set("q", q.trim());
+    if (nextIds.length > 0) sp.set("category", nextIds.join(","));
+    setSelectedIds([]);
+    router.push(`/app/pengaturan?${sp.toString()}`);
+  }
+
+  function toggleCategory(catId: string) {
+    const next = selectedCatSet.has(catId)
+      ? selectedCategoryIds.filter((id) => id !== catId)
+      : [...selectedCategoryIds, catId];
+    navigateCategories(next);
+  }
+
+  function toggleAllOnPage() {
+    if (allOnPageSelected) {
+      const pageIds = new Set(rows.map((r) => r.id));
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.has(id)));
+    } else {
+      const next = new Set(selectedIds);
+      for (const r of rows) next.add(r.id);
+      setSelectedIds([...next]);
+    }
+  }
+
+  function toggleRow(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  async function applyBulk(targetMode: "products" | "categories") {
+    const res = await runBulk(
+      bulkApplyGroupPricesAction({
+        groupId: group.id,
+        ruleType: bulkRuleType,
+        value: bulkRuleType === "normal" ? "0" : bulkValue || "0",
+        targetMode,
+        productIds: targetMode === "products" ? selectedIds : undefined,
+        categoryIds: targetMode === "categories" ? selectedCategoryIds : undefined,
+      }),
+    );
+    setConfirmingBulkCategory(false);
+    if (!res) return;
+    toast.success(`Aturan harga diterapkan ke ${res.updated.toLocaleString("id-ID")} produk.`);
+    setSelectedIds([]);
+    setEditing({});
+    router.refresh();
+  }
 
   const direction = (group.roundingDirection as RoundDirection) ?? "down";
 
@@ -420,16 +490,136 @@ export function GroupPriceTable({
         />
       </div>
 
-      <div className="border-b border-border px-3 py-2">
-        <SearchForm action="/app/pengaturan" q={q} placeholder="Cari nama, SKU, atau barcode…" hidden={{ tab: "grup", group: group.id }}>
+      <div className="space-y-3 border-b border-border px-3 py-3">
+        <SearchForm
+          action="/app/pengaturan"
+          q={q}
+          placeholder="Cari nama, SKU, atau barcode…"
+          hidden={{
+            tab: "grup",
+            group: group.id,
+            ...(selectedCategoryIds.length > 0 ? { category: selectedCategoryIds.join(",") } : {}),
+          }}
+        >
           <span className="text-[11px] text-muted-foreground">{total.toLocaleString("id-ID")} produk</span>
         </SearchForm>
+
+        {categories.length > 0 ? (
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                <Filter className="size-3" /> Filter per kategori (bisa pilih lebih dari satu):
+              </span>
+              {selectedCategoryIds.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => navigateCategories([])}
+                  className="text-[11px] font-medium text-primary hover:underline"
+                >
+                  Reset kategori ({selectedCategoryIds.length})
+                </button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map((cat) => {
+                const active = selectedCatSet.has(cat.id);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => toggleCategory(cat.id)}
+                    aria-pressed={active}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {cat.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-end gap-2 rounded-md border border-border bg-muted/30 p-2.5">
+          <div className="flex items-center gap-1.5 self-center text-[11px] font-semibold text-foreground">
+            <Layers className="size-3.5 text-primary" />
+            <span>Atur massal:</span>
+          </div>
+          <NativeSelect
+            value={bulkRuleType}
+            onChange={(event) => setBulkRuleType(event.target.value as "normal" | "percent" | "fixed")}
+            aria-label="Aturan harga massal"
+            className="h-8 rounded border border-input bg-background px-2 text-[11px]"
+          >
+            <option value="percent">Diskon %</option>
+            <option value="fixed">Harga tetap (Rp)</option>
+            <option value="normal">Normal (hapus aturan)</option>
+          </NativeSelect>
+          {bulkRuleType === "percent" ? (
+            <PercentInput
+              value={bulkValue}
+              onChange={setBulkValue}
+              aria-label="Nilai diskon persen massal"
+              className="h-8 w-24 text-[11px]"
+            />
+          ) : bulkRuleType === "fixed" ? (
+            <MoneyInput
+              value={bulkValue}
+              onChange={setBulkValue}
+              aria-label="Nilai harga tetap massal"
+              className="h-8 w-28 text-[11px]"
+            />
+          ) : null}
+          <button
+            type="button"
+            disabled={bulkBusy || selectedIds.length === 0}
+            onClick={() => void applyBulk("products")}
+            className="inline-flex h-8 items-center rounded border border-border bg-background px-2.5 text-[11px] font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {bulkBusy ? "Menerapkan…" : `Terapkan ke ${selectedIds.length} dicentang`}
+          </button>
+          <button
+            type="button"
+            disabled={bulkBusy || selectedCategoryIds.length === 0}
+            onClick={() => setConfirmingBulkCategory(true)}
+            className="inline-flex h-8 items-center rounded bg-primary px-2.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Terapkan ke semua di {selectedCategoryIds.length} kategori terpilih
+          </button>
+        </div>
+
+        <ConfirmDialog
+          open={confirmingBulkCategory}
+          title={`Terapkan ke semua produk di ${selectedCategoryIds.length} kategori terpilih?`}
+          description={
+            bulkRuleType === "normal"
+              ? `Semua produk aktif pada kategori yang dipilih akan dikembalikan ke harga normal di kelompok "${group.name}".`
+              : bulkRuleType === "percent"
+                ? `Semua produk aktif pada kategori yang dipilih akan diberi diskon ${bulkValue || "0"}% di kelompok "${group.name}".`
+                : `Semua produk aktif pada kategori yang dipilih akan disetel ke harga tetap Rp ${Number(bulkValue || 0).toLocaleString("id-ID")} di kelompok "${group.name}".`
+          }
+          confirmLabel="Ya, terapkan ke semua"
+          busy={bulkBusy}
+          onConfirm={() => void applyBulk("categories")}
+          onCancel={() => setConfirmingBulkCategory(false)}
+        />
       </div>
 
       <div className="overflow-x-auto">
         <table className="data-table">
           <thead>
             <tr>
+              <th className="w-8">
+                <input
+                  type="checkbox"
+                  checked={allOnPageSelected}
+                  onChange={toggleAllOnPage}
+                  aria-label="Pilih semua produk di halaman ini"
+                />
+              </th>
               <th>Produk</th>
               <th className="text-right">Harga normal</th>
               <th>Aturan</th>
@@ -447,6 +637,14 @@ export function GroupPriceTable({
               const dirty = Boolean(edit) && (edit.ruleType !== row.ruleType || edit.value !== row.ruleValue);
               return (
                 <tr key={row.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={selectedSet.has(row.id)}
+                      onChange={() => toggleRow(row.id)}
+                      aria-label={`Pilih ${row.name}`}
+                    />
+                  </td>
                   <td>
                     <p className="text-[12px] font-medium">{row.name}</p>
                     <p className="num text-xs text-muted-foreground">
@@ -508,7 +706,7 @@ export function GroupPriceTable({
             })}
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-[11px] text-muted-foreground">
+                <td colSpan={7} className="py-6 text-center text-[11px] text-muted-foreground">
                   Tidak ada produk ditemukan.
                 </td>
               </tr>
@@ -522,7 +720,12 @@ export function GroupPriceTable({
         pageSize={pageSize}
         total={total}
         basePath="/app/pengaturan"
-        params={{ tab: "grup", group: group.id, q }}
+        params={{
+          tab: "grup",
+          group: group.id,
+          q,
+          ...(selectedCategoryIds.length > 0 ? { category: selectedCategoryIds.join(",") } : {}),
+        }}
       />
     </div>
   );

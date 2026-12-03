@@ -3,7 +3,7 @@
 // A-26 Q8b: pecahan actions/settings.ts per topik (pola Q4) — kelompok pelanggan dan aturan harga per kelompok produk.
 // Perilaku & nama aksi identik; pemanggil berpindah mekanis ke berkas ini.
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withCompany } from "@/db/tenant";
@@ -248,5 +248,140 @@ export async function clearGroupProductPricesAction(groupId: string) {
     revalidatePath("/app/pengaturan");
     revalidatePath("/app/pos");
     return { id };
+  });
+}
+
+const bulkGroupPriceSchema = z.object({
+  groupId: z.string().uuid(),
+  ruleType: z.enum(["normal", "percent", "fixed"]),
+  value: z.union([z.string(), z.number()]).optional(),
+  targetMode: z.enum(["products", "categories"]),
+  productIds: z.array(z.string().uuid()).optional(),
+  categoryIds: z.array(z.string().uuid()).optional(),
+});
+
+/**
+ * Terapkan aturan harga kelompok secara massal ke daftar produk terpilih
+ * atau langsung ke seluruh produk aktif dalam kategori yang dipilih.
+ */
+export async function bulkApplyGroupPricesAction(input: z.input<typeof bulkGroupPriceSchema>) {
+  return guard(async () => {
+    const ctx = await requirePermission("settings.manage");
+    const data = parseInput(bulkGroupPriceSchema, input);
+
+    let numericValue = 0;
+    if (data.ruleType !== "normal") {
+      numericValue = Number(data.value);
+      if (!Number.isFinite(numericValue) || numericValue < 0) {
+        throw new AppError("VALIDATION", "Nilai harga/diskon tidak boleh negatif.");
+      }
+      if (data.ruleType === "percent" && numericValue > 100) {
+        throw new AppError("VALIDATION", "Diskon persen maksimal 100%.");
+      }
+    }
+
+    const result = await withCompany(ctx.company.id, async (tx) => {
+      const [group] = await tx
+        .select({ id: customerGroups.id })
+        .from(customerGroups)
+        .where(and(eq(customerGroups.companyId, ctx.company.id), eq(customerGroups.id, data.groupId)))
+        .limit(1);
+      if (!group) throw new AppError("NOT_FOUND", "Kelompok tidak ditemukan.");
+
+      let targetProductIds: string[] = [];
+      if (data.targetMode === "products") {
+        const ids = [...new Set(data.productIds ?? [])];
+        if (ids.length === 0) {
+          throw new AppError("VALIDATION", "Pilih minimal satu produk terlebih dahulu.");
+        }
+        const matched = await tx
+          .select({ id: products.id })
+          .from(products)
+          .where(and(eq(products.companyId, ctx.company.id), eq(products.isActive, true), inArray(products.id, ids)));
+        targetProductIds = matched.map((row) => row.id);
+      } else {
+        const catIds = [...new Set(data.categoryIds ?? [])];
+        if (catIds.length === 0) {
+          throw new AppError("VALIDATION", "Pilih minimal satu kategori terlebih dahulu.");
+        }
+        const matched = await tx
+          .select({ id: products.id })
+          .from(products)
+          .where(
+            and(
+              eq(products.companyId, ctx.company.id),
+              eq(products.isActive, true),
+              inArray(products.categoryId, catIds),
+            ),
+          );
+        targetProductIds = matched.map((row) => row.id);
+      }
+
+      if (targetProductIds.length === 0) {
+        throw new AppError("VALIDATION", "Tidak ada produk aktif pada pilihan tersebut.");
+      }
+
+      const CHUNK_SIZE = 500;
+      const now = new Date();
+      if (data.ruleType === "normal") {
+        for (let i = 0; i < targetProductIds.length; i += CHUNK_SIZE) {
+          const slice = targetProductIds.slice(i, i + CHUNK_SIZE);
+          await tx
+            .delete(customerGroupPrices)
+            .where(
+              and(
+                eq(customerGroupPrices.companyId, ctx.company.id),
+                eq(customerGroupPrices.groupId, data.groupId),
+                inArray(customerGroupPrices.productId, slice),
+              ),
+            );
+        }
+      } else {
+        const storedValue = toDb(numericValue);
+        for (let i = 0; i < targetProductIds.length; i += CHUNK_SIZE) {
+          const slice = targetProductIds.slice(i, i + CHUNK_SIZE);
+          await tx
+            .insert(customerGroupPrices)
+            .values(
+              slice.map((productId) => ({
+                companyId: ctx.company.id,
+                groupId: data.groupId,
+                productId,
+                ruleType: data.ruleType,
+                value: storedValue,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [customerGroupPrices.companyId, customerGroupPrices.groupId, customerGroupPrices.productId],
+              set: { ruleType: data.ruleType, value: storedValue, updatedAt: now },
+            });
+        }
+      }
+
+      await tx
+        .update(customerGroups)
+        .set({ updatedAt: now })
+        .where(and(eq(customerGroups.companyId, ctx.company.id), eq(customerGroups.id, data.groupId)));
+
+      await writeAudit(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        action: "customer_group.bulk_price",
+        entityType: "customer_group",
+        entityId: data.groupId,
+        after: {
+          targetMode: data.targetMode,
+          ruleType: data.ruleType,
+          value: data.ruleType === "normal" ? "0" : toDb(numericValue),
+          updatedCount: targetProductIds.length,
+        },
+      });
+
+      return { updated: targetProductIds.length };
+    });
+
+    revalidatePath("/app/pengaturan");
+    revalidatePath("/app/pos");
+    return result;
   });
 }

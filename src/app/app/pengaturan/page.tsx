@@ -55,7 +55,7 @@ const TABS = [
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; group?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ tab?: string; group?: string; q?: string; page?: string; category?: string }>;
 }) {
   const params = await searchParams;
   const ctx = await requirePermissionPage("settings.manage");
@@ -71,6 +71,10 @@ export default async function SettingsPage({
   const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
     const base = await getSettingsPageData(tx, ctx.company.id);
 
+    const selectedCategoryIds = (params.category ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => /^[0-9a-f-]{36}$/i.test(item));
     const selectedGroup = base.groups.find((row) => row.id === params.group) ?? base.groups[0] ?? null;
     const priceData =
       tab === "grup" && selectedGroup
@@ -80,6 +84,7 @@ export default async function SettingsPage({
             roundingStep: selectedGroup.roundingStep,
             roundingDirection: selectedGroup.roundingDirection as "down" | "up" | "nearest",
             q: params.q,
+            categoryIds: selectedCategoryIds,
             page: parsePageParam(params.page),
             pageSize: 20,
           })
@@ -88,9 +93,9 @@ export default async function SettingsPage({
     return {
       ...base,
       selectedGroup,
+      selectedCategoryIds,
       priceData,
-      // A-24 T3: kategori untuk editor frekuensi opname (tab lokasi).
-      categories: tab === "lokasi" ? await listCategories(tx, ctx.company.id) : [],
+      categories: tab === "lokasi" || tab === "grup" ? await listCategories(tx, ctx.company.id) : [],
       aiSettings: tab === "ai" ? await getAiSettingsPublic(tx, ctx.company.id) : null,
     };
   });
@@ -335,6 +340,8 @@ export default async function SettingsPage({
               page={data.priceData.page}
               pageSize={data.priceData.pageSize}
               q={params.q}
+              categories={data.categories.map((row) => ({ id: row.id, name: row.name }))}
+              selectedCategoryIds={data.selectedCategoryIds}
             />
           ) : null}
         </div>
