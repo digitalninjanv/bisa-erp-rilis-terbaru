@@ -221,8 +221,8 @@ export function ProductForm({
         onClick={() => setOpen(true)}
         className={
           product
-            ? "inline-flex h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted lg:h-9"
-            : "inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-9"
+            ? "inline-flex h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted lg:h-8"
+            : "inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-8"
         }
       >
         {product ? <Save className="size-3.5" /> : <Plus className="size-3.5" />}

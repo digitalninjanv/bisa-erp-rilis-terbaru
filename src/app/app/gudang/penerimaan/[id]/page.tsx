@@ -20,6 +20,8 @@ import { ReceiptInvoiceNumberForm } from "@/components/gudang/receipt-invoice-nu
 import { DocumentAttachments } from "@/components/akuntansi/document-attachments";
 import { ReceiptPrimaryAction } from "@/components/gudang/receipt-primary-action";
 import { listAttachments } from "@/server/attachments";
+import { listPaymentAccounts } from "@/server/accounting";
+import { PaymentForm } from "@/components/akuntansi/payment-form";
 
 export const metadata = { title: "Detail Penerimaan Barang" };
 export const dynamic = "force-dynamic";
@@ -44,17 +46,23 @@ export default async function ReceiptDetailPage({
   const ctx = await requirePermissionPage("inventory.view");
   const canSeeCost = canSeeInventoryCost(ctx);
 
+  const canPay = can(ctx, "accounting.post");
+
   const data = await withCompanyReadOnly(ctx.company.id, async (tx) => {
     const detail = await getReceiptDetail(tx, ctx.company.id, id);
     if (!detail) return null;
-    const attachments = await listAttachments(tx, ctx.company.id, "stock_receipt", id);
-    return { ...detail, attachments };
+    const [attachments, paymentAccounts] = await Promise.all([
+      listAttachments(tx, ctx.company.id, "stock_receipt", id),
+      canPay ? listPaymentAccounts(tx, ctx.company.id) : Promise.resolve([]),
+    ]);
+    return { ...detail, attachments, paymentAccounts };
   });
   if (!data) notFound();
-  const { receipt, lines, serialsByProduct, journals, payments, linkedReturns, returnStatus, attachments } = data;
+  const { receipt, lines, serialsByProduct, journals, payments, linkedReturns, returnStatus, attachments, paymentAccounts } = data;
   const anyLineReturned = lines.some((line) => d(line.returnedQty).gt(0));
   const hasDiscount = lines.some((line) => d(line.discountAmount).gt(0));
   const isCreditPurchase = receipt.source === "purchase" && !receipt.paymentAccountCode;
+  const remainingPayable = Math.max(0, d(receipt.total).minus(d(receipt.paidAmount)).toNumber());
   const primaryJournal = journals.find((journal) => !journal.reversalOfId) ?? journals[0];
   const sourceLabel =
     RECEIPT_SOURCE_LABELS[receipt.source as keyof typeof RECEIPT_SOURCE_LABELS] ?? receipt.source;
@@ -111,11 +119,21 @@ export default async function ReceiptDetailPage({
       label: "Status pembayaran",
       value: <StatusBadge status={receipt.paymentStatus} />,
     });
+    metaRows.push({
+      label: "Jatuh tempo",
+      value: receipt.dueDate ? formatDateLong(receipt.dueDate) : "Belum ditetapkan",
+    });
     if (canSeeCost) {
       metaRows.push({
         label: "Pembayaran utang",
         value: `Terbayar ${formatIDR(receipt.paidAmount)} dari ${formatIDR(receipt.total)}`,
       });
+      if (remainingPayable > 0 && receipt.status === "posted") {
+        metaRows.push({
+          label: "Sisa utang",
+          value: <span className="num font-semibold text-foreground">{formatIDR(remainingPayable)}</span>,
+        });
+      }
       if (payments && payments.length === 1) {
         const p = payments[0];
         metaRows.push({
@@ -213,6 +231,28 @@ export default async function ReceiptDetailPage({
       actions={
         <>
           <ReceiptPrimaryAction status={receipt.status} journalId={primaryJournal?.id} />
+          {receipt.status === "posted" &&
+          isCreditPurchase &&
+          receipt.paymentStatus !== "paid" &&
+          remainingPayable > 0 &&
+          canPay ? (
+            <PaymentForm
+              kind="payable"
+              id={receipt.id}
+              number={receipt.number}
+              outstanding={remainingPayable}
+              accounts={paymentAccounts}
+              preferenceScope={`${ctx.company.id}:${ctx.user.id}`}
+            />
+          ) : null}
+          {isCreditPurchase && can(ctx, "accounting.view") ? (
+            <Link
+              href={`/app/akuntansi/piutang-utang?tab=utang${receipt.supplierName ? `&q=${encodeURIComponent(receipt.supplierName)}` : ""}`}
+              className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+            >
+              Semua utang
+            </Link>
+          ) : null}
           <Link
             href={`/app/gudang/penerimaan/${receipt.id}/cetak`}
             className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"

@@ -72,7 +72,14 @@ export function SupplierReturnList({
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
-                <td className="num font-medium">{row.number}</td>
+                <td className="num font-medium">
+                  <Link
+                    href={`/app/gudang/retur-pembelian/${row.id}`}
+                    className="text-primary hover:underline"
+                  >
+                    {row.number}
+                  </Link>
+                </td>
                 <td className="num whitespace-nowrap text-[12px] text-muted-foreground">{formatDate(row.date)}</td>
                 <td className="text-[12px]">{row.supplierName ?? "—"}</td>
                 {compact ? null : <td className="text-[11px]">{row.warehouseName ?? "—"}</td>}

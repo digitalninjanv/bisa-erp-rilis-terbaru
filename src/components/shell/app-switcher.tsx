@@ -30,11 +30,13 @@ export function AppSwitcher({
   activeKey,
   allowedKeys,
   showMasterData = false,
+  showSettings = false,
   settingsActive = false,
 }: {
   activeKey: ModuleKey | null;
   allowedKeys: ModuleKey[];
   showMasterData?: boolean;
+  showSettings?: boolean;
   settingsActive?: boolean;
 }) {
   const router = useRouter();
@@ -95,16 +97,28 @@ export function AppSwitcher({
             </DropdownMenuItem>
           );
         })}
-        {showMasterData ? (
+        {showMasterData || showSettings ? (
           <>
             {modules.length > 0 ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuItem
-              onClick={() => router.push("/app/data-master")}
-              className="cursor-pointer gap-2.5 px-2 py-2"
-            >
-              <Database className="size-5 text-muted-foreground" />
-              <span className="flex-1 text-[13px]">Data Master</span>
-            </DropdownMenuItem>
+            {showMasterData ? (
+              <DropdownMenuItem
+                onClick={() => router.push("/app/data-master")}
+                className="cursor-pointer gap-2.5 px-2 py-2"
+              >
+                <Database className="size-5 text-muted-foreground" />
+                <span className="flex-1 text-[13px]">Data Master</span>
+              </DropdownMenuItem>
+            ) : null}
+            {showSettings ? (
+              <DropdownMenuItem
+                onClick={() => router.push("/app/pengaturan")}
+                className="cursor-pointer gap-2.5 px-2 py-2"
+              >
+                <Settings className={cn("size-5", settingsActive ? "text-primary" : "text-muted-foreground")} />
+                <span className="flex-1 text-[13px]">Pengaturan</span>
+                {settingsActive ? <Check className="size-4 text-primary" /> : null}
+              </DropdownMenuItem>
+            ) : null}
           </>
         ) : null}
       </DropdownMenuContent>

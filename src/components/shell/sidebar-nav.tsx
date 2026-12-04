@@ -4,7 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, X } from "lucide-react";
+import {
+  BookOpen,
+  Boxes,
+  ChevronDown,
+  ClipboardCheck,
+  Database,
+  FileBarChart,
+  ListTree,
+  ShoppingCart,
+  Wallet,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { MODULES, groupNavItems, navGroupId, resolveActiveNavItem, type ModuleKey, type NavItem } from "@/lib/modules";
 import { useSidebarCollapsed } from "@/components/shell/sidebar-frame";
 import { NavMenuLink, type NavBadge, type NavBadges } from "@/components/shell/nav-menu-link";
@@ -28,6 +40,17 @@ import { useSidebarGroupExpansion } from "@/components/shell/use-sidebar-groups"
 export type { NavBadge, NavBadges };
 
 type RailFlyout = { groupId: string; top: number };
+
+const NAV_GROUP_ICONS: Record<string, LucideIcon> = {
+  Pengadaan: ShoppingCart,
+  Persediaan: Boxes,
+  "Operasi Stok": ClipboardCheck,
+  "Data Master": Database,
+  "Keuangan harian": Wallet,
+  Pembukuan: BookOpen,
+  "Laporan & pengendalian": FileBarChart,
+  "Bagan akun & pengaturan": ListTree,
+};
 
 function hashFromHref(href: string): string {
   const part = href.split("#")[1];
@@ -164,7 +187,7 @@ export function SidebarNav({
         }
         const group = entry.group;
         const groupId = navGroupId(entry);
-        const Icon = entry.items[0]?.icon;
+        const Icon = NAV_GROUP_ICONS[group] ?? entry.items[0]?.icon;
         if (!Icon) return null;
         const active = entry.items.some(isItemActive);
         const open = flyout?.groupId === groupId;
@@ -182,9 +205,9 @@ export function SidebarNav({
                   aria-label={group}
                   aria-expanded={open}
                   className={cn(
-                    "relative grid size-10 place-items-center rounded-md text-shell-muted transition-colors hover:bg-shell-hover hover:text-shell-hover-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                    "relative grid size-10 shrink-0 place-items-center rounded-lg text-shell-muted transition-colors hover:bg-shell-hover hover:text-shell-hover-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                     active &&
-                      "bg-shell-active text-shell-active-foreground shadow-[inset_3px_0_0_var(--shell-active-bar)]",
+                      "bg-shell-active text-shell-active-foreground ring-1 ring-shell-active-bar/25",
                     open && "bg-shell-hover text-shell-hover-foreground",
                   )}
                 />

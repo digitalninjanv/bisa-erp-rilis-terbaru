@@ -193,12 +193,17 @@ export default async function RekonsiliasiPage({
         eyebrow="Akuntansi"
         title="Rekonsiliasi bank"
         description="Cocokkan mutasi rekening bank dengan baris jurnal pada akun yang sama, dan buat jurnal untuk mutasi yang belum tercatat. Nominal harus sama persis — selisih diselesaikan lewat jurnal penyesuaian."
+        actions={
+          canManage ? (
+            <>
+              <ImportStatementDialog accountId={accountId} />
+              <AutoMatchButton accountId={accountId} />
+            </>
+          ) : undefined
+        }
       />
 
-      {/* A-25 U4 (AKT-01): bilah kerja satu baris — pemilih akun,
-          pencocokan otomatis, dan impor yang kini hidup di dialog.
-          Formulir impor tidak lagi mendominasi paruh atas halaman;
-          pekerjaan harian (pencocokan) menjadi isi utama. */}
+      {/* Bilah pemilih akun kas/bank */}
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <AutoFilterForm action="/app/akuntansi/rekonsiliasi" className="flex flex-wrap items-end gap-2">
           <label className="space-y-1">
@@ -217,27 +222,14 @@ export default async function RekonsiliasiPage({
           </label>
           <button
             type="submit"
-            className="h-8 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+            className="h-9 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
           >
             Tampilkan
           </button>
         </AutoFilterForm>
-        {canManage ? <AutoMatchButton accountId={accountId} /> : null}
-        {canManage ? <ImportStatementDialog accountId={accountId} /> : null}
-        <span className="pb-1 text-[11px] text-muted-foreground">
+        <span className="pb-2 text-[11px] text-muted-foreground">
           Rekening aktif: {account.code} — {account.name}
         </span>
-        {data.imports.length > 0 ? (
-          <span className="pb-1 text-[11px] text-muted-foreground">
-            · Impor terakhir:{" "}
-            {data.imports
-              .map(
-                (row) =>
-                  `${row.fileName} (${row.insertedRows} masuk, ${row.skippedRows} dilewati, ${formatDate(row.createdAt.toISOString().slice(0, 10))})`,
-              )
-              .join(" · ")}
-          </span>
-        ) : null}
       </div>
 
       <SummaryStrip

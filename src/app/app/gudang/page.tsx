@@ -5,7 +5,9 @@ import {
   Boxes,
   ClipboardCheck,
   PackageCheck,
+  ShoppingCart,
   TriangleAlert,
+  Truck,
   Warehouse,
 } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
@@ -19,7 +21,11 @@ import { can } from "@/lib/permissions";
 import { formatIDR, formatNumber, formatQty } from "@/lib/money";
 import { formatDate, formatDateTime, movementReferenceHref, todayISO, stockMovementTypeLabel } from "@/lib/format";
 import { groupMovementsByDocument } from "@/lib/gudang/movement-groups";
-import { PageHeader } from "@/components/blocks/page-header";
+import {
+  PageHeader,
+  headerActionPrimaryClass,
+  headerActionSecondaryClass,
+} from "@/components/blocks/page-header";
 import { ForbiddenBanner } from "@/components/blocks/forbidden-banner";
 import { StatCard } from "@/components/blocks/stat-card";
 import { EmptyState } from "@/components/blocks/empty-state";
@@ -140,13 +146,19 @@ export default async function WarehouseDashboard({
         description="Pantau nilai stok, barang menipis, dokumen terbaru, dan pergerakan stok lintas gudang."
         actions={
           <>
-            <Link href="/app/gudang/penerimaan" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90">
+            <Link href="/app/gudang/penerimaan" className={headerActionPrimaryClass}>
               <PackageCheck className="size-3.5" /> Terima barang
             </Link>
-            <Link href="/app/gudang/opname" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted">
+            <Link href="/app/gudang/pembelian" className={headerActionSecondaryClass}>
+              <ShoppingCart className="size-3.5" /> Pesanan pembelian
+            </Link>
+            <Link href="/app/gudang/transfer" className={headerActionSecondaryClass}>
+              <Truck className="size-3.5" /> Transfer
+            </Link>
+            <Link href="/app/gudang/opname" className={headerActionSecondaryClass}>
               <ClipboardCheck className="size-3.5" /> Opname
             </Link>
-            <Link href="/app/gudang/diagnostik" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted">
+            <Link href="/app/gudang/diagnostik" className={headerActionSecondaryClass}>
               <TriangleAlert className="size-3.5" /> Diagnostik stok
             </Link>
           </>
@@ -388,12 +400,20 @@ export default async function WarehouseDashboard({
               <h2 className="text-[13px] font-semibold">Dokumen terakhir</h2>
             </div>
             <ul className="divide-y divide-border/70">
-              {[...data.receipts.map((r) => ({ ...r, kind: "Penerimaan" })), ...data.docs.map((d) => ({ ...d, kind: docLabel(d.type) }))]
+              {[
+                ...data.receipts.map((r) => ({ ...r, kind: "Penerimaan", href: `/app/gudang/penerimaan/${r.id}` })),
+                ...data.docs.map((d) => ({ ...d, kind: docLabel(d.type), href: `/app/gudang/dokumen/${d.id}` })),
+              ]
                 .slice(0, 7)
                 .map((doc) => (
                   <li key={doc.id} className="flex items-center justify-between px-4 py-2">
                     <div>
-                      <p className="num text-[11px] font-medium">{doc.number}</p>
+                      <Link
+                        href={doc.href}
+                        className="num text-[11px] font-medium text-primary hover:underline"
+                      >
+                        {doc.number}
+                      </Link>
                       <p className="text-xs text-muted-foreground">{doc.kind} · {formatDate(doc.date)}</p>
                     </div>
                     <span className="num text-[11px] font-medium">

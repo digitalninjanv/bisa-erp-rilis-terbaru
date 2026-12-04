@@ -21,7 +21,7 @@ import {
   writeOffReceivableSale,
 } from "@/server/party-writeoffs";
 
-import { requirePermissionInModule } from "@/lib/session";
+import { requirePermission, requirePermissionInModule } from "@/lib/session";
 
 import {
   AppError,
@@ -57,7 +57,7 @@ export async function payPayableAction(input: {
   date?: string;
 }) {
   return guard(async () => {
-    const ctx = await requirePermissionInModule("accounting.post", "akuntansi");
+    const ctx = await requirePermission("accounting.post");
     const data = parseInput(
       z.object({
         receiptId: z.string().uuid(),
@@ -112,6 +112,8 @@ export async function payPayableAction(input: {
 
     revalidatePath("/app/akuntansi/piutang-utang");
     revalidatePath("/app/gudang");
+    revalidatePath("/app/gudang/penerimaan");
+    revalidatePath("/app/gudang/pembelian");
     return result;
   });
 }
@@ -139,7 +141,7 @@ export async function payExpensePayableAction(input: {
   date?: string;
 }) {
   return guard(async () => {
-    const ctx = await requirePermissionInModule("accounting.post", "akuntansi");
+    const ctx = await requirePermission("accounting.post");
     const data = parseInput(
       z.object({
         expenseId: z.string().uuid(),
@@ -251,6 +253,8 @@ export async function writeOffPayableAction(input: {
     );
     revalidatePath("/app/akuntansi/piutang-utang");
     revalidatePath("/app/gudang");
+    revalidatePath("/app/gudang/penerimaan");
+    revalidatePath("/app/gudang/pembelian");
     return result;
   });
 }
@@ -303,7 +307,7 @@ export async function writeOffOpeningBalanceAction(input: {
 
 export async function voidPayablePaymentAction(input: { paymentId: string; reason: string }) {
   return guard(async () => {
-    const ctx = await requirePermissionInModule("accounting.post", "akuntansi");
+    const ctx = await requirePermission("accounting.post");
     const data = parseInput(
       z.object({ paymentId: z.string().uuid(), reason: z.string().trim().min(3).max(200) }),
       input,

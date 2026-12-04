@@ -55,6 +55,7 @@ export type NavItem = {
   href: string;
   icon: LucideIcon;
   description?: string;
+  keywords?: string[];
   permission?: Permission;
   /** Path families that should keep this item active without changing its destination. */
   activePaths?: string[];
@@ -166,24 +167,25 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     // dipertahankan agar tautan, akses, dan deep-link yang ada tetap berlaku.
     nav: [
       { label: "Ringkasan", href: "/app/gudang", icon: LayoutDashboard, permission: "inventory.view" },
-      { label: "Rekomendasi pembelian", href: "/app/gudang/rekomendasi", icon: Lightbulb, permission: "inventory.view", group: "Pengadaan" },
-      { label: "Permintaan pembelian", href: "/app/gudang/purchase-request", icon: ListChecks, permission: "inventory.view", group: "Pengadaan" },
-      { label: "Pesanan pembelian", href: "/app/gudang/pembelian", icon: ShoppingCart, permission: "inventory.view", group: "Pengadaan" },
-      { label: "Penerimaan barang", href: "/app/gudang/penerimaan", icon: PackageCheck, permission: "inventory.view", group: "Pengadaan" },
+      { label: "Penerimaan barang", href: "/app/gudang/penerimaan", icon: PackageCheck, permission: "inventory.view", group: "Pengadaan", keywords: ["terima", "barang masuk", "grn"] },
+      { label: "Pesanan pembelian", href: "/app/gudang/pembelian", icon: ShoppingCart, permission: "inventory.view", group: "Pengadaan", keywords: ["po", "purchase order"] },
       { label: "Riwayat penerimaan", href: "/app/gudang/penerimaan/riwayat", icon: ReceiptText, permission: "inventory.view", group: "Pengadaan" },
+      { label: "Permintaan pembelian", href: "/app/gudang/purchase-request", icon: ListChecks, permission: "inventory.view", group: "Pengadaan", keywords: ["pr", "request"] },
       { label: "Retur pembelian", href: "/app/gudang/retur-pembelian", icon: Undo2, permission: "inventory.view", group: "Pengadaan" },
-      { label: "Uang muka pembelian", href: "/app/gudang/uang-muka", icon: HandCoins, permission: "inventory.view", group: "Pengadaan" },
+      { label: "Uang muka pembelian", href: "/app/gudang/uang-muka", icon: HandCoins, permission: "inventory.view", group: "Pengadaan", keywords: ["dp", "down payment"] },
+      { label: "Rekomendasi pembelian", href: "/app/gudang/rekomendasi", icon: Lightbulb, permission: "inventory.view", group: "Pengadaan" },
       { label: "Pergerakan stok", href: "/app/gudang/pergerakan", icon: Boxes, permission: "inventory.view", group: "Persediaan" },
       { label: "Reservasi stok", href: "/app/gudang/reservasi", icon: Bookmark, permission: "inventory.view", group: "Persediaan" },
       { label: "Nilai persediaan", href: "/app/gudang/nilai", icon: Calculator, permission: "inventory.view", group: "Persediaan" },
-      { label: "Mode Operasi", href: "/app/gudang/operasi", icon: ScanBarcode, permission: "inventory.view", group: "Operasi Stok" },
-      { label: "Penyesuaian", href: "/app/gudang/penyesuaian", icon: ClipboardList, permission: "inventory.view", group: "Operasi Stok" },
+      { label: "Diagnostik stok", href: "/app/gudang/diagnostik", icon: ShieldAlert, permission: "inventory.view", group: "Persediaan" },
+      { label: "Stok opname", href: "/app/gudang/opname", icon: ClipboardCheck, permission: "inventory.view", group: "Operasi Stok", keywords: ["opname", "stock count"] },
       { label: "Transfer", href: "/app/gudang/transfer", icon: Truck, permission: "inventory.view", group: "Operasi Stok" },
-      { label: "Stok opname", href: "/app/gudang/opname", icon: ClipboardCheck, permission: "inventory.view", group: "Operasi Stok" },
+      { label: "Penyesuaian", href: "/app/gudang/penyesuaian", icon: ClipboardList, permission: "inventory.view", group: "Operasi Stok" },
+      { label: "Operasi cepat (Scan)", href: "/app/gudang/operasi", icon: ScanBarcode, permission: "inventory.view", group: "Operasi Stok", keywords: ["scan", "barcode", "mode operasi"] },
       { label: "Persetujuan", href: "/app/gudang/persetujuan", icon: Inbox, permission: "inventory.manage", group: "Operasi Stok" },
       { label: "Ringkasan data master", href: "/app/gudang/master-data", icon: Database, permission: "inventory.view", group: "Data Master" },
       { label: "Produk", href: "/app/gudang/produk", icon: Package, permission: "inventory.view", group: "Data Master" },
-      { label: "Pemasok & pelanggan", href: "/app/gudang/pemasok", icon: Users, permission: "inventory.view", group: "Data Master" },
+      { label: "Pemasok & pelanggan", href: "/app/gudang/pemasok", icon: Users, permission: "inventory.view", group: "Data Master", activePaths: ["/app/gudang/pelanggan"] },
       { label: "Kategori & satuan", href: "/app/gudang/kategori-satuan", icon: Shapes, permission: "inventory.manage", group: "Data Master" },
       { label: "Impor data", href: "/app/gudang/impor", icon: FileSpreadsheet, permission: "import.manage", group: "Data Master" },
     ],
@@ -207,21 +209,22 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     // Rute Beban dan Piutang & Utang lama dipertahankan untuk kompatibilitas.
     nav: [
       { label: "Ringkasan", href: "/app/akuntansi", icon: LayoutDashboard, permission: "accounting.view", group: "Keuangan harian" },
-      { label: "Kas & bank", href: "/app/akuntansi/bank", icon: Landmark, permission: "accounting.view", group: "Keuangan harian" },
-      { label: "Piutang & utang", href: "/app/akuntansi/piutang-utang", icon: Wallet, permission: "accounting.view", group: "Keuangan harian" },
+      { label: "Kas & bank", href: "/app/akuntansi/bank", icon: Landmark, permission: "accounting.view", group: "Keuangan harian", keywords: ["kas", "bank", "saldo"] },
+      { label: "Piutang & utang", href: "/app/akuntansi/piutang-utang", icon: Wallet, permission: "accounting.view", group: "Keuangan harian", keywords: ["ar", "ap", "tagihan"] },
+      { label: "Beban", href: "/app/akuntansi/beban", icon: Banknote, permission: "accounting.view", group: "Keuangan harian", keywords: ["pengeluaran", "biaya", "expense"] },
       { label: "Riwayat transfer", href: "/app/akuntansi/bank/transfer", icon: ArrowLeftRight, permission: "accounting.view", group: "Keuangan harian" },
-      { label: "Jurnal baru", href: "/app/akuntansi/jurnal", icon: BookOpen, permission: "accounting.post", group: "Pembukuan" },
+      { label: "Jurnal baru", href: "/app/akuntansi/jurnal", icon: BookOpen, permission: "accounting.post", group: "Pembukuan", keywords: ["jurnal", "entri", "beban"] },
       { label: "Riwayat jurnal", href: "/app/akuntansi/jurnal/riwayat", icon: History, permission: "accounting.view", group: "Pembukuan" },
-      { label: "Buku besar", href: "/app/akuntansi/buku-besar", icon: NotebookText, permission: "accounting.view", group: "Pembukuan" },
+      { label: "Buku besar", href: "/app/akuntansi/buku-besar", icon: NotebookText, permission: "accounting.view", group: "Pembukuan", keywords: ["gl", "general ledger"] },
       { label: "Aset tetap", href: "/app/akuntansi/aset", icon: Building2, permission: "accounting.view", group: "Pembukuan" },
-      { label: "Bagan akun", href: "/app/akuntansi/akun", icon: ListTree, permission: "accounting.view", group: "Bagan akun & pengaturan" },
-      { label: "Migrasi bagan akun", href: "/app/akuntansi/migrasi-coa", icon: FileSpreadsheet, permission: "accounting.manage", group: "Bagan akun & pengaturan" },
-      { label: "Laporan", href: "/app/akuntansi/laporan", icon: FileBarChart, permission: "accounting.view", group: "Laporan & pengendalian" },
+      { label: "Laporan", href: "/app/akuntansi/laporan", icon: FileBarChart, permission: "accounting.view", group: "Laporan & pengendalian", keywords: ["laba rugi", "neraca", "arus kas"] },
       { label: "Pajak (PPN)", href: "/app/akuntansi/pajak", icon: ReceiptText, permission: "accounting.view", group: "Laporan & pengendalian" },
-      { label: "Periode fiskal", href: "/app/akuntansi/periode", icon: CalendarCheck, permission: "accounting.view", group: "Laporan & pengendalian" },
       { label: "Rekonsiliasi bank", href: "/app/akuntansi/rekonsiliasi", icon: Scale, permission: "accounting.view", group: "Laporan & pengendalian" },
+      { label: "Periode fiskal", href: "/app/akuntansi/periode", icon: CalendarCheck, permission: "accounting.view", group: "Laporan & pengendalian", keywords: ["tutup buku", "closing"] },
       { label: "Rekonsiliasi kontrol", href: "/app/akuntansi/rekonsiliasi-kontrol", icon: ClipboardCheck, permission: "accounting.view", group: "Laporan & pengendalian" },
       { label: "Audit trail", href: "/app/akuntansi/riwayat", icon: Activity, permission: "accounting.view", group: "Laporan & pengendalian" },
+      { label: "Bagan akun", href: "/app/akuntansi/akun", icon: ListTree, permission: "accounting.view", group: "Bagan akun & pengaturan", keywords: ["coa", "perkiraan"] },
+      { label: "Migrasi bagan akun", href: "/app/akuntansi/migrasi-coa", icon: FileSpreadsheet, permission: "accounting.manage", group: "Bagan akun & pengaturan", keywords: ["coa", "migrasi"] },
     ],
   },
   analisa: {

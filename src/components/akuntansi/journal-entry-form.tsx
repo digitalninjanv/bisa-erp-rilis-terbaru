@@ -275,7 +275,7 @@ export function JournalEntryForm({
     showPostingWarnings(result.data.warnings);
     // Spesifikasi UX: sesudah simpan langsung masuk ke histori jurnal
     // (dengan filter tanggal/akun/user), bukan halaman detail.
-    router.push("/app/akuntansi/jurnal");
+    router.push("/app/akuntansi/jurnal/riwayat");
     router.refresh();
   }
 
@@ -427,6 +427,13 @@ export function JournalEntryForm({
           {balancing ? `Samakan selisih ${formatIDR(balancing.amount)}` : "Samakan selisih"}
           <span className="hidden sm:inline font-mono text-[11px] text-muted-foreground opacity-70 ml-0.5">(Alt+B)</span>
         </button>
+        <JournalAiScanButton
+          onApply={(aiData) => {
+            if (aiData.date) setDate(aiData.date);
+            setDescription(aiData.description);
+            if (aiData.lines.length >= 2) setLines(aiData.lines);
+          }}
+        />
       </div>
       <div className="flex flex-col items-end gap-1">
         {blockReason && !busy ? (
@@ -455,13 +462,6 @@ export function JournalEntryForm({
             <Save className="size-3.5" /> {savingDraft ? "Menyimpan…" : "Simpan draf"}
             <span className="sr-only">(Ctrl atau Command + S)</span>
           </button>
-          <JournalAiScanButton
-            onApply={(aiData) => {
-              if (aiData.date) setDate(aiData.date);
-              setDescription(aiData.description);
-              if (aiData.lines.length >= 2) setLines(aiData.lines);
-            }}
-          />
           <button
             type="button"
             onClick={submit}

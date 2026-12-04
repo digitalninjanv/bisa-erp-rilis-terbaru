@@ -336,7 +336,18 @@ export function ReceiptForm({
       ),
     );
     if (result === null) return;
-    toast.success("Penerimaan barang tersimpan dan stok diperbarui.");
+    const receiptId =
+      result && typeof result === "object" && "id" in result
+        ? String((result as { id: string }).id)
+        : null;
+    toast.success("Penerimaan barang tersimpan dan stok diperbarui.", {
+      action: receiptId
+        ? {
+            label: "Lihat dokumen",
+            onClick: () => router.push(`/app/gudang/penerimaan/${receiptId}`),
+          }
+        : undefined,
+    });
     setFormErrors([]);
     setIdempotencyKey(newUuid());
     setLines([]);

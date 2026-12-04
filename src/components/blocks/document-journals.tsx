@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { TableScroll } from "@/components/blocks/table-scroll";
 import { formatDate, journalSourceLabel } from "@/lib/format";
+import { StatusBadge } from "@/components/blocks/status-badge";
 import type { LinkedJournal } from "@/server/catalog";
 
 /**
@@ -31,43 +31,38 @@ export function DocumentJournals({
   }
   return (
     <section className="mt-4 overflow-hidden rounded-lg border border-border bg-card">
-      <div className="border-b border-border px-4 py-3">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 className="text-[13px] font-semibold">Jurnal terkait</h2>
+        <span className="num text-[11px] text-muted-foreground">{journals.length} jurnal</span>
       </div>
-      <TableScroll label="Tabel jurnal terkait">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Nomor jurnal</th>
-              <th>Tanggal</th>
-              <th>Keterangan</th>
-              <th>Sumber</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {journals.map((journal) => (
-              <tr key={journal.id}>
-                <td>
-                  <Link
-                    href={`/app/akuntansi/jurnal/${journal.id}`}
-                    className="num font-medium text-primary hover:underline"
-                  >
-                    {journal.number}
-                  </Link>
-                  {journal.reversalOfId ? (
-                    <span className="ml-1.5 text-[11px] text-muted-foreground">(jurnal pembalik)</span>
-                  ) : null}
-                </td>
-                <td className="num text-[12px] text-muted-foreground">{formatDate(journal.date)}</td>
-                <td className="max-w-[320px] truncate text-[12px]">{journal.description}</td>
-                <td className="text-[12px]">{journalSourceLabel(journal.sourceType)}</td>
-                <td className="text-[12px]">{journal.status === "posted" ? "Terposting" : journal.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableScroll>
+      <ul className="divide-y divide-border/70">
+        {journals.map((journal) => (
+          <li key={journal.id} className="space-y-1 px-4 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <Link
+                  href={`/app/akuntansi/jurnal/${journal.id}`}
+                  className="num text-[12px] font-semibold text-primary hover:underline"
+                >
+                  {journal.number}
+                </Link>
+                {journal.reversalOfId ? (
+                  <span className="ml-1.5 text-[11px] text-muted-foreground">(pembalik)</span>
+                ) : null}
+              </div>
+              <StatusBadge status={journal.status} />
+            </div>
+            {journal.description ? (
+              <p className="line-clamp-2 text-[12px] leading-snug text-foreground/85">
+                {journal.description}
+              </p>
+            ) : null}
+            <p className="text-[11px] text-muted-foreground">
+              <span className="num">{formatDate(journal.date)}</span> · {journalSourceLabel(journal.sourceType)}
+            </p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

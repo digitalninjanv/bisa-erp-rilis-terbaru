@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { ExpenseVoidButton } from "@/components/akuntansi/expense-void-button";
+import { QuickEntryButton } from "@/components/akuntansi/quick-entry-trigger";
 
 export const metadata = { title: "Beban" };
 export const dynamic = "force-dynamic";
@@ -38,12 +39,7 @@ export default async function ExpensePage({
         title="Beban"
         description="Riwayat beban tunai dan beban terutang beserta jurnal pembentuknya. Koreksi dilakukan dengan pembatalan berdokumen, bukan mengedit jurnal."
         actions={
-          <Link
-            href="/app/akuntansi/jurnal/baru"
-            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            Catat transaksi
-          </Link>
+          canVoid ? <QuickEntryButton kind="expense" label="Catat beban" /> : undefined
         }
       />
 

@@ -95,7 +95,7 @@ export function PurchaseOrderActions({
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {status === "draft" ? (
         <>
           {awaitingApproval && canApprove ? (
@@ -113,7 +113,11 @@ export function PurchaseOrderActions({
             onClick={() => setConfirmingSendReceive(true)}
             disabled={busy || awaitingApproval}
             title={awaitingApproval ? "PO menunggu persetujuan pengguna lain." : undefined}
-            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            className={
+              awaitingApproval && canApprove
+                ? "inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium hover:bg-muted disabled:opacity-50"
+                : "inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            }
           >
             Tandai terkirim &amp; terima
           </button>
@@ -129,14 +133,16 @@ export function PurchaseOrderActions({
         </>
       ) : null}
       {status === "draft" || status === "sent" ? (
-        <button
-          type="button"
-          onClick={() => setConfirmingCancel(true)}
-          disabled={busy}
-          className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium text-destructive hover:bg-muted disabled:opacity-50"
-        >
-          Batalkan PO
-        </button>
+        <span className="border-l border-border pl-2">
+          <button
+            type="button"
+            onClick={() => setConfirmingCancel(true)}
+            disabled={busy}
+            className="inline-flex h-8 items-center rounded-md border border-destructive/30 bg-card px-3 text-[12px] font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+          >
+            Batalkan PO
+          </button>
+        </span>
       ) : null}
       <ConfirmDialog
         open={confirmingSendReceive}

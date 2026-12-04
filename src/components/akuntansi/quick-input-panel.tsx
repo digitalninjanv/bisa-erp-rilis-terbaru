@@ -32,7 +32,7 @@ export function QuickInputPanel(visibility: QuickInputVisibility) {
   // KPI kini menjadi hierarki pertama, dan sembilan jalan pintas ini
   // tinggal satu baris kepala sampai pemilik membukanya. Tidak ada
   // jalan pintas yang dihapus; kartu di dalamnya juga dipadatkan.
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const rendered = QUICK_INPUT_ITEMS.map((item) => ({
     item,
     resolved: resolveQuickInputItem(item, visibility),

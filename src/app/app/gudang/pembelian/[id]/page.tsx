@@ -235,13 +235,21 @@ export default async function PurchaseOrderDetailPage({
                   <th>Gudang</th>
                   {canSeeCost ? <th className="text-right">Total</th> : null}
                   <th>Status</th>
+                  <th>Pembayaran</th>
                   <th className="text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 {receipts.map((receipt) => (
                   <tr key={receipt.id}>
-                    <td className="num font-medium">{receipt.number}</td>
+                    <td className="num font-medium">
+                      <Link
+                        href={`/app/gudang/penerimaan/${receipt.id}`}
+                        className="text-primary hover:underline"
+                      >
+                        {receipt.number}
+                      </Link>
+                    </td>
                     <td className="num text-[12px] text-muted-foreground">{formatDate(receipt.date)}</td>
                     <td className="text-[12px]">{receipt.warehouseName ?? "—"}</td>
                     {canSeeCost ? <td className="num text-right">{formatIDR(receipt.total)}</td> : null}
@@ -250,6 +258,15 @@ export default async function PurchaseOrderDetailPage({
                         status={receipt.status}
                         label={receipt.status === "void" ? "Dibatalkan" : undefined}
                       />
+                    </td>
+                    <td>
+                      {receipt.status === "void" ? (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      ) : receipt.paymentAccountId ? (
+                        <StatusBadge status="paid" label="Tunai" />
+                      ) : (
+                        <StatusBadge status={receipt.paymentStatus} />
+                      )}
                     </td>
                     <td>
                       <div className="flex items-center justify-end gap-2">

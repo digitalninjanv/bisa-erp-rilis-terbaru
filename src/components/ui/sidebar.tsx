@@ -91,7 +91,7 @@ const sidebarMenuButtonVariants = cva(
         default:
           "gap-2.5 px-2.5 py-[7px] text-[13px] text-shell-item hover:bg-shell-hover hover:text-shell-hover-foreground",
         collapsed:
-          "relative h-11 justify-center text-shell-item hover:bg-shell-hover hover:text-shell-hover-foreground",
+          "relative size-10 shrink-0 justify-center rounded-lg text-shell-item hover:bg-shell-hover hover:text-shell-hover-foreground",
         flyout:
           "gap-2.5 px-2.5 py-2 text-[12px] text-foreground/80 hover:bg-muted hover:text-foreground",
         mobile:
@@ -106,10 +106,16 @@ const sidebarMenuButtonVariants = cva(
     },
     compoundVariants: [
       {
-        variant: ["default", "collapsed", "mobile"],
+        variant: ["default", "mobile"],
         active: true,
         className:
           "bg-shell-active font-semibold text-shell-active-foreground shadow-[inset_3px_0_0_var(--shell-active-bar)]",
+      },
+      {
+        variant: "collapsed",
+        active: true,
+        className:
+          "bg-shell-active font-semibold text-shell-active-foreground ring-1 ring-shell-active-bar/25",
       },
       {
         variant: "flyout",

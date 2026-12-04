@@ -544,7 +544,7 @@ export default async function AppHomePage({
                 {(
                   [
                     ["Mulai transaksi kasir", "/app/pos", canSeePos && ctx.permissions.includes("pos.sell")],
-                    ["Terima barang masuk", "/app/gudang/penerimaan", canSeeGudang && can(ctx, "inventory.manage")],
+                    ["Terima barang masuk", "/app/gudang/penerimaan", canSeeGudang && can(ctx, "inventory.view")],
                     ["Catat beban / jurnal", "/app/akuntansi/jurnal/baru", ctx.permissions.includes("accounting.post")],
                     ["Lihat laporan keuangan", "/app/akuntansi/laporan", canSeeAkuntansi],
                     // A-24 T1 (SIS-11): Pengaturan kini dunia sendiri —

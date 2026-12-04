@@ -87,6 +87,10 @@ export async function getPurchaseOrderDetail(tx: Tx, companyId: string, id: stri
       number: stockReceipts.number,
       date: stockReceipts.date,
       status: stockReceipts.status,
+      source: stockReceipts.source,
+      paymentAccountId: stockReceipts.paymentAccountId,
+      paymentStatus: stockReceipts.paymentStatus,
+      paidAmount: stockReceipts.paidAmount,
       total: stockReceipts.total,
       warehouseName: warehouses.name,
     })

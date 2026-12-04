@@ -24,14 +24,20 @@ export function openQuickEntry(detail: QuickEntryOpenDetail = {}) {
   window.dispatchEvent(new CustomEvent<QuickEntryOpenDetail>(QUICK_ENTRY_OPEN_EVENT, { detail }));
 }
 
-export function QuickEntryButton() {
+export function QuickEntryButton({
+  kind,
+  label = "Catat Transaksi",
+}: {
+  kind?: QuickEntryKind;
+  label?: string;
+} = {}) {
   return (
     <button
       type="button"
-      onClick={() => openQuickEntry()}
+      onClick={() => openQuickEntry(kind ? { kind } : {})}
       className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
     >
-      <Plus className="size-3.5" /> Catat Transaksi
+      <Plus className="size-3.5" /> {label}
       <kbd className="rounded bg-primary-foreground/20 px-1 text-[11px] font-semibold">N</kbd>
     </button>
   );

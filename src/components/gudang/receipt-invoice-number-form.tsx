@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { recordReceiptInvoiceNumberAction } from "@/server/actions/inventory/penerimaan";
 import { DateField } from "@/components/date-field";
+import { ErpFieldWrapper } from "@/components/blocks/form/erp-form";
+import { fieldClass } from "@/components/blocks/field-classes";
 
 export function ReceiptInvoiceNumberForm({
   receiptId,
@@ -86,77 +88,99 @@ export function ReceiptInvoiceNumberForm({
   }
 
   return (
-    <section className="mb-3 rounded-lg border border-border bg-card px-4 py-3">
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
-        <label className="min-w-52 flex-1 space-y-1">
-          <span className="text-[11px] font-medium">No. faktur pemasok</span>
-          <input
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            maxLength={80}
-            autoComplete="off"
-            placeholder="Masukkan nomor faktur"
-            className="h-9 w-full rounded-md border border-input bg-background px-2 text-[12px]"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="text-[11px] font-medium">Tanggal faktur</span>
-          <DateField
-            value={invoiceDate}
-            onChange={(value) => {
-              setInvoiceDate(value);
-              // T2: bila tempo belum diubah operator, kosongkan agar server
-              // menghitung ulang dari tanggal faktur + termin pemasok.
-              if (dueDate === savedDueDate) setDueDate("");
-            }}
-            aria-label="Tanggal faktur pemasok"
-            className="h-9 w-40"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="text-[11px] font-medium">No. faktur pajak</span>
-          <input
-            value={taxInvoiceNumber}
-            onChange={(event) => setTaxInvoiceNumber(event.target.value)}
-            maxLength={80}
-            autoComplete="off"
-            placeholder="NSFP / e-Faktur"
-            className="h-9 w-44 rounded-md border border-input bg-background px-2 text-[12px]"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="text-[11px] font-medium">Tanggal faktur pajak</span>
-          <DateField value={taxInvoiceDate} onChange={setTaxInvoiceDate} aria-label="Tanggal faktur pajak" className="h-9 w-40" />
-        </label>
-        <label className="space-y-1">
-          <span className="text-[11px] font-medium">Masa pajak</span>
-          <input
-            value={taxPeriod}
-            onChange={(event) => setTaxPeriod(event.target.value)}
-            maxLength={7}
-            autoComplete="off"
-            placeholder="YYYY-MM"
-            className="h-9 w-28 rounded-md border border-input bg-background px-2 text-[12px]"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="text-[11px] font-medium">Jatuh tempo</span>
-          <DateField value={dueDate} onChange={setDueDate} aria-label="Jatuh tempo faktur" className="h-9 w-40" />
-          <span className="block text-xs leading-4 text-muted-foreground">
-            Kosongkan untuk dihitung otomatis dari tanggal faktur + termin.
+    <section className="mb-3 rounded-lg border border-border bg-card p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[13px] font-semibold">Data faktur &amp; jatuh tempo</h2>
+        {savedValue.startsWith("FAKTUR-MENYUSUL-") ? (
+          <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+            Menunggu nomor faktur resmi
           </span>
-        </label>
-        <button
-          type="submit"
-          disabled={busy || !value.trim() || !dirty}
-          className="h-9 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {busy ? "Menyimpan…" : savedValue ? "Perbarui data faktur" : "Catat data faktur"}
-        </button>
+        ) : null}
+      </div>
+      <form onSubmit={submit} className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ErpFieldWrapper label="No. faktur pemasok" required>
+            <input
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              maxLength={80}
+              autoComplete="off"
+              placeholder="Masukkan nomor faktur"
+              className={fieldClass}
+            />
+          </ErpFieldWrapper>
+
+          <ErpFieldWrapper label="Tanggal faktur">
+            <DateField
+              value={invoiceDate}
+              onChange={(val) => {
+                setInvoiceDate(val);
+                // T2: bila tempo belum diubah operator, kosongkan agar server
+                // menghitung ulang dari tanggal faktur + termin pemasok.
+                if (dueDate === savedDueDate) setDueDate("");
+              }}
+              aria-label="Tanggal faktur pemasok"
+              className={fieldClass}
+            />
+          </ErpFieldWrapper>
+
+          <ErpFieldWrapper
+            label="Jatuh tempo"
+            hint="Kosongkan untuk hitung otomatis dari tanggal faktur + termin."
+          >
+            <DateField
+              value={dueDate}
+              onChange={setDueDate}
+              aria-label="Jatuh tempo faktur"
+              className={fieldClass}
+            />
+          </ErpFieldWrapper>
+
+          <ErpFieldWrapper label="No. faktur pajak">
+            <input
+              value={taxInvoiceNumber}
+              onChange={(event) => setTaxInvoiceNumber(event.target.value)}
+              maxLength={80}
+              autoComplete="off"
+              placeholder="NSFP / e-Faktur"
+              className={fieldClass}
+            />
+          </ErpFieldWrapper>
+
+          <ErpFieldWrapper label="Tanggal faktur pajak">
+            <DateField
+              value={taxInvoiceDate}
+              onChange={setTaxInvoiceDate}
+              aria-label="Tanggal faktur pajak"
+              className={fieldClass}
+            />
+          </ErpFieldWrapper>
+
+          <ErpFieldWrapper label="Masa pajak">
+            <input
+              value={taxPeriod}
+              onChange={(event) => setTaxPeriod(event.target.value)}
+              maxLength={7}
+              autoComplete="off"
+              placeholder="YYYY-MM"
+              className={fieldClass}
+            />
+          </ErpFieldWrapper>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+          <p className="text-[11px] leading-4 text-muted-foreground">
+            Pencatatan nomor tidak mengubah stok, nilai pembelian, pajak, atau jurnal yang sudah diposting.
+          </p>
+          <button
+            type="submit"
+            disabled={busy || !value.trim() || !dirty}
+            className="inline-flex h-9 shrink-0 items-center rounded-md bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy ? "Menyimpan…" : savedValue ? "Perbarui data faktur" : "Catat data faktur"}
+          </button>
+        </div>
       </form>
-      <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
-        Pencatatan nomor tidak mengubah stok, nilai pembelian, pajak, atau jurnal yang sudah diposting.
-      </p>
     </section>
   );
 }

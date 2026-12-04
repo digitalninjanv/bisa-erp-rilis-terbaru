@@ -129,7 +129,7 @@ export function DocumentPage({
             {title ? <p className="mt-0.5 text-[12px] text-muted-foreground">{title}</p> : null}
           </div>
           <div className="flex flex-col items-start gap-2 sm:items-end">
-            {steps ? <StatusSteps steps={steps} /> : null}
+            {steps && steps.length > 1 ? <StatusSteps steps={steps} /> : null}
             {status ? <StatusBadge status={status} /> : null}
           </div>
         </div>
@@ -166,7 +166,7 @@ export function DocumentMetaRows({ rows }: { rows: { label: string; value: React
       {rows.map((row) => (
         <div key={row.label} className="flex items-start justify-between gap-3">
           <dt className="shrink-0 text-muted-foreground">{row.label}</dt>
-          <dd className="min-w-0 text-right font-medium">{row.value}</dd>
+          <dd className="min-w-0 break-words text-right font-medium">{row.value}</dd>
         </div>
       ))}
     </dl>

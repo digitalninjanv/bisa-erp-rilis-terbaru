@@ -145,6 +145,7 @@ export function ThemedSidebarHead({
           activeKey={activeKey}
           allowedKeys={allowedKeys}
           showMasterData={hasMasterDataDirectoryAccess(ctx)}
+          showSettings={ctx.permissions.includes("settings.manage")}
           settingsActive={settingsActive}
         />
       </div>

@@ -8,6 +8,12 @@ import { cn } from "@/lib/utils";
  */
 const SHORT_DESCRIPTION_MAX = 100;
 
+/** Kelas tombol aksi kepala halaman yang terpusat (seragam 32px di desktop, 44px di sentuh). */
+export const headerActionPrimaryClass =
+  "inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 lg:h-8";
+export const headerActionSecondaryClass =
+  "inline-flex h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted disabled:opacity-50 lg:h-8";
+
 export function PageHeader({
   eyebrow,
   title,

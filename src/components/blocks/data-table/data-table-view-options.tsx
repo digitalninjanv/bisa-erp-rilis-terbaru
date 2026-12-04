@@ -7,6 +7,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -44,24 +45,26 @@ export function DataTableViewOptions<TData>({
         }
       />
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
-          Tampilan Kolom
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {columns.map((column) => {
-          const id = column.id;
-          const label = columnLabels[id] ?? id;
-          return (
-            <DropdownMenuCheckboxItem
-              key={id}
-              checked={column.getIsVisible()}
-              onCheckedChange={(value) => column.toggleVisibility(Boolean(value))}
-              className="capitalize text-[12px]"
-            >
-              {label}
-            </DropdownMenuCheckboxItem>
-          );
-        })}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+            Tampilan Kolom
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {columns.map((column) => {
+            const id = column.id;
+            const label = columnLabels[id] ?? id;
+            return (
+              <DropdownMenuCheckboxItem
+                key={id}
+                checked={column.getIsVisible()}
+                onCheckedChange={(value) => column.toggleVisibility(Boolean(value))}
+                className="capitalize text-[12px]"
+              >
+                {label}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

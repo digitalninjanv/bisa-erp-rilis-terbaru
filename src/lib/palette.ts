@@ -18,6 +18,8 @@ export type PalettePage = {
   href: string;
   /** Nama dunia pemiliknya untuk label grup: POS/Gudang/Akuntansi/Pengaturan/Beranda. */
   module: string;
+  group?: string;
+  keywords?: readonly string[];
 };
 
 export function buildPalettePages(input: {
@@ -43,7 +45,13 @@ export function buildPalettePages(input: {
       if (item.href.startsWith("/app/pengaturan")) continue;
       if (seen.has(item.href)) continue;
       seen.add(item.href);
-      pages.push({ label: item.label, href: item.href, module: mod.name });
+      pages.push({
+        label: item.label,
+        href: item.href,
+        module: mod.name,
+        group: item.group,
+        keywords: item.keywords,
+      });
     }
   }
 
@@ -61,12 +69,16 @@ export function buildPalettePages(input: {
 export function filterPalettePages(pages: PalettePage[], query: string, limit = 8): PalettePage[] {
   const q = query.trim().toLowerCase();
   if (!q) return pages.slice(0, limit);
+  const maxHits = Math.max(limit, 16);
   return pages
     .filter(
       (page) =>
-        page.label.toLowerCase().includes(q) || page.module.toLowerCase().includes(q),
+        page.label.toLowerCase().includes(q) ||
+        page.module.toLowerCase().includes(q) ||
+        (page.group?.toLowerCase().includes(q) ?? false) ||
+        (page.keywords?.some((kw) => kw.toLowerCase().includes(q)) ?? false),
     )
-    .slice(0, limit);
+    .slice(0, maxHits);
 }
 
 /** Aksi harian yang paling sering dibuka — hanya muncul bila halamannya

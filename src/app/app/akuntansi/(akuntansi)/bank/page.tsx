@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/blocks/empty-state";
 import { DataList } from "@/components/blocks/data-list";
 import { BankTransferForm } from "@/components/akuntansi/bank-transfer-form";
 import { CapitalForm } from "@/components/akuntansi/capital-form";
+import { QuickEntryButton } from "@/components/akuntansi/quick-entry-trigger";
 
 export const metadata = { title: "Kas & bank" };
 export const dynamic = "force-dynamic";
@@ -77,12 +78,15 @@ export default async function BankPage({
         title="Kas & bank"
         description="Saldo kas, rekening bank, dan QRIS. Transfer antar rekening otomatis membentuk jurnal dengan biaya administrasi."
         actions={
-          <Link
-            href="/app/akuntansi/bank/transfer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
-          >
-            <ArrowRightLeft className="size-3.5" /> Riwayat transfer
-          </Link>
+          <>
+            <Link
+              href="/app/akuntansi/bank/transfer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+            >
+              <ArrowRightLeft className="size-3.5" /> Riwayat transfer
+            </Link>
+            {can(ctx, "accounting.post") ? <QuickEntryButton /> : null}
+          </>
         }
       />
 
@@ -97,25 +101,7 @@ export default async function BankPage({
         />
       </div>
 
-      {can(ctx, "accounting.post") ? (
-        <div className="space-y-3">
-          <div id="transfer-bank" className="scroll-mt-20">
-            <BankTransferForm
-              accounts={activeCashAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name, balance: row.balance }))}
-              today={todayISO()}
-            />
-          </div>
-          {equityAccounts.length > 0 ? (
-            <CapitalForm
-              cashAccounts={activeCashAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name }))}
-              equityAccounts={equityAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name }))}
-              today={todayISO()}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className="mt-3">
+      <div className="mb-4">
         <h2 className="mb-2 px-0.5 text-[13px] font-semibold">Saldo rekening</h2>
         <DataList
           isEmpty={cashAccounts.length === 0}
@@ -158,14 +144,14 @@ export default async function BankPage({
                   {row.cashBankKind === "bank" || row.cashBankKind === "clearing" ? (
                     <Link
                       href={`/app/akuntansi/rekonsiliasi?accountId=${row.id}`}
-                      className="inline-flex h-8 items-center px-1 text-[11px] text-primary transition-colors hover:underline"
+                      className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted"
                     >
                       Rekonsiliasi
                     </Link>
                   ) : null}
                   <Link
                     href={`/app/akuntansi/buku-besar?account=${row.id}&from=${from}&to=${to}`}
-                    className="inline-flex h-8 items-center px-1 text-[11px] text-primary transition-colors hover:underline"
+                    className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted"
                   >
                     Buku
                   </Link>
@@ -175,6 +161,24 @@ export default async function BankPage({
           </ul>
         </DataList>
       </div>
+
+      {can(ctx, "accounting.post") ? (
+        <div className="space-y-3">
+          <div id="transfer-bank" className="scroll-mt-20">
+            <BankTransferForm
+              accounts={activeCashAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name, balance: row.balance }))}
+              today={todayISO()}
+            />
+          </div>
+          {equityAccounts.length > 0 ? (
+            <CapitalForm
+              cashAccounts={activeCashAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name }))}
+              equityAccounts={equityAccounts.map((row) => ({ id: row.id, code: row.code, name: row.name }))}
+              today={todayISO()}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

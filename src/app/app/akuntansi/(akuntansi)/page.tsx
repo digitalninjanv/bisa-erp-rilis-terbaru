@@ -539,6 +539,10 @@ export default async function AccountingDashboard({
         ]}
       />
 
+      <div className="mt-3">
+        <QuickInputPanel {...quickInputVisibility} />
+      </div>
+
       <div className="mt-3 grid items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <ProfitLossStatement
           periodLabel={periodLabel}
@@ -657,10 +661,6 @@ export default async function AccountingDashboard({
             </span>
           </div>
         </section>
-      </div>
-
-      <div className="mt-4">
-        <QuickInputPanel {...quickInputVisibility} />
       </div>
 
       {canPost ? (
