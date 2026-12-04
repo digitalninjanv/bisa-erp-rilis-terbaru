@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { newUuid } from "@/lib/uuid";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 import { ReceiptAiScanButton } from "@/components/gudang/receipt-ai-apply";
 import { receiveStockAction } from "@/server/actions/inventory/penerimaan";
@@ -28,6 +28,7 @@ import {
   SOURCE_OPTIONS,
   linesFromOrder,
   ReceiptAdvancedFields,
+  ReceiptCollapsedBar,
   ReceiptFormActions,
   ReceiptInvoiceReferenceField,
   ReceiptPrerequisites,
@@ -386,32 +387,20 @@ export function ReceiptForm({
           tersisa hanya baris aksinya (tombol buka/tutup form, kontrak
           e2e "Penerimaan baru"). Penjelasan sumber penerimaan hidup
           di deskripsi PageHeader halaman. */}
-      {open ? null : (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2.5">
-          <p className="min-w-0 text-[11px] text-muted-foreground">
-            Catat barang masuk; stok dan jurnal dibuat saat diposting.
-          </p>
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="inline-flex h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 lg:h-9"
-          >
-            <Plus className="size-3.5" /> Penerimaan baru
-          </button>
-        </div>
-      )}
+      {open ? null : <ReceiptCollapsedBar onOpen={() => setOpen(true)} />}
 
       {open ? (
         <>
           <DocumentForm
             className="mt-3"
+            enterNavigation
             header={
               <div>
-                <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-2.5">
+                <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-2.5">
                   <div className="min-w-0">
-                    <p className="text-[12px] font-semibold">Penerimaan baru</p>
+                    <p className="text-[13px] font-semibold">Penerimaan baru</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Lengkapi dokumen, lalu posting untuk menambah stok dan jurnal.
+                      Lengkapi dokumen, pindai atau pilih barang, lalu posting.
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -425,7 +414,7 @@ export function ReceiptForm({
                       type="button"
                       onClick={() => setOpen(false)}
                       aria-label="Tutup formulir"
-                      className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:size-9"
+                      className="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                       <X className="size-4" />
                     </button>
@@ -439,15 +428,7 @@ export function ReceiptForm({
                   />
                 ) : null}
                 {formErrors.length > 0 ? <ErrorSummary errors={formErrors} /> : null}
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    1 · Dokumen &amp; tujuan
-                  </p>
-                  <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
-                    Tentukan jenis penerimaan, gudang yang menerima, dan tanggal dokumen.
-                  </p>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <Field label="Sumber penerimaan" required>
                     <NativeSelect
                       id="receipt-source"
@@ -513,35 +494,22 @@ export function ReceiptForm({
                   </Field>
                 </div>
 
-                {activeHint ? (
-                  <p className="text-[11px] leading-4 text-muted-foreground">{activeHint}</p>
-                ) : null}
-                {isPurchase ? (
-                  <p className="text-[11px] leading-4 text-muted-foreground">
-                    Retur barang ke pemasok?{" "}
-                    <Link
-                      href="/app/gudang/retur-pembelian"
-                      className="font-medium text-primary hover:underline"
-                    >
-                      Buat retur pembelian
-                    </Link>
-                  </p>
+                {activeHint || isPurchase ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] leading-4 text-muted-foreground">
+                    <span>{activeHint}</span>
+                    {isPurchase ? (
+                      <Link
+                        href="/app/gudang/retur-pembelian"
+                        className="shrink-0 font-medium text-primary hover:underline"
+                      >
+                        Buat retur pembelian →
+                      </Link>
+                    ) : null}
+                  </div>
                 ) : null}
 
-                <div className="border-t border-border pt-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    2 · Pemasok &amp; referensi barang datang
-                  </p>
-                  <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
-                    {isPurchase
-                      ? isCashPurchase
-                        ? "Pilih pemasok, nomor surat jalan/faktur, dan akun Kas/Bank untuk pembayaran tunai. Tautan PO opsional."
-                        : "Pilih pemasok dan isi nomor surat jalan/faktur untuk barang datang langsung. Tautan PO hanya jika ada pesanan sebelumnya."
-                      : "Pemasok opsional untuk penerimaan non-pembelian / titipan."}
-                  </p>
-                </div>
-
-                <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+                {supplierRelevant || isPurchase ? (
+                  <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-3">
                   {supplierRelevant ? (
                     <Field
                       label={`Pemasok ${isPurchase ? "" : "(opsional)"}`.trim()}
@@ -563,7 +531,7 @@ export function ReceiptForm({
                           setHasAdvanceAvailable(false);
                         }}
                         disabled={lines.length > 0 || missingSupplier}
-                        placeholder="Cari nama atau kode pemasok…"
+                        placeholder="Cari/Pilih Pemasok…"
                         aria-label="Pemasok penerimaan"
                         createHref="/app/gudang/pemasok"
                       />
@@ -617,6 +585,7 @@ export function ReceiptForm({
                     </Field>
                   ) : null}
                 </div>
+                ) : null}
 
                 {isPurchase && visibleOpenOrders.length > 0 ? (
                   <p className="text-[11px] leading-4 text-muted-foreground">
@@ -710,18 +679,18 @@ export function ReceiptForm({
             }
           >
             <div className="space-y-3 p-4">
-              <div className="flex flex-wrap items-end justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    3 · Barang diterima
-                  </p>
-                  <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                  <h2 className="text-[13px] font-semibold text-foreground">
+                    Rincian barang diterima
+                  </h2>
+                  <p className="text-[11px] text-muted-foreground">
                     Pindai atau cari produk, lalu sesuaikan qty, batch/seri, dan harga bila perlu.
                   </p>
                 </div>
-                <p className="num text-[11px] text-muted-foreground">
+                <span className="num rounded-md bg-muted px-2.5 py-1 text-[11px] font-medium text-foreground">
                   {lines.length} baris · {formatQty(totalQty)} qty
-                </p>
+                </span>
               </div>
               <div id="receipt-lines" tabIndex={-1} className="outline-none">
                 <LineEditor

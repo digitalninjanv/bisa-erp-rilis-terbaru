@@ -1,5 +1,8 @@
+"use client";
+
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { focusNextFormField } from "@/components/blocks/form/erp-form";
 
 /**
  * A-25 U2 — DocumentForm: kerangka form dokumen TUNGGAL
@@ -30,6 +33,7 @@ export function DocumentForm({
   actions,
   className,
   onSubmit,
+  enterNavigation = false,
 }: {
   header?: React.ReactNode;
   children?: React.ReactNode;
@@ -39,6 +43,8 @@ export function DocumentForm({
   actions?: React.ReactNode;
   className?: string;
   onSubmit?: React.FormEventHandler<HTMLFormElement>;
+  /** Navigasi Enter -> field berikutnya ala aplikasi kasir/desktop. */
+  enterNavigation?: boolean;
 }) {
   const hasRail = Boolean(summary || guide);
   const body = (
@@ -46,17 +52,17 @@ export function DocumentForm({
       <div className={cn("items-start gap-3", hasRail && "grid xl:grid-cols-[minmax(0,1fr)_320px]")}>
         <div className="min-w-0 space-y-3">
           {header ? (
-            <section className="overflow-hidden rounded-lg border border-border bg-card">{header}</section>
+            <section className="overflow-hidden rounded-lg border border-border bg-card shadow-xs">{header}</section>
           ) : null}
           {children ? (
-            <section className="overflow-hidden rounded-lg border border-border bg-card">{children}</section>
+            <section className="overflow-hidden rounded-lg border border-border bg-card shadow-xs">{children}</section>
           ) : null}
         </div>
         {hasRail ? (
           <aside className="mt-3 min-w-0 space-y-3 self-start xl:sticky xl:top-4 xl:mt-0">
             {summary}
             {guide ? (
-              <details className="group rounded-lg border border-border bg-card px-4 py-3">
+              <details className="group rounded-lg border border-border bg-card px-4 py-3 shadow-xs">
                 <summary className="flex cursor-pointer list-none items-center justify-between text-[12px] font-semibold [&::-webkit-details-marker]:hidden">
                   {guideTitle}
                   <ChevronDown className="size-3.5 text-muted-foreground transition-transform group-open:rotate-180" />
@@ -74,12 +80,15 @@ export function DocumentForm({
       ) : null}
     </>
   );
+  const handleKeyDown = enterNavigation ? focusNextFormField : undefined;
   return onSubmit ? (
-    <form className={className} onSubmit={onSubmit}>
+    <form className={className} onSubmit={onSubmit} onKeyDown={handleKeyDown}>
       {body}
     </form>
   ) : (
-    <div className={className}>{body}</div>
+    <div className={className} onKeyDown={handleKeyDown}>
+      {body}
+    </div>
   );
 }
 

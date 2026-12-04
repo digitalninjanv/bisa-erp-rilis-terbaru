@@ -1,16 +1,20 @@
 import Link from "next/link";
-import { ArrowLeft, Download, Plus, Search } from "lucide-react";
+import { ArrowLeft, Download, Plus } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { listReceiptHistory, listSuppliers, listWarehouses } from "@/server/catalog";
 import { requirePermissionPage } from "@/lib/session";
-import { parsePageParam } from "@/lib/pagination";
+import { LIST_PAGE_SIZE, parsePageParam } from "@/lib/pagination";
 import { can } from "@/lib/permissions";
 import { canSeeInventoryCost } from "@/lib/inventory-cost";
 import { formatDate } from "@/lib/format";
 import { formatIDR, formatNumber } from "@/lib/money";
 import { PageHeader } from "@/components/blocks/page-header";
-import { DataList } from "@/components/blocks/data-list";
-import { AutoFilterForm } from "@/components/blocks/auto-filter-form";
+import {
+  DataList,
+  DataListToolbar,
+  dataListFilterClass,
+  dataListFilterWideClass,
+} from "@/components/blocks/data-list";
 import { StatusBadge } from "@/components/blocks/status-badge";
 import { FilteredEmptyState } from "@/components/blocks/empty-state";
 import { Pagination } from "@/components/blocks/pagination";
@@ -20,8 +24,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 
 export const metadata = { title: "Riwayat penerimaan" };
 export const dynamic = "force-dynamic";
-
-const PAGE_SIZE = 40;
 
 const SHORT_SOURCE_LABELS: Record<string, string> = {
   purchase: "Pembelian",
@@ -56,7 +58,7 @@ export default async function ReceiptHistoryPage({
       listReceiptHistory(tx, {
         companyId: ctx.company.id,
         page: parsePageParam(params.page),
-        pageSize: PAGE_SIZE,
+        pageSize: LIST_PAGE_SIZE,
         q: params.q,
         from: params.from,
         to: params.to,
@@ -143,105 +145,79 @@ export default async function ReceiptHistoryPage({
       <DataList
         density="compact"
         toolbar={
-          <AutoFilterForm action="/app/gudang/penerimaan/riwayat" className="space-y-2">
-            {/* Baris 1: Pencarian teks utama + rentang tanggal + aksi submit/reset */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[220px] flex-1 sm:max-w-md">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  name="q"
-                  defaultValue={params.q}
-                  placeholder="Cari nomor, no. invoice, atau pemasok…"
-                  aria-label="Kata kunci pencarian"
-                  className="field-control h-8.5 w-full rounded-md border border-input bg-background pl-8 pr-2.5 text-[12px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-                />
-              </div>
-              <DateRangeField
-                from={{ name: "from", defaultValue: params.from ?? "" }}
-                to={{ name: "to", defaultValue: params.to ?? "" }}
-              />
-              <button
-                type="submit"
-                className="inline-flex h-8.5 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                Cari
-              </button>
-              {hasFilters ? (
-                <Link
-                  href="/app/gudang/penerimaan/riwayat"
-                  className="inline-flex h-8.5 items-center px-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  Atur ulang
-                </Link>
-              ) : null}
-            </div>
-
-            {/* Baris 2: Filter facet terstruktur tanpa wrap liar */}
-            <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-1">
-              <NativeSelect
-                name="status"
-                defaultValue={params.status ?? ""}
-                className="field-control h-8 rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-                aria-label="Saring status penerimaan"
-              >
-                <option value="">Semua status</option>
-                <option value="posted">Terposting</option>
-                <option value="void">Dibatalkan</option>
-                <option value="draft">Draf</option>
-              </NativeSelect>
-              <NativeSelect
-                name="returnStatus"
-                defaultValue={params.returnStatus ?? ""}
-                className="field-control h-8 rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-                aria-label="Saring status retur"
-              >
-                <option value="">Semua status retur</option>
-                <option value="none">Belum diretur</option>
-                <option value="returned">Diretur (sebagian / penuh)</option>
-                <option value="full">Diretur penuh</option>
-                <option value="has_draft">Ada draf retur</option>
-              </NativeSelect>
-              <NativeSelect
-                name="source"
-                defaultValue={sourceFilter}
-                className="field-control h-8 rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-                aria-label="Saring sumber"
-              >
-                <option value="">Semua sumber</option>
-                <option value="purchase">Pembelian</option>
-                <option value="opening">Stok awal</option>
-                <option value="bonus">Bonus</option>
-                <option value="customer_return">Retur pelanggan</option>
-                <option value="other">Lainnya</option>
-              </NativeSelect>
-              <NativeSelect
-                name="supplier"
-                defaultValue={params.supplier ?? ""}
-                className="field-control h-8 max-w-[200px] truncate rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-                aria-label="Saring pemasok"
-              >
-                <option value="">Semua pemasok</option>
-                {data.suppliers.map((supplier) => (
-                  <option key={supplier.id} value={supplier.id}>
-                    {supplier.name}
-                  </option>
-                ))}
-              </NativeSelect>
-              <NativeSelect
-                name="warehouse"
-                defaultValue={params.warehouse ?? ""}
-                className="field-control h-8 max-w-[170px] truncate rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-                aria-label="Saring gudang"
-              >
-                <option value="">Semua gudang</option>
-                {data.warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                    {warehouse.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-          </AutoFilterForm>
+          <DataListToolbar
+            action="/app/gudang/penerimaan/riwayat"
+            q={params.q}
+            placeholder="Cari nomor, no. invoice, atau pemasok…"
+            resetHref={hasFilters ? "/app/gudang/penerimaan/riwayat" : undefined}
+          >
+            <DateRangeField
+              from={{ name: "from", defaultValue: params.from ?? "" }}
+              to={{ name: "to", defaultValue: params.to ?? "" }}
+            />
+            <NativeSelect
+              name="status"
+              defaultValue={params.status ?? ""}
+              className={dataListFilterClass}
+              aria-label="Saring status penerimaan"
+            >
+              <option value="">Semua status</option>
+              <option value="posted">Terposting</option>
+              <option value="void">Dibatalkan</option>
+              <option value="draft">Draf</option>
+            </NativeSelect>
+            <NativeSelect
+              name="returnStatus"
+              defaultValue={params.returnStatus ?? ""}
+              className={dataListFilterClass}
+              aria-label="Saring status retur"
+            >
+              <option value="">Semua status retur</option>
+              <option value="none">Belum diretur</option>
+              <option value="returned">Diretur (sebagian / penuh)</option>
+              <option value="full">Diretur penuh</option>
+              <option value="has_draft">Ada draf retur</option>
+            </NativeSelect>
+            <NativeSelect
+              name="source"
+              defaultValue={sourceFilter}
+              className={dataListFilterClass}
+              aria-label="Saring sumber"
+            >
+              <option value="">Semua sumber</option>
+              <option value="purchase">Pembelian</option>
+              <option value="opening">Stok awal</option>
+              <option value="bonus">Bonus</option>
+              <option value="customer_return">Retur pelanggan</option>
+              <option value="other">Lainnya</option>
+            </NativeSelect>
+            <NativeSelect
+              name="supplier"
+              defaultValue={params.supplier ?? ""}
+              className={dataListFilterWideClass}
+              aria-label="Saring pemasok"
+            >
+              <option value="">Semua pemasok</option>
+              {data.suppliers.map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>
+                  {supplier.name}
+                </option>
+              ))}
+            </NativeSelect>
+            <NativeSelect
+              name="warehouse"
+              defaultValue={params.warehouse ?? ""}
+              className={dataListFilterClass}
+              aria-label="Saring gudang"
+            >
+              <option value="">Semua gudang</option>
+              {data.warehouses.map((warehouse) => (
+                <option key={warehouse.id} value={warehouse.id}>
+                  {warehouse.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </DataListToolbar>
         }
         isEmpty={data.history.rows.length === 0}
         empty={

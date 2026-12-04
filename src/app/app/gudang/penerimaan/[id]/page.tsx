@@ -381,7 +381,10 @@ export default async function ReceiptDetailPage({
             </tbody>
             <tfoot>
               <tr className="border-t border-border bg-muted/40">
-                <td colSpan={canSeeCost ? (hasDiscount ? 6 : 5) : 3} className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <td
+                  colSpan={(canSeeCost ? (hasDiscount ? 6 : 5) : 3) + (anyLineReturned ? 2 : 0)}
+                  className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
                   Total dokumen
                 </td>
                 {canSeeCost ? <td className="num px-3 py-2 text-right font-semibold">{formatIDR(receipt.total)}</td> : null}

@@ -416,6 +416,9 @@
   .data-table tbody tr:hover {
     @apply bg-muted/40;
   }
+  .data-table tbody tr:focus-within {
+    @apply bg-primary/[0.03];
+  }
   .data-table tbody tr:last-child td {
     @apply border-b-0;
   }

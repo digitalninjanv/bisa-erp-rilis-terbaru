@@ -4,7 +4,8 @@ import { DateField } from "@/components/date-field";
 import { PercentInput } from "@/components/percent-input";
 import { ReceiptAdvanceField } from "@/components/gudang/receipt-advance-field";
 import { Field } from "@/components/blocks/field";
-import { labelClass, fieldClass } from "@/components/blocks/field-classes";
+import { ErpFieldWrapper } from "@/components/blocks/form/erp-form";
+import { fieldClass } from "@/components/blocks/field-classes";
 import { formatIDR, formatQty, d } from "@/lib/money";
 
 export type OpenPurchaseOrder = {
@@ -220,57 +221,52 @@ export function ReceiptAdvancedFields({
 }) {
   return (
     <div className="space-y-3 pt-1">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="space-y-1">
-          <span className={labelClass}>Tanggal faktur pemasok</span>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <ErpFieldWrapper
+          label="Tanggal faktur pemasok"
+          hint="Tanggal yang tertera pada faktur fisik."
+        >
           <DateField
             value={supplierInvoiceDate}
             onChange={setSupplierInvoiceDate}
             aria-label="Tanggal faktur pemasok"
           />
-          <span className="block text-[11px] leading-4 text-muted-foreground">
-            Tanggal yang tertera pada faktur fisik.
-          </span>
-        </label>
+        </ErpFieldWrapper>
         {!isCashPurchase ? (
-          <label className="space-y-1">
-            <span className={labelClass}>Jatuh tempo (opsional)</span>
+          <ErpFieldWrapper
+            label="Jatuh tempo (opsional)"
+            hint="Kosong = tanggal penerimaan + termin pemasok."
+          >
             <DateField
               value={dueDate}
               onChange={setDueDate}
               aria-label="Jatuh tempo faktur"
             />
-            <span className="block text-[11px] leading-4 text-muted-foreground">
-              Kosong = tanggal penerimaan + termin pemasok.
-            </span>
-          </label>
+          </ErpFieldWrapper>
         ) : null}
       </div>
 
       {isPurchase ? (
-        <div className="grid gap-2 sm:grid-cols-3">
-          <label className="space-y-1">
-            <span className={labelClass}>No. faktur pajak (opsional)</span>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <ErpFieldWrapper
+            label="No. faktur pajak (opsional)"
+            hint="Referensi faktur pajak masukan, bukan nomor invoice komersial."
+          >
             <input
               value={supplierTaxInvoiceNumber}
               onChange={(event) => setSupplierTaxInvoiceNumber(event.target.value)}
               className={fieldClass}
               placeholder="NSFP / referensi e-Faktur"
             />
-            <span className="block text-[11px] leading-4 text-muted-foreground">
-              Referensi faktur pajak masukan, bukan nomor invoice komersial.
-            </span>
-          </label>
-          <label className="space-y-1">
-            <span className={labelClass}>Tanggal faktur pajak</span>
+          </ErpFieldWrapper>
+          <ErpFieldWrapper label="Tanggal faktur pajak">
             <DateField
               value={supplierTaxInvoiceDate}
               onChange={setSupplierTaxInvoiceDate}
               aria-label="Tanggal faktur pajak"
             />
-          </label>
-          <label className="space-y-1">
-            <span className={labelClass}>Masa pajak</span>
+          </ErpFieldWrapper>
+          <ErpFieldWrapper label="Masa pajak">
             <input
               value={taxPeriod}
               onChange={(event) => setTaxPeriod(event.target.value)}
@@ -278,13 +274,21 @@ export function ReceiptAdvancedFields({
               placeholder="YYYY-MM"
               inputMode="numeric"
             />
-          </label>
+          </ErpFieldWrapper>
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-4 pt-1">
-        <label className="space-y-1">
-          <span className={labelClass}>PPN (%)</span>
+      <div className="flex flex-wrap items-start gap-4 pt-1">
+        <ErpFieldWrapper
+          label="PPN (%)"
+          hint={
+            !taxInputMapped
+              ? "Akun PPN Masukan belum dipetakan"
+              : d(taxPercent || "0").gt(0)
+                ? `PPN ${taxPercent}% = ${formatIDR(taxValue)}`
+                : "Isi 0 bila tanpa PPN"
+          }
+        >
           <div className="max-w-36">
             <PercentInput
               value={taxPercent}
@@ -293,25 +297,18 @@ export function ReceiptAdvancedFields({
               aria-label="PPN (%)"
             />
           </div>
-          <span className="block text-[11px] text-muted-foreground">
-            {!taxInputMapped
-              ? "Akun PPN Masukan belum dipetakan"
-              : d(taxPercent || "0").gt(0)
-                ? `PPN ${taxPercent}% = ${formatIDR(taxValue)}`
-                : "Isi 0 bila tanpa PPN"}
-          </span>
-        </label>
+        </ErpFieldWrapper>
 
         {canPrice ? (
-          <div className="flex items-center pt-2">
+          <div className="flex items-center pt-6">
             <label className="inline-flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={updateCatalogSalePrices}
                 onChange={(e) => setUpdateCatalogSalePrices(e.target.checked)}
-                className="size-3.5 rounded border-input"
+                className="size-4 rounded border-input accent-primary"
               />
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-[12px] text-foreground/85">
                 Perbarui harga jual master produk
               </span>
             </label>

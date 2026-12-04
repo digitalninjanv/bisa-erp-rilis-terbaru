@@ -61,11 +61,11 @@ export function focusNextFormField(event: React.KeyboardEvent<HTMLElement>) {
   if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey) return;
   const target = event.target as HTMLElement;
   if (target.tagName === "TEXTAREA" || target.tagName === "BUTTON") return;
-  const form = target.closest("form");
-  if (!form) return;
+  const scope = target.closest("form") ?? event.currentTarget;
+  if (!scope) return;
 
   const focusables = Array.from(
-    form.querySelectorAll<HTMLElement>(
+    scope.querySelectorAll<HTMLElement>(
       'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
     ),
   );

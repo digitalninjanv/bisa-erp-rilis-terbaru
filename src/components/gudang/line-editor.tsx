@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef } from "react";
-import { Trash2 } from "lucide-react";
+import { PackageOpen, Trash2 } from "lucide-react";
 import { d, formatIDR, formatQty, receiptLineDiscount, toDb } from "@/lib/money";
 import { formatMargin, marginPercent, marginToneClass, marginToneDot } from "@/lib/margin";
 import { MarginPopover } from "@/components/gudang/margin-popover";
@@ -247,20 +247,46 @@ export function LineEditor({
 
   return (
     <div className="space-y-2">
-      <ProductPicker onPick={add} placeholder="Tambah produk ke dokumen…" scanMode />
+      <div className="rounded-lg border border-border bg-muted/30 p-2.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <ProductPicker
+              onPick={add}
+              placeholder="Cari atau pindai barcode/SKU barang…"
+              scanMode
+            />
+          </div>
+          <div className="flex shrink-0 items-center justify-between gap-2 px-1 text-[11px] text-muted-foreground sm:justify-end">
+            <span className="num font-medium text-foreground">
+              {lines.length} baris
+            </span>
+            <span className="hidden sm:inline">· Enter lompat kolom</span>
+          </div>
+        </div>
+      </div>
 
       {lines.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border px-3 py-5 text-center text-[11px] text-muted-foreground">
-          Belum ada baris. Cari dan pilih produk di atas.
-        </p>
+        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/10 px-4 py-10 text-center">
+          <span className="mb-2.5 grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
+            <PackageOpen className="size-5" />
+          </span>
+          <p className="text-[13px] font-medium text-foreground">
+            Belum ada rincian barang
+          </p>
+          <p className="mt-1 max-w-sm text-[12px] text-muted-foreground">
+            Cari nama/SKU atau pindai barcode produk pada kolom di atas untuk menambahkan baris.
+          </p>
+        </div>
       ) : (
-        <TableScroll label="Tabel baris dokumen" className="rounded-md border border-border">
+        <>
+        <div className="hidden md:block">
+        <TableScroll label="Tabel baris dokumen" className="rounded-lg border border-border">
           <table
             className={`data-table data-table-dense ${
               mode === "receipt"
                 ? receiptDiscount
-                  ? "w-full min-w-[880px] table-fixed"
-                  : "w-full min-w-[760px] table-fixed"
+                  ? "w-full min-w-[900px] table-fixed"
+                  : "w-full min-w-[780px] table-fixed"
                 : ""
             }`}
           >
@@ -268,30 +294,33 @@ export function LineEditor({
               <colgroup>
                 {receiptDiscount ? (
                   <>
-                    <col className="w-[25%]" />
+                    <col className="w-9" />
+                    <col className="w-[24%]" />
                     <col className="w-[9%]" />
                     <col className="w-[12%]" />
                     <col className="w-[15%]" />
                     <col className="w-[12%]" />
                     <col className="w-[10%]" />
-                    <col className="w-[13%]" />
-                    <col className="w-[4%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-9" />
                   </>
                 ) : (
                   <>
-                    <col className="w-[33%]" />
+                    <col className="w-9" />
+                    <col className="w-[32%]" />
                     <col className="w-[9%]" />
                     <col className="w-[15%]" />
                     <col className="w-[15%]" />
                     <col className="w-[11%]" />
                     <col className="w-[12%]" />
-                    <col className="w-[5%]" />
+                    <col className="w-9" />
                   </>
                 )}
               </colgroup>
             ) : null}
-            <thead>
+            <thead className="sticky-head">
               <tr>
+                <th className="w-9 text-center">#</th>
                 <th className="text-left">Produk</th>
                 {showStock && !receiptPricing ? (
                   <th className="text-right">{stockHeader}</th>
@@ -330,6 +359,9 @@ export function LineEditor({
                 return (
                 <Fragment key={mode === "receipt" ? `${line.productId}#${index}` : line.productId}>
                 <tr>
+                  <td className="num text-center text-[11px] text-muted-foreground">
+                    {index + 1}
+                  </td>
                   <td className="cell-wrap">
                     <p className="max-w-[260px] truncate font-medium">{line.name}</p>
                     <p className="num text-xs text-muted-foreground">
@@ -550,7 +582,7 @@ export function LineEditor({
             {showCost ? (
               <tfoot>
                 <tr className="border-t border-border bg-muted/40">
-                  <td colSpan={receiptDiscount ? 6 : receiptPricing ? 5 : showStock ? 4 : 3} className="text-right text-xs uppercase tracking-wide text-muted-foreground">
+                  <td colSpan={(receiptDiscount ? 6 : receiptPricing ? 5 : showStock ? 4 : 3) + 1} className="text-right text-xs uppercase tracking-wide text-muted-foreground">
                     {receiptPricing ? "Subtotal" : "Total"}
                   </td>
                   <td className="num text-right font-semibold">
@@ -564,6 +596,99 @@ export function LineEditor({
             ) : null}
           </table>
         </TableScroll>
+        </div>
+
+        {/* Kartu responsif untuk layar kecil (<md) */}
+        <div className="space-y-2 md:hidden">
+          {lines.map((line, index) => {
+            const exceeds =
+              showStock &&
+              line.stock !== undefined &&
+              outgoingQty(line).gt(d(line.stock));
+            return (
+              <div
+                key={`m:${mode === "receipt" ? `${line.productId}#${index}` : line.productId}`}
+                className="rounded-lg border border-border bg-card p-3 space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium">
+                      <span className="num mr-1.5 text-[11px] text-muted-foreground">
+                        #{index + 1}
+                      </span>
+                      {line.name}
+                    </p>
+                    <p className="num text-[11px] text-muted-foreground">
+                      {line.sku}
+                      {showStock
+                        ? ` · stok ${line.stock === undefined ? "…" : formatQty(line.stock)}`
+                        : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onChange(lines.filter((_, i) => i !== index))}
+                    className="grid size-8 shrink-0 place-items-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    aria-label={`Hapus ${line.name}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+
+                {mode !== "opname" && line.packagings && line.packagings.length > 0 ? (
+                  <NativeSelect
+                    value={line.packagingId ?? ""}
+                    onChange={(event) => changePackaging(index, event.target.value)}
+                    aria-label={`Satuan baris ${line.name}`}
+                    className="h-10 w-full rounded-md border border-input bg-background px-2.5 text-[12px]"
+                  >
+                    <option value="">Satuan dasar</option>
+                    {line.packagings.map((pack) => (
+                      <option key={pack.id} value={pack.id}>
+                        {pack.name} · isi {formatQty(pack.isi)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                ) : null}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <span className="mb-1 block text-[11px] text-muted-foreground">{qtyLabel}</span>
+                    <QtyInput
+                      value={line.qty}
+                      onChange={(value) => update(index, { qty: value })}
+                      placeholder="0"
+                      aria-label={`Qty ${line.name}`}
+                      wrapperClassName="w-full"
+                      className={`h-10 w-full rounded px-2 ${exceeds ? "border-tone-amber" : ""}`}
+                    />
+                  </div>
+                  {showCost ? (
+                    <div>
+                      <span className="mb-1 block text-[11px] text-muted-foreground">
+                        {mode === "receipt" ? "Harga beli" : "Harga"}
+                      </span>
+                      <MoneyInput
+                        value={line.unitCost}
+                        onChange={(value) => update(index, { unitCost: value })}
+                        aria-label={`Harga pokok ${line.name}`}
+                        className="h-10 w-full px-2 text-[13px]"
+                      />
+                    </div>
+                  ) : null}
+                </div>
+
+                {showCost ? (
+                  <div className="flex items-center justify-between border-t border-border/60 pt-2 text-[12px]">
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span className="num font-semibold">{formatIDR(lineAmount(line))}</span>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+        </>
       )}
 
       {mode === "opname" ? (
