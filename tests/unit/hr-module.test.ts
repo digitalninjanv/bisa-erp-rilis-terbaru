@@ -87,16 +87,15 @@ describe("sidebar akuntansi kehilangan grup SDM & Payroll", () => {
     const groups = groupNavItems(MODULES.akuntansi.nav);
     expect(groups.map((g) => g.group)).toEqual([
       "Keuangan harian",
-      "Pembukuan",
-      "Bagan akun & pengaturan",
-      "Laporan & pengendalian",
+      "Pembukuan & laporan",
+      "Pengaturan & lanjutan",
     ]);
   });
 
   it("gabungan href seluruh modul tidak memiliki tujuan duplikat", () => {
     const all = MODULE_LIST.flatMap((m) => m.nav.map((i) => i.href));
     expect(new Set(all).size).toBe(all.length);
-    expect(all).toHaveLength(57);
+    expect(all).toHaveLength(58);
   });
 });
 

@@ -5,6 +5,7 @@ import {
   Boxes,
   ClipboardCheck,
   PackageCheck,
+  ScanBarcode,
   ShoppingCart,
   TriangleAlert,
   Truck,
@@ -14,6 +15,7 @@ import { withCompanyReadOnly } from "@/db/tenant";
 import { getInventoryValuation } from "@/server/reports";
 import { getWarehouseDashboardData, listWarehouses } from "@/server/catalog";
 import { getOpnameReminders } from "@/server/inventory";
+import { countAwaitingPurchaseOrders, countPurchaseRequestsByStatus } from "@/server/purchase-requests";
 import { getExpiringBatchDashboard } from "@/server/batches";
 import { getCompanySettingsRow } from "@/server/settings";
 import { requirePermissionPage } from "@/lib/session";
@@ -53,7 +55,7 @@ export default async function WarehouseDashboard({
     // pengaturan perusahaan (bawaan skema 30 hari), bukan angka mati.
     const settingsRow = await getCompanySettingsRow(tx, ctx.company.id);
     const expiryWarningDays = settingsRow?.expiryWarningDays ?? 30;
-    const [valuation, dashboard, expiring, opnameReminders] = await Promise.all([
+    const [valuation, dashboard, expiring, opnameReminders, requestsByStatus, awaitingPoCount] = await Promise.all([
       // KPI valuasi mengikuti gudang terpilih; tanpa filter tetap
       // seluruh perusahaan + stok dalam perjalanan.
       getInventoryValuation(tx, ctx.company.id, warehouseId, {
@@ -68,6 +70,8 @@ export default async function WarehouseDashboard({
       // A-24 T3 (G3): pengingat opname jatuh tempo dari frekuensi
       // hitung berkonfigurasi per perusahaan (Pengaturan → lokasi).
       getOpnameReminders(tx, ctx.company.id, todayISO()),
+      countPurchaseRequestsByStatus(tx, ctx.company.id),
+      countAwaitingPurchaseOrders(tx, ctx.company.id),
     ]);
 
     return {
@@ -78,6 +82,8 @@ export default async function WarehouseDashboard({
       expiringCount: expiring.totalCount,
       expiredCount: expiring.expiredCount,
       opnameReminders,
+      pendingPrCount: requestsByStatus.submitted ?? 0,
+      awaitingPoCount,
       expiryWarningDays,
       warehouseId,
     };
@@ -90,6 +96,28 @@ export default async function WarehouseDashboard({
   // POLA-08/09). Angka-angkanya dari data yang sama dengan halaman.
   const expiredCount = data.expiredCount;
   const queueItems: WorkQueueItem[] = [
+    {
+      key: "pending-pr",
+      label: "Permintaan pembelian",
+      count: data.pendingPrCount,
+      headline: `${formatNumber(data.pendingPrCount)} permintaan menunggu persetujuan`,
+      detail: "Tinjau lalu konversi menjadi pesanan pembelian (PO).",
+      href: "/app/gudang/purchase-request",
+      actionLabel: "Buka permintaan",
+      tone: "amber",
+      icon: <ShoppingCart className="size-4" />,
+    },
+    {
+      key: "awaiting-po",
+      label: "PO menunggu barang",
+      count: data.awaitingPoCount,
+      headline: `${formatNumber(data.awaitingPoCount)} pesanan pembelian siap diterima`,
+      detail: "Catat penerimaan barang (GRN) saat pengiriman pemasok tiba.",
+      href: "/app/gudang/pembelian",
+      actionLabel: "Lihat pesanan (PO)",
+      tone: "teal",
+      icon: <Truck className="size-4" />,
+    },
     {
       key: "opname",
       label: "Opname jatuh tempo",
@@ -114,11 +142,11 @@ export default async function WarehouseDashboard({
       label: "Stok menipis",
       count: data.lowCount,
       headline: `${formatNumber(data.lowCount)} produk di bawah stok minimum`,
-      detail: "Periksa dan buat pesanan pembelian sebelum kehabisan.",
-      href: `/app/gudang/produk?lowStock=1&active=1&hasStock=1&warehouse=${
-        data.warehouseId ?? "all"
-      }`,
-      actionLabel: "Lihat produk menipis",
+      detail: "Lihat rekomendasi beli dan buat PO sebelum kehabisan.",
+      href: can(ctx, "inventory.manage")
+        ? "/app/gudang/rekomendasi"
+        : `/app/gudang/produk?lowStock=1&active=1&hasStock=1&warehouse=${data.warehouseId ?? "all"}`,
+      actionLabel: can(ctx, "inventory.manage") ? "Buka rekomendasi beli" : "Lihat produk menipis",
       tone: "red",
       icon: <TriangleAlert className="size-4" />,
     },
@@ -150,16 +178,10 @@ export default async function WarehouseDashboard({
               <PackageCheck className="size-3.5" /> Terima barang
             </Link>
             <Link href="/app/gudang/pembelian" className={headerActionSecondaryClass}>
-              <ShoppingCart className="size-3.5" /> Pesanan pembelian
+              <ShoppingCart className="size-3.5" /> Buat PO
             </Link>
-            <Link href="/app/gudang/transfer" className={headerActionSecondaryClass}>
-              <Truck className="size-3.5" /> Transfer
-            </Link>
-            <Link href="/app/gudang/opname" className={headerActionSecondaryClass}>
-              <ClipboardCheck className="size-3.5" /> Opname
-            </Link>
-            <Link href="/app/gudang/diagnostik" className={headerActionSecondaryClass}>
-              <TriangleAlert className="size-3.5" /> Diagnostik stok
+            <Link href="/app/gudang/operasi" className={headerActionSecondaryClass}>
+              <ScanBarcode className="size-3.5" /> Scan cepat
             </Link>
           </>
         }
@@ -193,6 +215,36 @@ export default async function WarehouseDashboard({
         <StatCard label="SKU aktif" value={formatNumber(data.productCount)} hint={`${formatQty(data.valuation.totalQty)} unit tercatat`} icon={Warehouse} tone="plum" />
         <StatCard label="Stok menipis" value={formatNumber(data.lowCount)} hint="Di bawah stok minimum" icon={TriangleAlert} tone={data.lowCount > 0 ? "red" : "green"} />
       </div>
+
+      {/* Alur pengadaan ringkas 4 langkah agar staf langsung paham urutan kerja beli-terima-bayar. */}
+      <section className="mt-4 rounded-lg border border-border bg-card px-4 py-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[12px] font-semibold">Alur pengadaan barang</h2>
+          <span className="text-[11px] text-muted-foreground">Klik langkah untuk langsung bekerja</span>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { step: "1", title: "Cek stok / PR", desc: "Rekomendasi atau permintaan beli", href: "/app/gudang/rekomendasi" },
+            { step: "2", title: "Pesanan (PO)", desc: "Buat & kirim PO ke pemasok", href: "/app/gudang/pembelian" },
+            { step: "3", title: "Terima barang", desc: "Catat barang masuk & faktur", href: "/app/gudang/penerimaan" },
+            { step: "4", title: "Retur & pelunasan", desc: "Retur barang atau bayar utang", href: "/app/gudang/retur-pembelian" },
+          ].map((item) => (
+            <Link
+              key={item.step}
+              href={item.href}
+              className="flex items-center gap-2.5 rounded-md border border-border bg-background/60 px-3 py-2 transition-colors hover:border-primary/50 hover:bg-muted/60"
+            >
+              <span className="num grid size-6 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
+                {item.step}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[12px] font-semibold">{item.title}</p>
+                <p className="truncate text-[11px] text-muted-foreground">{item.desc}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       {/* A-25 U3: antrean kerja resmi — menggantikan seksi pengingat
           opname khusus di bawah ini dulu. Yang nol tidak dirender. */}

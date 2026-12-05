@@ -336,10 +336,10 @@ export async function validateReceivableTerms(tx: Tx, input: CreateSaleInput, re
     // D-19: penjualan utang wajib menangkap pelanggan DAN tanggal jatuh
     // tempo — tanpa keduanya piutang tidak dapat ditagih dengan benar.
     if (!input.customerId) {
-      throw new AppError("VALIDATION", "Penjualan utang wajib memilih pelanggan — piutang tidak dapat dicatat tanpa pelanggan.");
+      throw new AppError("VALIDATION", "Penjualan piutang wajib memilih pelanggan — piutang tidak dapat dicatat tanpa pelanggan.");
     }
     if (!input.dueDate) {
-      throw new AppError("VALIDATION", "Penjualan utang wajib memiliki tanggal jatuh tempo.");
+      throw new AppError("VALIDATION", "Penjualan piutang wajib memiliki tanggal jatuh tempo.");
     }
     // POS1-11: jatuh tempo sebelum tanggal penjualan membuat piutang
     // lahir sudah lewat tempo — aging & penanda keterlambatan langsung

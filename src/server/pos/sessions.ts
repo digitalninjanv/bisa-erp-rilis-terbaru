@@ -4,7 +4,7 @@
 
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { branches, cashMovements, cashSessions } from "@/db/schema";
+import { branches, cashMovements, cashSessions, paymentMethods } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { d, toDb } from "@/lib/money";
 import { getAccountMap, postJournal } from "@/server/accounting";
@@ -17,6 +17,25 @@ import {
   writeIdempotencyResultRef,
 } from "@/server/idempotency";
 import { todayISO } from "@/lib/format";
+
+async function resolvePosCashAccountId(
+  tx: Tx,
+  companyId: string,
+  fallbackCashId: string,
+): Promise<string> {
+  const rows = await tx
+    .select({ code: paymentMethods.code, accountId: paymentMethods.accountId })
+    .from(paymentMethods)
+    .where(
+      and(
+        eq(paymentMethods.companyId, companyId),
+        eq(paymentMethods.type, "cash"),
+        eq(paymentMethods.isActive, true),
+      ),
+    );
+  const preferred = rows.find((row) => row.code === "CASH") ?? rows[0];
+  return preferred?.accountId ?? fallbackCashId;
+}
 
 function uniqueViolationConstraint(error: unknown): string | null {
   const seen = new Set<unknown>();
@@ -265,6 +284,7 @@ export async function closeCashSession(
 
   if (!difference.eq(0)) {
     const map = await getAccountMap(tx, input.companyId);
+    const cashAccountId = await resolvePosCashAccountId(tx, input.companyId, map.cash);
     await postJournal(tx, {
       companyId: input.companyId,
       date: todayISO(),
@@ -275,12 +295,12 @@ export async function closeCashSession(
       idempotencyKey: `cash_session:${session.id}`,
       lines: difference.gt(0)
         ? [
-            { accountId: map.cash, debit: difference, description: "Kas lebih" },
+            { accountId: cashAccountId, debit: difference, description: "Kas lebih" },
             { accountId: map.cash_over, credit: difference, description: "Selisih kas lebih" },
           ]
         : [
             { accountId: map.cash_short, debit: difference.abs(), description: "Selisih kas kurang" },
-            { accountId: map.cash, credit: difference.abs(), description: "Kas kurang" },
+            { accountId: cashAccountId, credit: difference.abs(), description: "Kas kurang" },
           ],
     });
   }
@@ -428,6 +448,7 @@ export async function cashDrawerMovement(
   }).returning({ id: cashMovements.id });
 
   const map = await getAccountMap(tx, input.companyId);
+  const cashAccountId = await resolvePosCashAccountId(tx, input.companyId, map.cash);
   await postJournal(tx, {
     companyId: input.companyId,
     date: todayISO(),
@@ -440,10 +461,10 @@ export async function cashDrawerMovement(
       input.type === "deposit"
         ? [
             { accountId: map.bank, debit: amount, description: "Setoran bank" },
-            { accountId: map.cash, credit: amount, description: "Kas keluar" },
+            { accountId: cashAccountId, credit: amount, description: "Kas keluar" },
           ]
         : [
-            { accountId: map.cash, debit: amount, description: "Kas masuk" },
+            { accountId: cashAccountId, debit: amount, description: "Kas masuk" },
             { accountId: map.bank, credit: amount, description: "Penarikan bank" },
           ],
   });

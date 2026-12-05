@@ -500,7 +500,7 @@ export function computeLocalOfflineQuote(input: {
     roundCashTotal: boolean;
   } | null;
   /** Harga produk kelompok yang ikut snapshot lokal, keyed by product id. */
-  priceRules?: Record<string, { type: "percent" | "fixed"; value: string | number }>;
+  priceRules?: Record<string, { type: import("@/lib/pricing/group-price").ActiveGroupPriceRuleType; value: string | number }>;
   /** Tarif pajak efektif perusahaan (0 bila saklar pajak mati). */
   taxRate: number;
   companyRoundingMode: RoundingMode | string;
@@ -544,18 +544,40 @@ export function computeLocalOfflineQuote(input: {
     let appliedDiscountValue = line.discountValue ?? 0;
     let groupDiscount = d(0);
     const rule = input.group && !pack ? input.priceRules?.[line.productId] : undefined;
+    let effectiveUnitPrice = unitPrice;
+    let effectiveGross = gross;
     if (rule && d(rule.value).gte(0)) {
-      const candidate = rule.type === "percent"
-        ? unitPrice.mul(d(100).minus(rule.value)).div(100)
-        : d(rule.value);
-      const bounded = D.min(D.max(candidate, 0), unitPrice);
-      groupUnitPrice = D.min(
-        D.max(roundTo(bounded, input.group!.roundingStep, input.group!.roundingDirection), 0),
-        unitPrice,
-      );
-      groupDiscount = unitPrice.minus(groupUnitPrice).mul(qty);
-      appliedDiscountType = rule.type === "percent" ? "percent" : "nominal";
-      appliedDiscountValue = Number(rule.value);
+      if (rule.type === "cost_markup_percent" || rule.type === "cost_markup_fixed") {
+        // Offline catalog might omit costPrice for non-cost roles; only adjust when costPrice is known
+        const cost = d((product as { costPrice?: string | number | null }).costPrice ?? 0);
+        const candidate =
+          rule.type === "cost_markup_percent"
+            ? cost.mul(d(100).plus(rule.value)).div(100)
+            : cost.plus(rule.value);
+        groupUnitPrice = D.max(
+          roundTo(D.max(candidate, 0), input.group!.roundingStep, input.group!.roundingDirection),
+          0,
+        );
+        if (groupUnitPrice.gt(unitPrice)) {
+          effectiveUnitPrice = groupUnitPrice;
+          effectiveGross = qty.mul(effectiveUnitPrice);
+        }
+        groupDiscount = effectiveUnitPrice.minus(groupUnitPrice).mul(qty);
+        appliedDiscountType = rule.type === "cost_markup_percent" ? "percent" : "nominal";
+        appliedDiscountValue = Number(rule.value);
+      } else {
+        const candidate = rule.type === "percent"
+          ? unitPrice.mul(d(100).minus(rule.value)).div(100)
+          : d(rule.value);
+        const bounded = D.min(D.max(candidate, 0), unitPrice);
+        groupUnitPrice = D.min(
+          D.max(roundTo(bounded, input.group!.roundingStep, input.group!.roundingDirection), 0),
+          unitPrice,
+        );
+        groupDiscount = unitPrice.minus(groupUnitPrice).mul(qty);
+        appliedDiscountType = rule.type === "percent" ? "percent" : "nominal";
+        appliedDiscountValue = Number(rule.value);
+      }
     }
     let manualDiscount = d(0);
     if (line.discountType && d(line.discountValue ?? 0).gt(0)) {
@@ -596,12 +618,12 @@ export function computeLocalOfflineQuote(input: {
     }
     const discount = D.min(
       D.max(groupDiscount.plus(manualDiscount).plus(promotionDiscount), 0),
-      gross,
+      effectiveGross,
     );
-    const net = gross.minus(discount);
+    const net = effectiveGross.minus(discount);
     const lineTaxRate = product.isTaxExempt ? d(0) : taxRate;
     const tax = lineTax({ net, rate: lineTaxRate, inclusive: true });
-    subtotal = subtotal.plus(gross);
+    subtotal = subtotal.plus(effectiveGross);
     discountTotal = discountTotal.plus(discount);
     taxTotal = taxTotal.plus(tax);
     lines.push({
@@ -613,9 +635,9 @@ export function computeLocalOfflineQuote(input: {
       qtyInput: d(line.qty).toNumber(),
       isiSnapshot: pack ? String(pack.isi) : "1",
       qty: qty.toNumber(),
-      unitPrice: unitPrice.toNumber(),
+      unitPrice: effectiveUnitPrice.toNumber(),
       groupUnitPrice: groupUnitPrice.toNumber(),
-      gross: gross.toNumber(),
+      gross: effectiveGross.toNumber(),
       discountType: appliedDiscountType,
       discountValue: appliedDiscountValue,
       discountAmount: discount.toNumber(),

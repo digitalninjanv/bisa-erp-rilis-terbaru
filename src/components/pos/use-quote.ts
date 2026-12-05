@@ -36,7 +36,7 @@ export function useQuote(params: {
       roundingDirection: RoundDirection;
       roundCashTotal: boolean;
     } | null;
-    priceRules?: Record<string, { type: "percent" | "fixed"; value: string | number }>;
+    priceRules?: Record<string, { type: import("@/lib/pricing/group-price").ActiveGroupPriceRuleType; value: string | number }>;
     taxRate: number;
     companyRoundingMode: string;
     promotions?: import("@/lib/pos/promotions").PromotionRule[];

@@ -200,7 +200,7 @@ export type LoadedQuoteContext = {
   settings: QuoteSettings;
   group: QuoteGroup | null;
   groupPriceOverride: QuoteResult["groupPriceOverride"];
-  priceRules: Map<string, { type: "percent" | "fixed"; value: string }>;
+  priceRules: Map<string, { type: import("@/lib/pricing/group-price").ActiveGroupPriceRuleType; value: string }>;
   promotionMap: Map<string, LoadedPromotion>;
   productMap: Map<string, QuoteProductRow>;
   stock: Map<string, number>;

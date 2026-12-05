@@ -68,12 +68,12 @@ export default async function PosPage({
         : [];
     const priceRulesByGroup = new Map<
       string,
-      Record<string, { type: "percent" | "fixed"; value: string }>
+      Record<string, { type: import("@/lib/pricing/group-price").ActiveGroupPriceRuleType; value: string }>
     >();
     for (const row of groupPriceRows) {
       const current = priceRulesByGroup.get(row.groupId) ?? {};
       current[row.productId] = {
-        type: row.ruleType === "fixed" ? "fixed" : "percent",
+        type: row.ruleType as import("@/lib/pricing/group-price").ActiveGroupPriceRuleType,
         value: row.value,
       };
       priceRulesByGroup.set(row.groupId, current);

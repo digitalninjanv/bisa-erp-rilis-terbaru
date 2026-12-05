@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 const STORAGE_KEY = "bisa_sidebar_collapsed_groups";
 const EMPTY_GROUPS: string[] = [];
 const listeners = new Set<() => void>();
+const DEFAULT_COLLAPSED_GROUPS = new Set(["Laporan & Audit", "Pengaturan & Lanjutan"]);
 
 let cachedRaw: string | null | undefined;
 let cachedParsed: string[] = EMPTY_GROUPS;
@@ -57,16 +58,23 @@ function subscribe(onStoreChange: () => void): () => void {
  * extra clicks, while collapsed group preferences persist across routes.
  */
 export function useSidebarGroupExpansion(activeGroupKey: string | null) {
-  const collapsedIds = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const storedIds = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
-  const isGroupExpanded = (id: string) => id === activeGroupKey || !collapsedIds.includes(id);
+  const isGroupExpanded = (id: string) => {
+    if (id === activeGroupKey) return true;
+    if (DEFAULT_COLLAPSED_GROUPS.has(id)) {
+      return storedIds.includes(`+${id}`);
+    }
+    return !storedIds.includes(id);
+  };
 
   const toggleGroup = (id: string) => {
     if (id === activeGroupKey) return;
     const current = getSnapshot();
-    const next = current.includes(id)
-      ? current.filter((entry) => entry !== id)
-      : [...current, id];
+    const token = DEFAULT_COLLAPSED_GROUPS.has(id) ? `+${id}` : id;
+    const next = current.includes(token)
+      ? current.filter((entry) => entry !== token)
+      : [...current, token];
     const raw = JSON.stringify(next);
     cachedRaw = raw;
     cachedParsed = next;

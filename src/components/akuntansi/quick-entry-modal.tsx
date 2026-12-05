@@ -234,6 +234,8 @@ function QuickEntryForm({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  const [showJournalPreview, setShowJournalPreview] = useState(false);
+
   function switchKind(kind: QuickEntryKind) {
     setForm((current) => {
       const next = { ...current, kind };
@@ -504,7 +506,13 @@ function QuickEntryForm({
         </button>
       </div>
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_290px]">
+      <div
+        className={
+          showJournalPreview
+            ? "mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_290px]"
+            : "mt-3 space-y-3"
+        }
+      >
         <KindFields
           form={form}
           set={set}
@@ -517,7 +525,30 @@ function QuickEntryForm({
           showTaxOption={showTaxOption}
           taxAccountForKind={taxAccountForKind}
         />
-        <JournalPreview preview={preview} form={form} />
+        {showJournalPreview ? (
+          <div className="space-y-2">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowJournalPreview(false)}
+                className="text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
+              >
+                Sembunyikan detail jurnal
+              </button>
+            </div>
+            <JournalPreview preview={preview} form={form} />
+          </div>
+        ) : (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowJournalPreview(true)}
+              className="text-[11px] font-medium text-primary hover:underline"
+            >
+              Lihat detail jurnal (Debit/Kredit)
+            </button>
+          </div>
+        )}
       </div>
 
       <FormFooter

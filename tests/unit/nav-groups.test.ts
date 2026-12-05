@@ -44,9 +44,8 @@ describe("navigasi akuntansi berkelompok (Accurate-like)", () => {
   it("kelompok tampil sesuai pekerjaan akuntansi", () => {
     expect(groups.map((g) => g.group)).toEqual([
       "Keuangan harian",
-      "Pembukuan",
-      "Laporan & pengendalian",
-      "Bagan akun & pengaturan",
+      "Pembukuan & laporan",
+      "Pengaturan & lanjutan",
     ]);
   });
 
@@ -55,26 +54,25 @@ describe("navigasi akuntansi berkelompok (Accurate-like)", () => {
     expect(byGroup.get("Keuangan harian")).toEqual([
       "/app/akuntansi",
       "/app/akuntansi/bank",
+      "/app/akuntansi/bank/mutasi",
       "/app/akuntansi/piutang-utang",
       "/app/akuntansi/beban",
       "/app/akuntansi/bank/transfer",
     ]);
-    expect(byGroup.get("Pembukuan")).toEqual([
+    expect(byGroup.get("Pembukuan & laporan")).toEqual([
       "/app/akuntansi/jurnal",
       "/app/akuntansi/jurnal/riwayat",
       "/app/akuntansi/buku-besar",
-      "/app/akuntansi/aset",
-    ]);
-    expect(byGroup.get("Laporan & pengendalian")).toEqual([
       "/app/akuntansi/laporan",
       "/app/akuntansi/pajak",
-      "/app/akuntansi/rekonsiliasi",
       "/app/akuntansi/periode",
+    ]);
+    expect(byGroup.get("Pengaturan & lanjutan")).toEqual([
+      "/app/akuntansi/rekonsiliasi",
+      "/app/akuntansi/aset",
+      "/app/akuntansi/akun",
       "/app/akuntansi/rekonsiliasi-kontrol",
       "/app/akuntansi/riwayat",
-    ]);
-    expect(byGroup.get("Bagan akun & pengaturan")).toEqual([
-      "/app/akuntansi/akun",
       "/app/akuntansi/migrasi-coa",
     ]);
   });
@@ -82,7 +80,7 @@ describe("navigasi akuntansi berkelompok (Accurate-like)", () => {
   it("tidak ada href ganda dan total item sesuai konfigurasi", () => {
     const hrefs = MODULES.akuntansi.nav.map((i) => i.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(17);
+    expect(hrefs).toHaveLength(18);
   });
 
   it("Beban serta Piutang & Utang tersedia di Keuangan harian", () => {
@@ -118,42 +116,40 @@ describe("navigasi gudang berkelompok (SIS-09)", () => {
     expect(groups.map((g) => g.group)).toEqual([
       null,
       "Pengadaan",
-      "Persediaan",
       "Operasi Stok",
-      "Data Master",
+      "Persediaan & Master",
+      "Laporan & Audit",
     ]);
   });
 
   it("anggota tiap kelompok mengikuti jenis pekerjaan gudang", () => {
     const byGroup = new Map(groups.map((g) => [g.group, g.items.map((i) => i.href)]));
     expect(byGroup.get("Pengadaan")).toEqual([
-      "/app/gudang/penerimaan",
-      "/app/gudang/pembelian",
-      "/app/gudang/penerimaan/riwayat",
+      "/app/gudang/rekomendasi",
       "/app/gudang/purchase-request",
+      "/app/gudang/pembelian",
+      "/app/gudang/persetujuan",
+      "/app/gudang/penerimaan",
       "/app/gudang/retur-pembelian",
       "/app/gudang/uang-muka",
-      "/app/gudang/rekomendasi",
-    ]);
-    expect(byGroup.get("Persediaan")).toEqual([
-      "/app/gudang/pergerakan",
-      "/app/gudang/reservasi",
-      "/app/gudang/nilai",
-      "/app/gudang/diagnostik",
     ]);
     expect(byGroup.get("Operasi Stok")).toEqual([
+      "/app/gudang/operasi",
       "/app/gudang/opname",
       "/app/gudang/transfer",
       "/app/gudang/penyesuaian",
-      "/app/gudang/operasi",
-      "/app/gudang/persetujuan",
     ]);
     expect(byGroup.get(null)).toEqual(["/app/gudang"]);
-    expect(byGroup.get("Data Master")).toEqual([
-      "/app/gudang/master-data",
+    expect(byGroup.get("Persediaan & Master")).toEqual([
       "/app/gudang/produk",
+      "/app/gudang/pergerakan",
+      "/app/gudang/reservasi",
       "/app/gudang/pemasok",
       "/app/gudang/kategori-satuan",
+    ]);
+    expect(byGroup.get("Laporan & Audit")).toEqual([
+      "/app/gudang/nilai",
+      "/app/gudang/diagnostik",
       "/app/gudang/impor",
     ]);
   });
@@ -161,12 +157,12 @@ describe("navigasi gudang berkelompok (SIS-09)", () => {
   it("tidak ada href ganda dan label konsisten berbahasa Indonesia", () => {
     const hrefs = MODULES.gudang.nav.map((i) => i.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(22);
+    expect(hrefs).toHaveLength(20);
     const labels = MODULES.gudang.nav.map((i) => i.label);
-    expect(labels).toContain("Permintaan pembelian");
-    expect(labels).toContain("Riwayat penerimaan");
+    expect(labels).toContain("Permintaan (PR)");
+    expect(labels).toContain("Penerimaan barang");
     expect(labels).not.toContain("Purchase Request");
-    const masterDataIcons = groups.find((group) => group.group === "Data Master")!.items.map((i) => i.icon);
+    const masterDataIcons = groups.find((group) => group.group === "Persediaan & Master")!.items.map((i) => i.icon);
     expect(new Set(masterDataIcons).size).toBe(masterDataIcons.length);
   });
 });

@@ -7,9 +7,11 @@ import {
   PauseCircle,
   Plus,
   ReceiptText,
+  Search,
   ShoppingCart,
   Tag,
   Trash2,
+  User,
   X,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,6 +26,7 @@ import {
   cartLineIsi,
   cartLineKey,
   type CartItem,
+  type CustomerOption,
   type ProductOption,
 } from "@/components/pos/terminal-types";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -71,6 +74,12 @@ export function CartPanel(props: {
   /** Footer aksi (total + Bayar) yang menempel di dasar kartu keranjang. */
   footer?: ReactNode;
   className?: string;
+  customer?: CustomerOption | null;
+  setCustomer?: (customer: CustomerOption | null) => void;
+  customerQuery?: string;
+  setCustomerQuery?: (q: string) => void;
+  customerResults?: CustomerOption[];
+  customerSearching?: boolean;
 }) {
   const {
     cart,
@@ -99,7 +108,14 @@ export function CartPanel(props: {
     compactHeader = false,
     footer,
     className,
+    customer = null,
+    setCustomer,
+    customerQuery = "",
+    setCustomerQuery,
+    customerResults = [],
+    customerSearching = false,
   } = props;
+  const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
   const [confirmClearCart, setConfirmClearCart] = useState(false);
   const [discountTargetKey, setDiscountTargetKey] = useState<string | null>(null);
   const [lineDiscType, setLineDiscType] = useState<"percent" | "nominal">("percent");
@@ -208,6 +224,74 @@ export function CartPanel(props: {
               ) : null}
             </div>
           </div>
+          ) : null}
+
+          {setCustomer ? (
+            <div className="relative border-b border-border/70 bg-muted/25 px-3 py-1.5">
+              {customer ? (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                    <User className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="truncate">{customer.name}</span>
+                    {customer.phone ? (
+                      <span className="num shrink-0 text-muted-foreground">· {customer.phone}</span>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCustomer(null)}
+                    aria-label="Hapus pelanggan terpilih"
+                    className="inline-flex h-7 shrink-0 items-center gap-1 rounded px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="size-3" /> Umum
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    value={customerQuery}
+                    onFocus={() => setCustomerPickerOpen(true)}
+                    onBlur={() => setTimeout(() => setCustomerPickerOpen(false), 150)}
+                    onChange={(event) => {
+                      setCustomerQuery?.(event.target.value);
+                      setCustomerPickerOpen(true);
+                    }}
+                    placeholder="Pelanggan: Umum (ketik nama/HP untuk pilih)…"
+                    aria-label="Pilih pelanggan di keranjang"
+                    className="h-8 w-full rounded border border-input bg-background pl-7 pr-2 text-xs outline-none focus:border-ring"
+                  />
+                  {customerPickerOpen && customerQuery.trim().length > 0 ? (
+                    <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-md border border-border bg-popover py-1 shadow-lg">
+                      {customerSearching ? (
+                        <p className="px-2.5 py-1.5 text-xs text-muted-foreground">Mencari…</p>
+                      ) : customerResults.length > 0 ? (
+                        customerResults.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onMouseDown={(event) => {
+                              event.preventDefault();
+                              setCustomer(opt);
+                              setCustomerQuery?.("");
+                              setCustomerPickerOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                          >
+                            <span className="truncate font-medium">{opt.name}</span>
+                            {opt.phone ? (
+                              <span className="num shrink-0 text-[11px] text-muted-foreground">{opt.phone}</span>
+                            ) : null}
+                          </button>
+                        ))
+                      ) : (
+                        <p className="px-2.5 py-1.5 text-xs text-muted-foreground">Pelanggan tidak ditemukan.</p>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </div>
           ) : null}
 
           {availablePromotions.length > 0 && onApplyPromotion ? (

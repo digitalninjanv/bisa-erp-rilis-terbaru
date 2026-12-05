@@ -158,6 +158,9 @@ export const journalLines = pgTable(
     partyType: text("party_type"), // customer | supplier | employee
     partyId: uuid("party_id"),
     lineNo: integer("line_no").notNull().default(0),
+    manualReconciledAt: timestamp("manual_reconciled_at", { withTimezone: true }),
+    manualReconciledBy: uuid("manual_reconciled_by"),
+    manualReconciliationNote: text("manual_reconciliation_note"),
   },
   (t) => [
     foreignKey({

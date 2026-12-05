@@ -239,6 +239,100 @@
   --shell-sidebar-width: 248px;
 }
 
+/* Palet kontras tinggi terpusat untuk seluruh modul ERP non-POS.
+   Memisahkan permukaan canvas (#edf0f5), sidebar (#f8fafc), dan kartu
+   (#ffffff) dengan border #cbd5e1 serta input border #7b8798 (WCAG 1.4.11
+   >= 3:1). Modul POS (data-module="pos") dikecualikan agar tema kasir
+   tetap 100% utuh. */
+.theme-erp:not([data-module="pos"]) {
+  --background: #edf0f5;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #6b4361;
+  --primary-foreground: #ffffff;
+  --primary-hover: #56344e;
+  --primary-soft: #efe2ec;
+  --secondary: #e2e8f0;
+  --secondary-foreground: #1e293b;
+  --muted: #e2e8f0;
+  --muted-foreground: #475569;
+  --accent: #dff0ec;
+  --accent-foreground: #0b5d53;
+  --destructive: #b42318;
+  --border: #cbd5e1;
+  --input: #7b8798;
+  --ring: #6b4361;
+  --tone-plum: #6b4361;
+  --tone-plum-soft: #efe2ec;
+  --shadow-card: 0 1px 3px rgb(15 23 42 / 0.08), 0 1px 2px rgb(15 23 42 / 0.05);
+  --shadow-pop: 0 10px 26px -6px rgb(15 23 42 / 0.16), 0 2px 8px rgb(15 23 42 / 0.08);
+  --sidebar: #f8fafc;
+  --sidebar-foreground: #1e293b;
+  --sidebar-primary: #6b4361;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #efe2ec;
+  --sidebar-accent-foreground: #56344e;
+  --sidebar-border: #cbd5e1;
+  --sidebar-ring: #6b4361;
+  --shell-logo-bg: #6b4361;
+  --shell-logo-fg: #ffffff;
+  --shell-title: #0f172a;
+  --shell-muted: #475569;
+  --shell-label: #475569;
+  --shell-item: #1e293b;
+  --shell-hover-bg: #e2e8f0;
+  --shell-hover-fg: #0f172a;
+  --shell-active-bg: #efe2ec;
+  --shell-active-fg: #56344e;
+  --shell-active-bar: #6b4361;
+  --shell-track: #e2e8f0;
+  --shell-switch-active-bg: #ffffff;
+  --shell-switch-active-fg: #56344e;
+  --shell-switch-hover-bg: #cbd5e1;
+  --shell-footer: #475569;
+  --shell-divider: #cbd5e1;
+}
+
+.theme-erp:not([data-module="pos"]) .data-table thead th {
+  background-color: var(--muted);
+  color: var(--foreground);
+  border-bottom-color: var(--border);
+}
+
+.theme-erp:not([data-module="pos"]) .data-table tbody td {
+  border-bottom-color: color-mix(in oklab, var(--border) 85%, transparent);
+}
+
+.theme-erp:not([data-module="pos"]) .data-table tbody tr:hover {
+  background-color: color-mix(in oklab, var(--muted) 65%, transparent);
+}
+
+@media (prefers-contrast: more) {
+  .theme-erp:not([data-module="pos"]) {
+    --background: #e2e8f0;
+    --border: #94a3b8;
+    --input: #475569;
+    --muted-foreground: #334155;
+    --sidebar-border: #94a3b8;
+  }
+}
+
+@media (forced-colors: active) {
+  .theme-erp:not([data-module="pos"]) button,
+  .theme-erp:not([data-module="pos"]) input,
+  .theme-erp:not([data-module="pos"]) select,
+  .theme-erp:not([data-module="pos"]) textarea {
+    border: 1px solid ButtonText;
+  }
+  .theme-erp:not([data-module="pos"]) [aria-current="page"],
+  .theme-erp:not([data-module="pos"]) [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+
 /* Skala tipografi & kedalaman arah desain, ditegakkan sebagai aturan
    berlingkup di atas penanda komponen bersama — BUKAN dengan mengubah
    kelas utilitas bersama yang juga dipakai POS:

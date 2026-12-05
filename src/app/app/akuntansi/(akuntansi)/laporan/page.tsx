@@ -290,6 +290,7 @@ export default async function ReportsPage({
                 </NativeSelect>
               ) : null}
               <DateRangeField
+                key={`${from}:${to}`}
                 from={{ name: "from", defaultValue: from }}
                 to={{ name: "to", defaultValue: to }}
               />

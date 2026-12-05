@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Filter, Layers, Plus, Search, Tags, X } from "lucide-react";
 import { toast } from "sonner";
-import { formatIDR, roundTo, type RoundDirection } from "@/lib/money";
+import { formatIDR, type RoundDirection } from "@/lib/money";
+import { computeGroupUnitPrice, type GroupPriceRuleType } from "@/lib/pricing/group-price";
 import { Pagination } from "@/components/blocks/pagination";
 import { Field } from "@/components/blocks/field";
 import { ConfirmDialog } from "@/components/blocks/confirm-dialog";
@@ -43,8 +44,9 @@ export type GroupPriceRowView = {
   sku: string;
   name: string;
   categoryName: string | null;
+  costPrice: string | null;
   salePrice: string;
-  ruleType: "normal" | "percent" | "fixed";
+  ruleType: GroupPriceRuleType;
   ruleValue: string;
   groupPrice: number;
 };
@@ -310,9 +312,9 @@ export function GroupPriceTable({
   selectedCategoryIds?: string[];
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState<Record<string, { ruleType: "normal" | "percent" | "fixed"; value: string }>>({});
+  const [editing, setEditing] = useState<Record<string, { ruleType: GroupPriceRuleType; value: string }>>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [bulkRuleType, setBulkRuleType] = useState<"normal" | "percent" | "fixed">("percent");
+  const [bulkRuleType, setBulkRuleType] = useState<GroupPriceRuleType>("percent");
   const [bulkValue, setBulkValue] = useState("10");
   const [confirmingBulkCategory, setConfirmingBulkCategory] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
@@ -425,22 +427,22 @@ export function GroupPriceTable({
       const edit = editing[row.id];
       const ruleType = edit?.ruleType ?? row.ruleType;
       const ruleValue = edit?.value ?? row.ruleValue;
-      const normal = Number(row.salePrice);
-      if (ruleType === "normal") {
-        map.set(row.id, normal);
-        continue;
-      }
-      const raw =
-        ruleType === "percent"
-          ? normal * (1 - Number(ruleValue) / 100)
-          : Number(ruleValue);
-      const bounded = Math.min(Math.max(raw, 0), normal);
-      map.set(row.id, roundTo(bounded, group.roundingStep, direction).toNumber());
+      map.set(
+        row.id,
+        computeGroupUnitPrice({
+          ruleType,
+          ruleValue,
+          salePrice: row.salePrice,
+          costPrice: row.costPrice,
+          roundingStep: group.roundingStep,
+          roundingDirection: direction,
+        }).toNumber(),
+      );
     }
     return map;
   }, [rows, editing, group.roundingStep, direction]);
 
-  function setRow(id: string, ruleType: "normal" | "percent" | "fixed", value?: string) {
+  function setRow(id: string, ruleType: GroupPriceRuleType, value?: string) {
     setEditing((current) => ({
       ...current,
       [id]: { ruleType, value: value ?? current[id]?.value ?? "0" },
@@ -739,26 +741,28 @@ export function GroupPriceTable({
           <div className="flex flex-wrap items-center gap-2">
             <NativeSelect
               value={bulkRuleType}
-              onChange={(event) => setBulkRuleType(event.target.value as "normal" | "percent" | "fixed")}
+              onChange={(event) => setBulkRuleType(event.target.value as GroupPriceRuleType)}
               aria-label="Aturan harga massal"
               className="h-8 rounded-md border border-input bg-background px-2 text-[11px]"
             >
-              <option value="percent">Diskon %</option>
+              <option value="percent">Diskon % (dari harga jual)</option>
               <option value="fixed">Harga tetap (Rp)</option>
+              <option value="cost_markup_percent">Naik % (dari harga beli)</option>
+              <option value="cost_markup_fixed">Naik Rp (dari harga beli)</option>
               <option value="normal">Normal (hapus aturan)</option>
             </NativeSelect>
-            {bulkRuleType === "percent" ? (
+            {bulkRuleType === "percent" || bulkRuleType === "cost_markup_percent" ? (
               <PercentInput
                 value={bulkValue}
                 onChange={setBulkValue}
-                aria-label="Nilai diskon persen massal"
+                aria-label="Nilai persen massal"
                 className="h-8 w-24 text-[11px]"
               />
-            ) : bulkRuleType === "fixed" ? (
+            ) : bulkRuleType !== "normal" ? (
               <MoneyInput
                 value={bulkValue}
                 onChange={setBulkValue}
-                aria-label="Nilai harga tetap massal"
+                aria-label="Nilai nominal massal"
                 className="h-8 w-28 text-[11px]"
               />
             ) : null}
@@ -791,7 +795,11 @@ export function GroupPriceTable({
               ? `Semua produk aktif pada kategori yang dipilih akan dikembalikan ke harga normal di kelompok "${group.name}".`
               : bulkRuleType === "percent"
                 ? `Semua produk aktif pada kategori yang dipilih akan diberi diskon ${bulkValue || "0"}% di kelompok "${group.name}".`
-                : `Semua produk aktif pada kategori yang dipilih akan disetel ke harga tetap Rp ${Number(bulkValue || 0).toLocaleString("id-ID")} di kelompok "${group.name}".`
+                : bulkRuleType === "cost_markup_percent"
+                  ? `Semua produk aktif pada kategori yang dipilih akan dinaikkan ${bulkValue || "0"}% dari harga beli di kelompok "${group.name}".`
+                  : bulkRuleType === "cost_markup_fixed"
+                    ? `Semua produk aktif pada kategori yang dipilih akan dinaikkan Rp ${Number(bulkValue || 0).toLocaleString("id-ID")} dari harga beli di kelompok "${group.name}".`
+                    : `Semua produk aktif pada kategori yang dipilih akan disetel ke harga tetap Rp ${Number(bulkValue || 0).toLocaleString("id-ID")} di kelompok "${group.name}".`
           }
           confirmLabel="Ya, terapkan ke semua"
           busy={bulkBusy}
@@ -845,6 +853,7 @@ export function GroupPriceTable({
                     <p className="num text-xs text-muted-foreground">
                       {row.sku}
                       {row.categoryName ? ` · ${row.categoryName}` : ""}
+                      {row.costPrice != null ? ` · Beli ${formatIDR(row.costPrice)}` : ""}
                     </p>
                   </td>
                   <td className="num text-right text-[12px]">{formatIDR(row.salePrice)}</td>
@@ -852,7 +861,7 @@ export function GroupPriceTable({
                     <NativeSelect
                       value={ruleType}
                       onChange={(event) =>
-                        setRow(row.id, event.target.value as "normal" | "percent" | "fixed", value)
+                        setRow(row.id, event.target.value as GroupPriceRuleType, value)
                       }
                       className="h-8 rounded border border-input bg-background px-1.5 text-[11px]"
                       aria-label={`Aturan harga ${row.name}`}
@@ -860,14 +869,16 @@ export function GroupPriceTable({
                       <option value="normal">Normal</option>
                       <option value="percent">Diskon %</option>
                       <option value="fixed">Harga tetap</option>
+                      <option value="cost_markup_percent">Naik % dr beli</option>
+                      <option value="cost_markup_fixed">Naik Rp dr beli</option>
                     </NativeSelect>
                   </td>
                   <td className="text-right">
                     {ruleType === "normal" ? (
                       <span className="num text-[11px] text-muted-foreground">—</span>
-                    ) : ruleType === "percent" ? (
+                    ) : ruleType === "percent" || ruleType === "cost_markup_percent" ? (
                       /* Validasi 3 (F-02): nilai aturan sadar-mode —
-                         persen memakai PercentInput, harga tetap
+                         persen memakai PercentInput, harga tetap/markup Rp
                          MoneyInput (pola feeValue A-28 T4). Preview &
                          simpan mem-parse string kanonis yang sama. */
                       <PercentInput

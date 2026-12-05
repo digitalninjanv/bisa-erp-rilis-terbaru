@@ -57,7 +57,7 @@ describe("POS visual/UX — panel pembayaran", () => {
   });
 
   it("menampilkan dua metode utama dan melipat metode sekunder", () => {
-    expect(panel).toContain("const quickMethods = orderedMethods.slice(0, 2)");
+    expect(panel).toContain("const quickMethods = orderedMethods.slice(0, 4)");
     expect(panel).toContain("extraMethods");
     expect(panel).toContain("Metode lain (");
     expect(panel).toContain("aria-pressed={active}");

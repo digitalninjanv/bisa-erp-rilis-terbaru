@@ -209,7 +209,7 @@ const PAYMENT_METHOD_TYPE_LABELS: Record<string, string> = {
   cash: "Tunai",
   bank: "Bank",
   qris: "QRIS",
-  credit: "Utang",
+  credit: "Piutang",
   customer_credit: "Kredit pelanggan",
 };
 

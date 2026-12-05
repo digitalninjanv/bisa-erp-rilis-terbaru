@@ -41,7 +41,7 @@ export function DebtSection(props: {
               <div className="space-y-3 rounded-md border border-tone-amber/50 bg-tone-amber-soft/50 p-3">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-semibold text-tone-amber">
-                    Penjualan utang · <span className="num">{formatIDR(debtAmount)}</span>
+                    Penjualan piutang · <span className="num">{formatIDR(debtAmount)}</span>
                   </p>
                   <span className="text-xs text-muted-foreground">{debtMethod.name}</span>
                 </div>
@@ -57,7 +57,7 @@ export function DebtSection(props: {
                         <span className="mt-1 block text-xs leading-4 text-muted-foreground">
                           Plafon {formatIDR(customer.creditLimit)}
                           {(customer.currentDebt ?? 0) > 0 ? (
-                            <> · Utang berjalan: <span className="num font-semibold text-destructive">{formatIDR(customer.currentDebt ?? 0)}</span></>
+                            <> · Piutang berjalan: <span className="num font-semibold text-destructive">{formatIDR(customer.currentDebt ?? 0)}</span></>
                           ) : null}
                           {" "}· Sisa limit: <span className="num font-semibold text-foreground">{formatIDR(customer.remainingCredit ?? (customer.creditLimit - (customer.currentDebt ?? 0)))}</span>
                         </span>
@@ -84,7 +84,7 @@ export function DebtSection(props: {
                         value={customerQuery}
                         onChange={(event) => setCustomerQuery(event.target.value)}
                         placeholder="Cari pelanggan (nama / telepon)…"
-                        aria-label="Cari pelanggan untuk penjualan utang"
+                        aria-label="Cari pelanggan untuk penjualan piutang"
                         className="h-12 w-full rounded-md border border-input bg-background pl-10 pr-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
                       />
                     </div>
@@ -173,7 +173,7 @@ export function DebtSection(props: {
                   <DateField
                     value={dueDate}
                     onChange={setDueDate}
-                    aria-label="Tanggal jatuh tempo utang"
+                    aria-label="Tanggal jatuh tempo piutang"
                     className="w-[150px]"
                   />
                 </label>

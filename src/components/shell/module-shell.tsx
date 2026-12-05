@@ -201,7 +201,10 @@ export async function ModuleShell({
   const sidebarCookie = (await cookies()).get(SIDEBAR_COLLAPSED_COOKIE);
 
   return (
-    <div className="module-shell theme-erp min-h-dvh bg-background lg:flex">
+    <div
+      data-module={moduleKey}
+      className="module-shell theme-erp min-h-dvh bg-background lg:flex"
+    >
       {moduleKey === "pos" ? <NavMetrics moduleKey={moduleKey} /> : null}
       <SidebarFrame
         defaultCollapsed={parseSidebarCollapsedCookie(sidebarCookie?.value)}
@@ -271,8 +274,8 @@ export function HomeTopbar({ ctx }: { ctx: CompanyContext }) {
           </Link>
           <div>
             <p className="text-[13px] font-semibold leading-tight">Bisa ERP</p>
-            <p className="hidden text-xs uppercase tracking-[0.16em] text-muted-foreground sm:block">
-              Minimarket suite
+            <p className="hidden text-xs tracking-wide text-muted-foreground sm:block">
+              Sistem Bisnis & Kasir
             </p>
           </div>
         </div>

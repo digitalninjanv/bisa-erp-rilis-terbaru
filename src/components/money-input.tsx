@@ -141,7 +141,7 @@ export function MoneyInput({
         aria-describedby={describedBy}
         aria-required={ariaRequired}
         className={cn(
-          "num h-11 w-full rounded-md border border-input bg-background px-2.5 text-right text-[13px] outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-50 lg:h-9",
+          "num h-11 w-full rounded-lg border border-input bg-card px-2.5 text-right text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground lg:h-9",
           error && "border-destructive",
           className,
         )}

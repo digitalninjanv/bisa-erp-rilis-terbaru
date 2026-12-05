@@ -156,12 +156,20 @@ export default async function AppHomePage({
                 Mulai kasir <ArrowUpRight className="size-3.5" />
               </Link>
             ) : null}
+            {canSeeGudang && can(ctx, "inventory.view") ? (
+              <Link
+                href="/app/gudang/penerimaan"
+                className="inline-flex h-9 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+              >
+                Terima barang
+              </Link>
+            ) : null}
             {canSeeAkuntansi && can(ctx, "accounting.post") ? (
               <Link
                 href="/app/akuntansi/jurnal/baru"
                 className="inline-flex h-9 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
               >
-                Jurnal baru
+                Jurnal umum
               </Link>
             ) : null}
             {canSeePos && can(ctx, "pos.session") ? (
@@ -178,20 +186,93 @@ export default async function AppHomePage({
                 </Link>
               )
             ) : null}
-            {canSeeGudang && summary.lowStockCount > 0 ? (
-              <Link
-                href="/app/gudang/produk?lowStock=1"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#f0d5d1] bg-[#fbe9e7] px-2.5 py-1.5 text-[11px] font-medium text-[#a3362a] hover:bg-[#f7dedb]"
-              >
-                <TriangleAlert className="size-3.5" /> {summary.lowStockCount} stok menipis
-              </Link>
-            ) : null}
           </div>
         </div>
 
-        {/* KPI band: penjualan, kas, dan posisi pihak — pola Odoo/Accurate
-            (angka kerja dulu, dekorasi belakangan). */}
-        <div className="kpi-band mt-5 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+        {params.denied ? (
+          <div className="mt-4 rounded-lg border border-[#f0d5d1] bg-[#fbe9e7] px-4 py-2.5 text-[12px] text-[#a3362a]">
+            Akun ini tidak punya akses ke modul tersebut. Hubungi admin untuk mengubah peran.
+          </div>
+        ) : null}
+
+        {params.disabled ? (
+          <div className="mt-4 rounded-lg border border-[#eddcc0] bg-[#fbf0dd] px-4 py-2.5 text-[12px] text-[#8a5a12]">
+            Modul tersebut sedang dinonaktifkan untuk perusahaan ini. Admin dapat mengaktifkannya
+            kembali di Pengaturan → Modul.
+          </div>
+        ) : null}
+
+        {params.forbidden ? (
+          <div className="mt-4">
+            <ForbiddenBanner permission={params.forbidden} />
+          </div>
+        ) : null}
+
+        {/* Pintu masuk utama modul — langsung di atas agar pengguna tidak perlu menggulir analitik untuk bekerja. */}
+        <div className="mt-5 flex items-end justify-between">
+          <div>
+            <h2 className="text-[14px] font-semibold">Pilih ruang kerja</h2>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">
+              Masuk ke modul operasional sesuai pekerjaan Anda hari ini.
+            </p>
+          </div>
+        </div>
+
+        {visibleModules.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState
+              size="compact"
+              title="Belum ada modul yang bisa diakses."
+              description="Minta admin memberikan akses modul dan izin pada peran akun Anda."
+            />
+          </div>
+        ) : (
+          <div className="mt-3 grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {visibleModules.map((module) => {
+              const Icon = module.icon;
+              const meta = moduleStats(
+                module.key,
+                summary,
+                data.staff,
+                canSeeCost,
+                data.periodSummary?.total ?? summary.monthSales,
+                data.topProducts[0]?.name,
+              );
+              return (
+                <Link
+                  key={module.key}
+                  href={module.href}
+                  className="group flex flex-col rounded-lg border border-border bg-card p-3.5 transition-colors hover:border-primary/50"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-muted text-foreground">
+                      <Icon className="size-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-[14px] font-semibold tracking-tight">{module.name}</h3>
+                      <p className="truncate text-[12px] text-muted-foreground">{module.tagline}</p>
+                    </div>
+                    <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-2.5">
+                    {meta.map((item) => (
+                      <div key={item.label} className="min-w-0">
+                        <p className="text-xs font-medium text-muted-foreground">
+                          {item.label}
+                        </p>
+                        <p className="num mt-0.5 truncate text-[12px] font-semibold">{item.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+
+        {/* KPI ringkas kondisi hari ini — maksimal 4 kartu agar angka rupiah lega. */}
+        <div className="kpi-band mt-4 grid grid-cols-2 gap-2.5 xl:grid-cols-4">
           {canSeePosSales ? (
             <StatCard
               label="Penjualan hari ini"
@@ -200,26 +281,18 @@ export default async function AppHomePage({
               icon={Banknote}
             />
           ) : null}
-          {canSeePosSales ? (
-            <StatCard
-              label={`Penjualan ${periodShortLabel}`}
-              value={formatIDR(data.periodSummary?.total ?? 0)}
-              hint={`${formatNumber(data.periodSummary?.transactions ?? 0)} transaksi · rata-rata ${formatIDR(data.periodSummary?.average ?? 0)}`}
-              icon={ReceiptText}
-            />
-          ) : null}
           {canSeeAkuntansi ? (
             <StatCard
-              label="Kas, bank & QRIS"
+              label="Kas & bank"
               value={formatIDR(summary.cashBalance)}
-              hint="Saldo buku saat ini"
+              hint="Saldo kas, bank & QRIS saat ini"
               icon={Wallet}
             />
           ) : canSeeGudang && canSeeCost ? (
             <StatCard
-              label="Nilai persediaan"
+              label="Nilai stok"
               value={formatIDR(summary.inventoryValue)}
-              hint="Saldo buku persediaan"
+              hint="Total nilai persediaan saat ini"
               icon={Boxes}
             />
           ) : null}
@@ -230,7 +303,7 @@ export default async function AppHomePage({
               hint={
                 data.queues.receivables.overdueCount > 0
                   ? `${data.queues.receivables.overdueCount} lewat jatuh tempo`
-                  : `${data.queues.receivables.openCount} dokumen`
+                  : `${data.queues.receivables.openCount} tagihan pelanggan`
               }
               icon={ReceiptText}
               tone={data.queues.receivables.overdueCount > 0 ? "amber" : "neutral"}
@@ -238,12 +311,12 @@ export default async function AppHomePage({
           ) : null}
           {canSeeAkuntansi && data.queues ? (
             <StatCard
-              label="Utang terbuka"
+              label="Utang ke pemasok"
               value={formatIDR(data.queues.payables.openTotal)}
               hint={
                 data.queues.payables.overdueCount > 0
                   ? `${data.queues.payables.overdueCount} lewat jatuh tempo`
-                  : `${data.queues.payables.openCount} dokumen`
+                  : `${data.queues.payables.openCount} tagihan pemasok`
               }
               icon={Wallet}
               tone={data.queues.payables.overdueCount > 0 ? "amber" : "neutral"}
@@ -251,24 +324,24 @@ export default async function AppHomePage({
           ) : null}
         </div>
 
-        {/* Antrean tindakan: hanya hal yang butuh keputusan hari ini. */}
+        {/* Antrean tindakan: hanya hal operasional yang butuh keputusan hari ini. */}
         <div className="mt-3 rounded-lg border border-border bg-card">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-            <h2 className="text-[12px] font-semibold">Perlu tindakan</h2>
-            <span className="text-[11px] text-muted-foreground">Klik untuk membuka daftar kerja</span>
+            <h2 className="text-[12px] font-semibold">Perlu tindakan hari ini</h2>
+            <span className="text-[11px] text-muted-foreground">Klik untuk langsung menindaklanjuti</span>
           </div>
           <ul className="grid gap-x-6 gap-y-2.5 px-4 py-3 sm:grid-cols-2 xl:grid-cols-4">
             {canSeeGudang ? (
               <Attention
                 label="Stok menipis"
                 value={`${summary.lowStockCount} produk`}
-                href="/app/gudang/produk?lowStock=1"
+                href={can(ctx, "inventory.manage") ? "/app/gudang/rekomendasi" : "/app/gudang/produk?lowStock=1"}
                 tone={summary.lowStockCount > 0 ? "red" : "neutral"}
               />
             ) : null}
             {canSeePos && can(ctx, "pos.session") ? (
               <Attention
-                label="Sesi kas"
+                label="Sesi kasir"
                 value={summary.openSession ? "Sedang berjalan" : "Belum dibuka"}
                 href="/app/pos/sesi"
                 tone={summary.openSession ? "green" : "amber"}
@@ -293,30 +366,8 @@ export default async function AppHomePage({
             {canSeePosSales ? (
               <Attention label="Pesanan ditahan" value="Lihat daftar" href="/app/pos/ditahan" />
             ) : null}
-            {canSeeGudang ? (
-              <Attention label="Migrasi data" value="Impor produk" href="/app/gudang/impor" />
-            ) : null}
           </ul>
         </div>
-
-        {params.denied ? (
-          <div className="mt-4 rounded-lg border border-[#f0d5d1] bg-[#fbe9e7] px-4 py-2.5 text-[12px] text-[#a3362a]">
-            Akun ini tidak punya akses ke modul tersebut. Hubungi admin untuk mengubah peran.
-          </div>
-        ) : null}
-
-        {params.disabled ? (
-          <div className="mt-4 rounded-lg border border-[#eddcc0] bg-[#fbf0dd] px-4 py-2.5 text-[12px] text-[#8a5a12]">
-            Modul tersebut sedang dinonaktifkan untuk perusahaan ini. Admin dapat mengaktifkannya
-            kembali di Pengaturan → Modul.
-          </div>
-        ) : null}
-
-        {params.forbidden ? (
-          <div className="mt-4">
-            <ForbiddenBanner permission={params.forbidden} />
-          </div>
-        ) : null}
 
         {canSeePosSales ? (
           <>
@@ -418,72 +469,8 @@ export default async function AppHomePage({
           </>
         ) : null}
 
-        <div className="mt-6 flex items-end justify-between">
-          <div>
-            <h2 className="text-[14px] font-semibold">Ruang kerja</h2>
-            <p className="mt-1 text-[12px] text-muted-foreground">Akses cepat ke modul yang tersedia untuk akun ini.</p>
-          </div>
-        </div>
-
-        {visibleModules.length === 0 ? (
-          <div className="mt-3">
-            {/* G3 (UX4-07): keadaan kosong kini EmptyState bersama —
-                sebelumnya kartu dashed racikan tangan di halaman ini
-                saja (dialek ketiga di luar komponen bersama). */}
-            <EmptyState
-              size="compact"
-              title="Belum ada modul yang bisa diakses."
-              description="Minta admin memberikan akses modul dan izin pada peran akun Anda."
-            />
-          </div>
-        ) : (
-        <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-          {visibleModules.map((module) => {
-            const Icon = module.icon;
-            const meta = moduleStats(module.key, summary, data.staff, canSeeCost);
-            return (
-              <Link
-                key={module.key}
-                href={module.href}
-                className="group flex flex-col rounded-lg border border-border bg-card p-3.5 transition-colors hover:border-primary/40"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-muted text-foreground">
-                    <Icon className="size-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-[14px] font-semibold tracking-tight">{module.name}</h3>
-                    <p className="truncate text-[11px] text-muted-foreground">{module.tagline}</p>
-                  </div>
-                  <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-2.5">
-                  {meta.map((item) => (
-                    <div key={item.label}>
-                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        {item.label}
-                      </p>
-                      <p className="num mt-0.5 truncate text-[12px] font-semibold">{item.value}</p>
-                    </div>
-                  ))}
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-        )}
-
-        {canSeePosSales || canSeeGudang || canSeeAkuntansi ? (
-        <div
-          className={
-            canSeePosSales
-              ? "mt-6 grid gap-3 lg:grid-cols-[minmax(0,1fr)_330px]"
-              : "mt-6 grid gap-3 lg:max-w-[420px]"
-          }
-        >
-          {canSeePosSales ? (
-          <section className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+        {canSeePosSales ? (
+          <section className="mt-4 min-w-0 overflow-hidden rounded-lg border border-border bg-card">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div>
                 <h2 className="text-[13px] font-semibold">Transaksi terakhir</h2>
@@ -495,10 +482,19 @@ export default async function AppHomePage({
             </div>
             {data.recent.length === 0 ? (
               <div className="p-3">
-                {/* G3 (UX4-07): teks polos dalam kartu → EmptyState
-                    compact, dialek yang sama dengan panel Beranda
-                    Akuntansi. */}
-                <EmptyState size="compact" title="Belum ada transaksi." description="Mulai dari modul POS." />
+                <EmptyState
+                  size="compact"
+                  title="Belum ada transaksi."
+                  description="Mulai transaksi pertama melalui kasir."
+                  action={
+                    <Link
+                      href="/app/pos"
+                      className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground"
+                    >
+                      Buka Kasir
+                    </Link>
+                  }
+                />
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -535,38 +531,6 @@ export default async function AppHomePage({
               </div>
             )}
           </section>
-          ) : null}
-
-          <aside className="space-y-3">
-            <div className="rounded-lg border border-dashed border-border bg-card/60 p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Pintasan</p>
-              <div className="mt-2 grid gap-1.5">
-                {(
-                  [
-                    ["Mulai transaksi kasir", "/app/pos", canSeePos && ctx.permissions.includes("pos.sell")],
-                    ["Terima barang masuk", "/app/gudang/penerimaan", canSeeGudang && can(ctx, "inventory.view")],
-                    ["Catat beban / jurnal", "/app/akuntansi/jurnal/baru", ctx.permissions.includes("accounting.post")],
-                    ["Lihat laporan keuangan", "/app/akuntansi/laporan", canSeeAkuntansi],
-                    // A-24 T1 (SIS-11): Pengaturan kini dunia sendiri —
-                    // pintasan dari beranda untuk pemegang izinnya.
-                    ["Pengaturan perusahaan", "/app/pengaturan", ctx.permissions.includes("settings.manage")],
-                  ] as [string, string, boolean][]
-                )
-                  .filter(([, , visible]) => visible)
-                  .map(([label, href]) => (
-                    <Link
-                      key={href}
-                      href={href}
-                      className="flex min-h-11 items-center justify-between rounded-md px-2 py-1.5 text-[12px] hover:bg-muted lg:min-h-0"
-                    >
-                      {label}
-                      <ArrowUpRight className="size-3.5 text-muted-foreground" />
-                    </Link>
-                  ))}
-              </div>
-            </div>
-          </aside>
-        </div>
         ) : null}
 
         <p className="mt-8 text-center text-xs text-muted-foreground">
@@ -608,16 +572,18 @@ function moduleStats(
   summary: Awaited<ReturnType<typeof getHomeSummary>>,
   staff: Awaited<ReturnType<typeof listEmployees>> = [],
   canSeeCost = false,
+  periodSales = 0,
+  topProductName?: string,
 ) {
   if (key === "pos") {
     return [
-      { label: "Penjualan", value: formatIDR(summary.todaySales) },
+      { label: "Hari ini", value: formatIDR(summary.todaySales) },
       { label: "Transaksi", value: formatNumber(summary.todayTransactions) },
     ];
   }
   if (key === "gudang") {
     return [
-      ...(canSeeCost ? [{ label: "Persediaan (GL)", value: formatIDR(summary.inventoryValue) }] : []),
+      ...(canSeeCost ? [{ label: "Nilai stok", value: formatIDR(summary.inventoryValue) }] : []),
       { label: "Stok tipis", value: `${summary.lowStockCount} SKU` },
     ];
   }
@@ -628,8 +594,14 @@ function moduleStats(
       { label: "Total karyawan", value: formatNumber(staff.length) },
     ];
   }
+  if (key === "analisa") {
+    return [
+      { label: "Omzet periode", value: formatIDR(periodSales) },
+      { label: "Terlaris", value: topProductName ?? "—" },
+    ];
+  }
   return [
-    { label: "Omzet bulan", value: formatIDR(summary.monthSales) },
     { label: "Kas & bank", value: formatIDR(summary.cashBalance) },
+    { label: "Omzet bulan", value: formatIDR(summary.monthSales) },
   ];
 }

@@ -14,7 +14,9 @@ import { IDR_CASH_DENOMINATIONS } from "@/lib/pos/denominations";
  * otomatis muncul; untuk transaksi besar, saran 20k/50k/100k.
  */
 function cashSuggestions(total: number): number[] {
-  if (!Number.isFinite(total) || total <= 0) return [1_000, 5_000, 10_000];
+  if (!Number.isFinite(total) || total <= 0) {
+    return [10_000, 20_000, 50_000, 100_000];
+  }
   const values: number[] = [];
   const add = (value: number) => {
     const rounded = Math.round(value);
@@ -23,7 +25,11 @@ function cashSuggestions(total: number): number[] {
   for (const step of [1_000, 5_000, 10_000, 20_000, 50_000, 100_000]) {
     add(Math.ceil(total / step) * step);
   }
-  return values.slice(0, 3);
+  for (const note of [10_000, 20_000, 50_000, 100_000]) {
+    add(note);
+  }
+  values.sort((a, b) => a - b);
+  return values.slice(0, 5);
 }
 
 export function CashChips({
@@ -58,7 +64,7 @@ export function CashChips({
           </button>
         ) : null}
       </div>
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
         <button
           type="button"
           disabled={disabled || total <= 0}

@@ -28,6 +28,7 @@ import {
   StatementLinesTable,
 } from "@/components/akuntansi/bank-reconciliation-panel";
 import { ImportStatementActions } from "@/components/akuntansi/bank-reconciliation/import-actions";
+import { ManualReconciliationPanel } from "@/components/akuntansi/bank-reconciliation/manual-panel";
 import { cn } from "@/lib/utils";
 import { NativeSelect } from "@/components/ui/native-select";
 
@@ -98,6 +99,7 @@ export default async function RekonsiliasiPage({
 }: {
   searchParams: Promise<{
     accountId?: string;
+    mode?: string;
     sstatus?: string;
     page?: string;
     bstatus?: string;
@@ -148,9 +150,7 @@ export default async function RekonsiliasiPage({
     : eligible.find((row) => row.code === "1100")?.id ?? eligible[0].id;
   const account = eligible.find((row) => row.id === accountId) ?? eligible[0];
 
-  // A-22 K3: halaman dibuka sebagai ANTREAN kerja — bawaan daftar
-  // mutasi adalah "belum tertaut"; chip tetap bisa beralih ke
-  // Semua/Sudah tertaut.
+  const mode = params.mode === "csv" ? "csv" : "manual";
   const sStatus = parseStatus(params.sstatus, "unmatched");
   const bStatus = parseStatus(params.bstatus, "unmatched");
   const sPage = Math.max(1, Number(params.page ?? "1") || 1);
@@ -183,6 +183,7 @@ export default async function RekonsiliasiPage({
 
   const sharedParams = {
     accountId,
+    mode,
     sstatus: sStatus,
     bstatus: bStatus,
   };
@@ -192,9 +193,13 @@ export default async function RekonsiliasiPage({
       <PageHeader
         eyebrow="Akuntansi"
         title="Rekonsiliasi bank"
-        description="Cocokkan mutasi rekening bank dengan baris jurnal pada akun yang sama, dan buat jurnal untuk mutasi yang belum tercatat. Nominal harus sama persis — selisih diselesaikan lewat jurnal penyesuaian."
+        description={
+          mode === "manual"
+            ? "Centang baris buku besar secara manual untuk dicocokkan dengan mutasi bank, transfer gelondongan BMT, atau batch Flip."
+            : "Cocokkan mutasi rekening bank hasil impor CSV dengan baris jurnal pada akun yang sama, dan buat jurnal untuk mutasi yang belum tercatat."
+        }
         actions={
-          canManage ? (
+          canManage && mode === "csv" ? (
             <>
               <ImportStatementDialog accountId={accountId} />
               <AutoMatchButton accountId={accountId} />
@@ -203,33 +208,61 @@ export default async function RekonsiliasiPage({
         }
       />
 
-      {/* Bilah pemilih akun kas/bank */}
-      <div className="mb-3 flex flex-wrap items-end gap-2">
-        <AutoFilterForm action="/app/akuntansi/rekonsiliasi" className="flex flex-wrap items-end gap-2">
-          <label className="space-y-1">
-            <span className={labelClass}>Akun kas/bank</span>
-            <NativeSelect
-              name="accountId"
-              defaultValue={accountId}
-              className="h-9 rounded-md border border-input bg-background px-2 text-[12px]"
+      {/* Bilah pemilih akun kas/bank & mode rekonsiliasi */}
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <AutoFilterForm action="/app/akuntansi/rekonsiliasi" className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="mode" value={mode} />
+            <label className="space-y-1">
+              <span className={labelClass}>Akun kas/bank</span>
+              <NativeSelect
+                name="accountId"
+                defaultValue={accountId}
+                className="h-9 rounded-md border border-input bg-background px-2 text-[12px]"
+              >
+                {eligible.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.code} — {row.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            <button
+              type="submit"
+              className="h-9 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
             >
-              {eligible.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.code} — {row.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-          <button
-            type="submit"
-            className="h-9 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+              Tampilkan
+            </button>
+          </AutoFilterForm>
+          <span className="pb-2 text-[11px] text-muted-foreground">
+            Rekening aktif: {account.code} — {account.name}
+          </span>
+        </div>
+
+        <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
+          <Link
+            href={`/app/akuntansi/rekonsiliasi?accountId=${accountId}&mode=manual&bstatus=${bStatus}`}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors",
+              mode === "manual"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
           >
-            Tampilkan
-          </button>
-        </AutoFilterForm>
-        <span className="pb-2 text-[11px] text-muted-foreground">
-          Rekening aktif: {account.code} — {account.name}
-        </span>
+            Rekonsiliasi manual
+          </Link>
+          <Link
+            href={`/app/akuntansi/rekonsiliasi?accountId=${accountId}&mode=csv&sstatus=${sStatus}&bstatus=${bStatus}`}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors",
+              mode === "csv"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Impor mutasi CSV
+          </Link>
+        </div>
       </div>
 
       <SummaryStrip
@@ -242,6 +275,53 @@ export default async function RekonsiliasiPage({
         className="mb-3"
       />
 
+      {mode === "manual" ? (
+        <div className="mt-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-muted-foreground">
+              Filter baris buku besar ({data.books.total} baris)
+            </span>
+            <FilterChips
+              base="/app/akuntansi/rekonsiliasi"
+              param="bstatus"
+              current={bStatus}
+              otherParams={{ accountId, mode }}
+            />
+          </div>
+          <ManualReconciliationPanel
+            accountId={accountId}
+            accountLabel={`${account.code} — ${account.name}`}
+            rows={data.books.rows}
+            canManage={canManage}
+          />
+          {data.books.total > data.books.pageSize ? (
+            <div className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-2.5 text-[11px] text-muted-foreground">
+              <span>
+                Halaman {bPage} · {data.books.total} baris
+              </span>
+              <span className="flex gap-2">
+                {bPage > 1 ? (
+                  <Link
+                    href={`/app/akuntansi/rekonsiliasi?accountId=${accountId}&mode=manual&bstatus=${bStatus}&bpage=${bPage - 1}`}
+                    className="rounded border border-border bg-card px-2.5 py-1 transition-colors hover:bg-muted"
+                  >
+                    Sebelumnya
+                  </Link>
+                ) : null}
+                {bPage * data.books.pageSize < data.books.total ? (
+                  <Link
+                    href={`/app/akuntansi/rekonsiliasi?accountId=${accountId}&mode=manual&bstatus=${bStatus}&bpage=${bPage + 1}`}
+                    className="rounded border border-border bg-card px-2.5 py-1 transition-colors hover:bg-muted"
+                  >
+                    Berikutnya
+                  </Link>
+                ) : null}
+              </span>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <>
       {data.latestImport ? (
         <section className="mb-3 rounded-lg border border-border bg-card">
           <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
@@ -333,7 +413,7 @@ export default async function RekonsiliasiPage({
               base="/app/akuntansi/rekonsiliasi"
               param="sstatus"
               current={sStatus}
-              otherParams={{ accountId, bstatus: bStatus }}
+              otherParams={{ accountId, mode, bstatus: bStatus }}
             />
           </div>
           <div className="overflow-x-auto contain-paint">
@@ -361,7 +441,7 @@ export default async function RekonsiliasiPage({
               base="/app/akuntansi/rekonsiliasi"
               param="bstatus"
               current={bStatus}
-              otherParams={{ accountId, sstatus: sStatus }}
+              otherParams={{ accountId, mode, sstatus: sStatus }}
             />
           </div>
           {data.books.rows.length === 0 ? (
@@ -426,7 +506,7 @@ export default async function RekonsiliasiPage({
               <span className="flex gap-2">
                 {bPage > 1 ? (
                   <Link
-                    href={`/app/akuntansi/rekonsiliasi?accountId=${accountId}&sstatus=${sStatus}&bstatus=${bStatus}&page=${sPage}&bpage=${bPage - 1}`}
+                    href={`/app/akuntansi/rekonsiliasi?accountId=${accountId}&mode=${mode}&sstatus=${sStatus}&bstatus=${bStatus}&page=${sPage}&bpage=${bPage - 1}`}
                     className="rounded border border-border bg-card px-2 py-1 transition-colors hover:bg-muted"
                   >
                     Sebelumnya
@@ -434,7 +514,7 @@ export default async function RekonsiliasiPage({
                 ) : null}
                 {bPage * data.books.pageSize < data.books.total ? (
                   <Link
-                    href={`/app/akuntansi/rekonsiliasi?accountId=${accountId}&sstatus=${sStatus}&bstatus=${bStatus}&page=${sPage}&bpage=${bPage + 1}`}
+                    href={`/app/akuntansi/rekonsiliasi?accountId=${accountId}&mode=${mode}&sstatus=${sStatus}&bstatus=${bStatus}&page=${sPage}&bpage=${bPage + 1}`}
                     className="rounded border border-border bg-card px-2 py-1 transition-colors hover:bg-muted"
                   >
                     Berikutnya
@@ -511,6 +591,8 @@ export default async function RekonsiliasiPage({
           )}
         </div>
       </details>
+        </>
+      )}
     </div>
   );
 }

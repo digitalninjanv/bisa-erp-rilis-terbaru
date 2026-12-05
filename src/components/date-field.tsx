@@ -73,19 +73,32 @@ export function DateField({
     [ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(" ") || undefined;
   const nativeRef = useRef<HTMLInputElement>(null);
   const lastEmitted = useRef(value ?? defaultValue ?? "");
+  const lastDefault = useRef(defaultValue);
 
-  // Sinkronisasi nilai eksternal (mode terkontrol / reset form).
+  // Sinkronisasi nilai eksternal (mode terkontrol / reset / navigasi soft).
   useEffect(() => {
-    if (!controlled) return;
-    if (value !== lastEmitted.current) {
-      lastEmitted.current = value ?? "";
-      setText(isoToDisplay(value ?? ""));
-      setIso(value ?? "");
+    if (controlled) {
+      if (value !== lastEmitted.current) {
+        lastEmitted.current = value ?? "";
+        setText(isoToDisplay(value ?? ""));
+        setIso(value ?? "");
+        setError(null);
+        onValidityChange?.(true);
+      }
+      return;
+    }
+    if (defaultValue !== lastDefault.current) {
+      lastDefault.current = defaultValue;
+      const next = defaultValue ?? "";
+      const normalized = /^\d{4}-\d{2}-\d{2}/.test(next) ? next.slice(0, 10) : "";
+      lastEmitted.current = normalized;
+      setText(isoToDisplay(normalized));
+      setIso(normalized);
       setError(null);
       onValidityChange?.(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
+  }, [value, defaultValue]);
 
   function emit(nextIso: string) {
     lastEmitted.current = nextIso;
@@ -187,6 +200,7 @@ export function DateField({
           type="date"
           value={iso}
           onChange={handleNativeChange}
+          data-no-autosubmit="true"
           tabIndex={-1}
           aria-hidden="true"
           className="absolute inset-y-0 right-0 w-11 cursor-pointer opacity-0 lg:h-9"

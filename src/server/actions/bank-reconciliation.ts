@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { journalLines } from "@/db/schema";
 import { withCompany } from "@/db/tenant";
 import {
   autoMatch,
@@ -262,5 +264,65 @@ export async function deleteStatementImportAction(input: z.input<typeof importId
     );
     revalidatePath(PAGE_PATH);
     return result;
+  });
+}
+
+const manualReconcileSchema = z.object({
+  accountId: z.string().uuid("Akun kas/bank wajib dipilih."),
+  journalLineIds: z.array(z.string().uuid()).min(1, "Pilih minimal satu baris jurnal.").max(200),
+  note: z.string().trim().max(300).optional(),
+  action: z.enum(["reconcile", "unreconcile"]),
+});
+
+export async function manualReconcileLinesAction(input: z.input<typeof manualReconcileSchema>) {
+  return guard(async () => {
+    const ctx = await requirePermissionInModule("accounting.manage", "akuntansi");
+    const data = parseInput(manualReconcileSchema, input);
+    const now = new Date();
+    const updated = await withCompany(ctx.company.id, async (tx) => {
+      const rows = await tx
+        .update(journalLines)
+        .set(
+          data.action === "reconcile"
+            ? {
+                manualReconciledAt: now,
+                manualReconciledBy: ctx.user.id,
+                manualReconciliationNote: data.note || null,
+              }
+            : {
+                manualReconciledAt: null,
+                manualReconciledBy: null,
+                manualReconciliationNote: null,
+              },
+        )
+        .where(
+          and(
+            eq(journalLines.companyId, ctx.company.id),
+            eq(journalLines.accountId, data.accountId),
+            inArray(journalLines.id, data.journalLineIds),
+          ),
+        )
+        .returning({ id: journalLines.id });
+
+      await writeAudit(tx, {
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
+        action:
+          data.action === "reconcile"
+            ? "bank_reconciliation.manual_reconcile"
+            : "bank_reconciliation.manual_unreconcile",
+        entityType: "account",
+        entityId: data.accountId,
+        after: {
+          count: rows.length,
+          journalLineIds: rows.map((row) => row.id),
+          note: data.note || null,
+        },
+      });
+
+      return { count: rows.length };
+    });
+    revalidatePath(PAGE_PATH);
+    return updated;
   });
 }

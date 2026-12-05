@@ -518,7 +518,7 @@ export default async function AccountingDashboard({
           },
           {
             key: "kredit-pihak",
-            label: "Kredit pihak tersedia",
+            label: "Kelebihan bayar / DP tersedia",
             count: data.credits.count,
             headline: `${data.credits.count} dokumen · ${formatIDR(data.credits.totalRemaining)}`,
             detail: [
@@ -532,9 +532,20 @@ export default async function AccountingDashboard({
               .filter(Boolean)
               .join(" · "),
             href: "/app/akuntansi/piutang-utang",
-            actionLabel: "Pakai kredit",
+            actionLabel: "Gunakan saldo",
             tone: "plum",
             icon: <HandCoins className="size-4" />,
+          },
+          {
+            key: "tutup-bulan",
+            label: `Tutup bulan ${to.slice(0, 4)}-${String(data.period.month).padStart(2, "0")}`,
+            count: data.period.status === "open" ? 1 : 0,
+            headline: "Periode berjalan masih terbuka",
+            detail: "Periksa checklist akhir bulan saat siap melakukan tutup buku.",
+            href: "/app/akuntansi/periode",
+            actionLabel: "Buka checklist",
+            tone: "teal",
+            icon: <ClipboardCheck className="size-4" />,
           },
         ]}
       />

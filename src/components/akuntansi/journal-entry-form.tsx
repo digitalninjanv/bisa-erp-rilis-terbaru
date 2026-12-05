@@ -10,6 +10,7 @@ import { d, formatIDR } from "@/lib/money";
 import {
   appendJournalLines,
   autoBalanceAdjacent,
+  autoBalancePickedAccount,
   computeBalancing,
   initialJournalLines,
   journalBalanceState,
@@ -145,8 +146,8 @@ export function JournalEntryForm({
 
   function changeAccount(index: number, accountId: string) {
     const partyType = partyTypeForAccount(accountId);
-    setLines((current) =>
-      current.map((line, i) =>
+    setLines((current) => {
+      const updated = current.map((line, i) =>
         i === index
           ? {
               ...line,
@@ -155,8 +156,9 @@ export function JournalEntryForm({
               partyId: partyType && line.partyType === partyType ? line.partyId : undefined,
             }
           : line,
-      ),
-    );
+      );
+      return autoBalancePickedAccount(updated, index);
+    });
   }
 
   function trackValidity(key: string, valid: boolean) {

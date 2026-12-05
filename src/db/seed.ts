@@ -404,7 +404,7 @@ async function seed() {
     {
       companyId: ORG_ID,
       code: "CREDIT",
-      name: "Utang / Tempo",
+      name: "Piutang / Tempo",
       type: "credit",
       accountId: mapping.receivable,
       sortOrder: 4,

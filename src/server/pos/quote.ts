@@ -209,7 +209,7 @@ async function loadQuoteContext(tx: Tx, ctx: QuoteContext): Promise<LoadedQuoteC
 
   const ids = [...new Set(ctx.lines.map((line) => line.productId))];
 
-  const priceRules = new Map<string, { type: "percent" | "fixed"; value: string }>();
+  const priceRules = new Map<string, { type: import("@/lib/pricing/group-price").ActiveGroupPriceRuleType; value: string }>();
   if (group) {
     const rows = await tx
       .select({
@@ -227,7 +227,7 @@ async function loadQuoteContext(tx: Tx, ctx: QuoteContext): Promise<LoadedQuoteC
       );
     for (const row of rows) {
       priceRules.set(row.productId, {
-        type: row.ruleType as "percent" | "fixed",
+        type: row.ruleType as import("@/lib/pricing/group-price").ActiveGroupPriceRuleType,
         value: row.value,
       });
     }

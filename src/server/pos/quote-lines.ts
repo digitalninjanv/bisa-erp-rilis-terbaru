@@ -4,6 +4,7 @@
 
 import { AppError } from "@/lib/errors";
 import { toBaseQty } from "@/lib/packaging";
+import { computeGroupUnitPrice, isCostMarkupRule } from "@/lib/pricing/group-price";
 import {
   D,
   d,
@@ -113,6 +114,8 @@ export function priceQuoteLines(
     }
     const gross = grossOverride ?? qty.mul(normalUnitPrice);
 
+    let effectiveUnitPrice = normalUnitPrice;
+    let effectiveGross = gross;
     let groupUnitPrice = normalUnitPrice;
     let appliedType: DiscountType | null = null;
     let appliedValue = d(0);
@@ -124,21 +127,24 @@ export function priceQuoteLines(
     if (group && !ctx.frozenPrices && !pack) {
       const rule = priceRules.get(product.id);
       if (rule && d(rule.value).gte(0)) {
-        const candidate =
-          rule.type === "percent"
-            ? normalUnitPrice.mul(d(100).minus(rule.value)).div(100)
-            : d(rule.value);
-        const bounded = D.min(D.max(candidate, 0), normalUnitPrice);
-        groupUnitPrice = D.min(
-          D.max(roundTo(bounded, group.roundingStep, group.roundingDirection), 0),
-          normalUnitPrice,
-        );
-        appliedType = rule.type === "percent" ? "percent" : "nominal";
+        groupUnitPrice = computeGroupUnitPrice({
+          ruleType: rule.type,
+          ruleValue: rule.value,
+          salePrice: normalUnitPrice,
+          costPrice: product.costPrice,
+          roundingStep: group.roundingStep,
+          roundingDirection: group.roundingDirection,
+        });
+        if (isCostMarkupRule(rule.type) && groupUnitPrice.gt(normalUnitPrice)) {
+          effectiveUnitPrice = groupUnitPrice;
+          effectiveGross = qty.mul(effectiveUnitPrice);
+        }
+        appliedType = rule.type === "percent" || rule.type === "cost_markup_percent" ? "percent" : "nominal";
         appliedValue = d(rule.value);
       }
     }
 
-    const groupDiscount = normalUnitPrice.minus(groupUnitPrice).mul(qty);
+    const groupDiscount = effectiveUnitPrice.minus(groupUnitPrice).mul(qty);
 
     // POS-06: promo divalidasi & dihitung server. Diskon promo bukan
     // diskon manual: ia tidak masuk ambang `pos.discount` dan tidak
@@ -229,13 +235,13 @@ export function priceQuoteLines(
 
     const discount = D.min(
       D.max(groupDiscount.plus(manualDiscount).plus(promotionDiscount), 0),
-      gross,
+      effectiveGross,
     );
-    const net = gross.minus(discount);
+    const net = effectiveGross.minus(discount);
     const lineTaxRate = product.isTaxExempt ? d(0) : taxRate;
     const tax = lineTax({ net, rate: lineTaxRate, inclusive: true });
 
-    subtotal = subtotal.plus(gross);
+    subtotal = subtotal.plus(effectiveGross);
     discountTotal = discountTotal.plus(discount);
     taxTotal = taxTotal.plus(tax);
 
@@ -250,9 +256,9 @@ export function priceQuoteLines(
       // sama, bentuk yang stabil untuk klien & cuplikan muatan.
       isiSnapshot: pack ? d(pack.isi).toString() : "1",
       qty: qty.toNumber(),
-      unitPrice: normalUnitPrice.toNumber(),
+      unitPrice: effectiveUnitPrice.toNumber(),
       groupUnitPrice: groupUnitPrice.toNumber(),
-      gross: gross.toNumber(),
+      gross: effectiveGross.toNumber(),
       discountType: appliedType,
       discountValue: appliedValue.toNumber(),
       discountAmount: discount.toNumber(),

@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/blocks/page-header";
 import { JournalEntryForm } from "@/components/akuntansi/journal-entry-form";
 import { copyJournalLines } from "@/lib/akuntansi/journal-form";
 
-export const metadata = { title: "Jurnal baru" };
+export const metadata = { title: "Jurnal umum" };
 export const dynamic = "force-dynamic";
 
 export default async function NewJournalPage({
@@ -54,7 +54,7 @@ export default async function NewJournalPage({
       </Link>
       <PageHeader
         eyebrow="Akuntansi"
-        title="Jurnal baru"
+        title="Jurnal umum"
         description="Formulir mulai dengan tiga baris. Isi debit atau kredit; baris berdekatan yang akunnya sudah dipilih terisi otomatis sebagai penyeimbang. Keterangan opsional."
         actions={
           <Link

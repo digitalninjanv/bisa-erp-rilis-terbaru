@@ -595,7 +595,7 @@ export function PosTerminal({
     if (!debtMethod) return;
     const remainder = debtEntryAmount + outstanding;
     if (remainder <= 0) {
-      toast.error("Tidak ada sisa tagihan untuk dijadikan utang.");
+      toast.error("Tidak ada sisa tagihan untuk dijadikan piutang.");
       return;
     }
     setEntries((current) => ({
@@ -628,6 +628,7 @@ export function PosTerminal({
     selectedGroup, heldCount, setCart, onClearCart: resetNewSale, onOpenHeldDrawer: openHeldDrawer, setQty, setSerial,
     setLinePackaging, setLineDiscount, quoteBusy, allowNegativeStock,
     availablePromotions, onApplyPromotion: applyPromotion,
+    customer, setCustomer, customerQuery, setCustomerQuery, customerResults, customerSearching,
   };
 
   const paymentPanelProps = {

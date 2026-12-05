@@ -124,7 +124,7 @@ export function AccountCombobox({
           id={listId}
           role="listbox"
           aria-label="Daftar akun"
-          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-auto rounded-md border border-border bg-popover py-1 shadow-lg"
+          className="absolute left-0 top-full z-30 mt-1 max-h-60 min-w-full w-max max-w-[min(90vw,34rem)] overflow-auto rounded-md border border-border bg-popover py-1 shadow-lg"
         >
           {filtered.length === 0 ? (
             <li className="px-2.5 py-1.5 text-[12px] text-muted-foreground">
@@ -141,20 +141,21 @@ export function AccountCombobox({
                 <button
                   type="button"
                   tabIndex={-1}
+                  title={`${account.code} — ${account.name}`}
                   onMouseDown={(event) => {
                     event.preventDefault();
                     choose(account);
                   }}
                   onMouseEnter={() => setHighlight(index)}
                   className={cn(
-                    "flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[12px]",
+                    "flex w-full items-start gap-2 px-2.5 py-1.5 text-left text-[12px]",
                     index === highlight && "bg-muted",
                     account.id === value && "font-medium",
                   )}
                 >
-                  <span className="num shrink-0 text-muted-foreground">{account.code}</span>
-                  <span className="min-w-0 flex-1 truncate">{account.name}</span>
-                  <span className="shrink-0 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <span className="num shrink-0 pt-0.5 text-muted-foreground">{account.code}</span>
+                  <span className="min-w-0 flex-1 whitespace-normal leading-snug">{account.name}</span>
+                  <span className="shrink-0 pt-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
                     {TYPE_LABELS[account.type] ?? account.type}
                   </span>
                 </button>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRightLeft, Landmark } from "lucide-react";
+import { ArrowRightLeft, History, Landmark } from "lucide-react";
 import { withCompanyReadOnly } from "@/db/tenant";
 import { listBankTransfers } from "@/server/bank-transfers";
 import { listAccountBalances } from "@/server/reports";
@@ -80,6 +80,12 @@ export default async function BankPage({
         actions={
           <>
             <Link
+              href="/app/akuntansi/bank/mutasi"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
+            >
+              <History className="size-3.5" /> Riwayat mutasi
+            </Link>
+            <Link
               href="/app/akuntansi/bank/transfer"
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium transition-colors hover:bg-muted"
             >
@@ -149,6 +155,12 @@ export default async function BankPage({
                       Rekonsiliasi
                     </Link>
                   ) : null}
+                  <Link
+                    href={`/app/akuntansi/bank/mutasi?account=${row.id}&from=${from}&to=${to}`}
+                    className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted"
+                  >
+                    Mutasi
+                  </Link>
                   <Link
                     href={`/app/akuntansi/buku-besar?account=${row.id}&from=${from}&to=${to}`}
                     className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 text-[11px] font-medium transition-colors hover:bg-muted"

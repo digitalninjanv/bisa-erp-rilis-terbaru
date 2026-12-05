@@ -180,10 +180,16 @@ export function autoBalanceAdjacent(
   if (!current) return lines;
   const entered = side === "debit" ? amount(current.debit) : amount(current.credit);
   if (!entered.gt(0)) return lines;
-  const candidateIndex = side === "debit" ? index + 1 : index - 1;
-  const candidate = lines[candidateIndex];
-  if (!candidate?.accountId) return lines;
-  if (amount(candidate.debit).gt(0) || amount(candidate.credit).gt(0)) return lines;
+  const preferredIndex = side === "debit" ? index + 1 : index - 1;
+  const isBlankCandidate = (i: number) => {
+    const row = lines[i];
+    return Boolean(row?.accountId) && !amount(row.debit).gt(0) && !amount(row.credit).gt(0);
+  };
+  let candidateIndex = isBlankCandidate(preferredIndex) ? preferredIndex : -1;
+  if (candidateIndex < 0) {
+    candidateIndex = lines.findIndex((_, i) => i !== index && isBlankCandidate(i));
+  }
+  if (candidateIndex < 0) return lines;
   const fix = computeBalancing(lines);
   if (!fix) return lines;
   const next = lines.map((line) => ({ ...line }));
@@ -191,5 +197,26 @@ export function autoBalanceAdjacent(
     fix.side === "debit"
       ? { ...next[candidateIndex], debit: fix.amount, credit: "" }
       : { ...next[candidateIndex], credit: fix.amount, debit: "" };
+  return next;
+}
+
+/**
+ * Saat pengguna memilih akun pada baris yang nominalnya masih kosong dan
+ * baris lain sudah terisi tidak seimbang, otomatis isi nominal penyeimbang.
+ */
+export function autoBalancePickedAccount(
+  lines: JournalLineDraft[],
+  index: number,
+): JournalLineDraft[] {
+  const target = lines[index];
+  if (!target?.accountId) return lines;
+  if (amount(target.debit).gt(0) || amount(target.credit).gt(0)) return lines;
+  const fix = computeBalancing(lines);
+  if (!fix) return lines;
+  const next = lines.map((line) => ({ ...line }));
+  next[index] =
+    fix.side === "debit"
+      ? { ...next[index], debit: fix.amount, credit: "" }
+      : { ...next[index], credit: fix.amount, debit: "" };
   return next;
 }

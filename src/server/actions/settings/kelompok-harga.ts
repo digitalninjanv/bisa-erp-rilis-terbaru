@@ -140,7 +140,7 @@ export async function deleteCustomerGroupAction(id: string) {
 const groupPriceSchema = z.object({
   groupId: z.string().uuid(),
   productId: z.string().uuid(),
-  ruleType: z.enum(["normal", "percent", "fixed"]),
+  ruleType: z.enum(["normal", "percent", "fixed", "cost_markup_percent", "cost_markup_fixed"]),
   value: z.union([z.string(), z.number()]).optional(),
 });
 
@@ -253,7 +253,7 @@ export async function clearGroupProductPricesAction(groupId: string) {
 
 const bulkGroupPriceSchema = z.object({
   groupId: z.string().uuid(),
-  ruleType: z.enum(["normal", "percent", "fixed"]),
+  ruleType: z.enum(["normal", "percent", "fixed", "cost_markup_percent", "cost_markup_fixed"]),
   value: z.union([z.string(), z.number()]).optional(),
   targetMode: z.enum(["products", "categories"]),
   productIds: z.array(z.string().uuid()).optional(),

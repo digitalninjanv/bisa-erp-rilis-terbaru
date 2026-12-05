@@ -722,6 +722,13 @@
       "when": 1796178000000,
       "tag": "0102_pos_cashier_pin",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796481679856,
+      "tag": "0103_slimy_ben_grimm",
+      "breakpoints": true
     }
   ]
 }

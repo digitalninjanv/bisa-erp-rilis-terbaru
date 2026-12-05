@@ -4,6 +4,7 @@ import {
   departments,
   employees,
   products,
+  purchaseOrders,
   purchaseRequestLines,
   purchaseRequests,
 } from "@/db/schema";
@@ -316,6 +317,19 @@ export async function countPurchaseRequestsByStatus(
     .where(eq(purchaseRequests.companyId, companyId))
     .groupBy(purchaseRequests.status);
   return Object.fromEntries(rows.map((row) => [row.status, row.value]));
+}
+
+export async function countAwaitingPurchaseOrders(tx: Tx, companyId: string): Promise<number> {
+  const [row] = await tx
+    .select({ value: count() })
+    .from(purchaseOrders)
+    .where(
+      and(
+        eq(purchaseOrders.companyId, companyId),
+        inArray(purchaseOrders.status, ["sent", "partial"]),
+      ),
+    );
+  return row?.value ?? 0;
 }
 
 export async function getPurchaseRequest(tx: Tx, companyId: string, requestId: string) {

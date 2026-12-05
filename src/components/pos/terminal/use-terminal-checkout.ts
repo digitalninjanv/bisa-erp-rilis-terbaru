@@ -279,7 +279,7 @@ export function useTerminalCheckout(params: {
       warehouseId: selectedWarehouse,
       heldSaleId,
       groupId: groupId || null,
-      customerId: debtActive ? (customer?.id ?? null) : null,
+      customerId: customer?.id ?? null,
       dueDate: debtActive ? dueDate : null,
       date: todayISO(),
       // FIX-POS Tahap 2 (POS3-02): identitas asal — kasir yang
@@ -338,7 +338,7 @@ export function useTerminalCheckout(params: {
       payments,
       methodById,
       receiptProfile,
-      customerName: debtActive ? (customer?.name ?? null) : null,
+      customerName: customer?.name ?? null,
       dueDate: debtActive ? dueDate : null,
       total,
       outstanding: params.debtAmount,
@@ -432,12 +432,12 @@ export function useTerminalCheckout(params: {
     if (debtActive) {
       if (!customer) {
         toast.error(
-          "Penjualan utang wajib memilih pelanggan — pilih dari daftar atau tambah pelanggan baru.",
+          "Penjualan piutang wajib memilih pelanggan — pilih dari daftar atau tambah pelanggan baru.",
         );
         return;
       }
       if (!dueDate) {
-        toast.error("Tanggal jatuh tempo wajib diisi untuk penjualan utang.");
+        toast.error("Tanggal jatuh tempo wajib diisi untuk penjualan piutang.");
         return;
       }
     }
@@ -492,9 +492,7 @@ export function useTerminalCheckout(params: {
         groupId: groupId || null,
         reservationId: reservationId ?? undefined,
         heldSaleId,
-        // POS-1 (D-19): pelanggan & jatuh tempo hanya dikirim bila
-        // penjualan mengandung utang; penjualan tunai tetap anonim.
-        customerId: debtActive ? (customer?.id ?? undefined) : undefined,
+        customerId: customer?.id ?? undefined,
         dueDate: debtActive ? dueDate : undefined,
         idempotencyKey: attemptKey,
         lines: cart.map((line) => ({
@@ -556,7 +554,7 @@ export function useTerminalCheckout(params: {
           payments,
           methodById,
           receiptProfile,
-          customerName: debtActive ? (customer?.name ?? null) : null,
+          customerName: customer?.name ?? null,
           dueDate: debtActive ? dueDate : null,
           total: result.data.total,
           change: result.data.change,

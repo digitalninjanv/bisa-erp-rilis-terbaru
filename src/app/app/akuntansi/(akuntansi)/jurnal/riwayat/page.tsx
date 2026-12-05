@@ -116,7 +116,7 @@ export default async function JournalPage({
                 href="/app/akuntansi/jurnal/baru"
                 className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               >
-                Jurnal baru
+                Jurnal umum
               </Link>
             ) : null}
           </>
@@ -203,7 +203,7 @@ export default async function JournalPage({
             emptyTitle="Belum ada jurnal"
             emptyDescription={
               can(ctx, "accounting.post")
-                ? "Transaksi akan otomatis membentuk jurnal di periode ini. Untuk pencatatan manual, gunakan tombol Jurnal baru di kanan atas."
+                ? "Transaksi akan otomatis membentuk jurnal di periode ini. Untuk pencatatan manual, gunakan tombol Jurnal umum di kanan atas."
                 : "Transaksi akan otomatis membentuk jurnal di periode ini. Peran Anda hanya dapat melihat jurnal."
             }
             emptyAction={

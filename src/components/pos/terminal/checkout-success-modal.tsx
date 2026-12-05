@@ -411,24 +411,38 @@ export function CheckoutSuccessModal({
                 </p>
               </div>
 
-              <button
-                type="button"
-                ref={printBtnRef}
-                onClick={() => sale && void triggerPrint(sale.id, sale.number)}
-                disabled={isPrinting || browserOpened || (printed && (!canReprint || Boolean(sale?.offlineReceipt)))}
-                className={
-                  printed
-                    ? "inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60"
-                    : "inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-tone-teal px-4 text-base font-semibold text-white transition-colors hover:bg-tone-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
-                }
-              >
-                {isPrinting ? (
-                  <RefreshCw aria-hidden="true" className="size-5 animate-spin" />
-                ) : (
-                  <Printer aria-hidden="true" className="size-5" />
-                )}
-                {isPrinting ? "Mencetak…" : printLabel}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  ref={printBtnRef}
+                  onClick={() => sale && void triggerPrint(sale.id, sale.number)}
+                  disabled={isPrinting || browserOpened || (printed && (!canReprint || Boolean(sale?.offlineReceipt)))}
+                  className={
+                    printed
+                      ? "inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60"
+                      : "inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-tone-teal px-4 text-base font-semibold text-white transition-colors hover:bg-tone-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+                  }
+                >
+                  {isPrinting ? (
+                    <RefreshCw aria-hidden="true" className="size-5 animate-spin" />
+                  ) : (
+                    <Printer aria-hidden="true" className="size-5" />
+                  )}
+                  {isPrinting ? "Mencetak…" : printLabel}
+                </button>
+                {!printed && sale && !isPrinting && !browserOpened ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void triggerPrint(sale.id, sale.number);
+                      handleDismiss();
+                    }}
+                    className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Cetak &amp; baru
+                  </button>
+                ) : null}
+              </div>
 
               {sale && !sale.offlineReceipt && printStatus === "error" && (
                 <Link

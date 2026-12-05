@@ -26,6 +26,8 @@ export type BookLineRow = {
   description: string | null;
   debit: string;
   credit: string;
+  manualReconciledAt: Date | null;
+  manualReconciliationNote: string | null;
 };
 
 export async function loadBookLines(tx: Tx, companyId: string, accountId: string): Promise<BookLineRow[]> {
@@ -38,6 +40,8 @@ export async function loadBookLines(tx: Tx, companyId: string, accountId: string
       description: journalEntries.description,
       debit: journalLines.debit,
       credit: journalLines.credit,
+      manualReconciledAt: journalLines.manualReconciledAt,
+      manualReconciliationNote: journalLines.manualReconciliationNote,
     })
     .from(journalLines)
     .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
@@ -50,15 +54,24 @@ export async function claimedJournalLineIds(
   companyId: string,
   accountId: string,
 ): Promise<Set<string>> {
-  const rows = await tx
-    .select({ journalLineId: bankStatementLines.matchedJournalLineId })
-    .from(bankStatementLines)
-    .where(
-      and(
-        eq(bankStatementLines.companyId, companyId),
-        eq(bankStatementLines.accountId, accountId),
-        isNotNull(bankStatementLines.matchedJournalLineId),
+  const [rows, manualRows] = await Promise.all([
+    tx
+      .select({ journalLineId: bankStatementLines.matchedJournalLineId })
+      .from(bankStatementLines)
+      .where(
+        and(
+          eq(bankStatementLines.companyId, companyId),
+          eq(bankStatementLines.accountId, accountId),
+          isNotNull(bankStatementLines.matchedJournalLineId),
+        ),
       ),
-    );
-  return new Set(rows.map((row) => row.journalLineId).filter((id): id is string => Boolean(id)));
+    tx
+      .select({ id: journalLines.id })
+      .from(journalLines)
+      .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
+      .where(and(liveBookLineWhere(companyId, accountId), isNotNull(journalLines.manualReconciledAt))),
+  ]);
+  const ids = new Set(rows.map((row) => row.journalLineId).filter((id): id is string => Boolean(id)));
+  for (const row of manualRows) ids.add(row.id);
+  return ids;
 }

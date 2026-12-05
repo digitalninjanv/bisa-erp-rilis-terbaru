@@ -59,16 +59,15 @@ export async function getReconciliationSummary(
     })
     .from(journalLines)
     .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
-    .innerJoin(bankStatementLines, eq(bankStatementLines.matchedJournalLineId, journalLines.id))
     .where(
       and(
         eq(journalLines.companyId, companyId),
         eq(journalLines.accountId, accountId),
-        eq(bankStatementLines.companyId, companyId),
         eq(journalEntries.status, "posted"),
         isNull(journalEntries.reversalOfId),
         sql`not exists (select 1 from journal_entries rev where rev.reversal_of_id = ${journalEntries.id} and rev.status = 'posted')`,
         lte(journalEntries.date, todayISO()),
+        sql`(${journalLines.manualReconciledAt} is not null or exists (select 1 from bank_statement_lines bsl where bsl.company_id = ${companyId} and bsl.matched_journal_line_id = ${journalLines.id}))`,
       ),
     );
 
@@ -183,6 +182,7 @@ export async function listBookLines(
     .map((row) => ({
       ...row,
       matched: claimed.has(row.id),
+      manualReconciled: Boolean(row.manualReconciledAt),
       statementLineId: statementByJournalLine.get(row.id) ?? null,
     }))
     .filter((row) =>

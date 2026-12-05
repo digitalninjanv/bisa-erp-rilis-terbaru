@@ -196,14 +196,14 @@ export function PaymentPanel(props: {
   const tenderedAmount = Number(entries[singleMethod]?.tendered ?? 0);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const isDebtMethod = Boolean(debtMethod && singleMethod === debtMethod.id);
-  const activeMethodName = isDebtMethod ? "Utang" : (single?.name ?? "Pilih metode");
-  // Tunai dan QRIS adalah dua jalur tersibuk; metode lain (bank, utang)
-  // tetap tersedia tetapi tidak memenuhi panel pada layar 1366/1536.
+  const activeMethodName = isDebtMethod ? "Piutang" : (single?.name ?? "Pilih metode");
+  // Tampilkan hingga 4 metode utama langsung (Tunai, QRIS, Transfer/BMT, dll.)
+  // agar kasir tidak perlu membuka modal ⋯ untuk metode yang sering dipakai.
   const methodRank = (method: Method) =>
     method.type === "cash" ? 0 : method.type === "qris" ? 1 : 2;
   const orderedMethods = methods.toSorted((a, b) => methodRank(a) - methodRank(b));
-  const quickMethods = orderedMethods.slice(0, 2);
-  const extraMethods = orderedMethods.slice(2);
+  const quickMethods = orderedMethods.slice(0, 4);
+  const extraMethods = orderedMethods.slice(4);
   const extraCount = extraMethods.length + (debtMethod ? 1 : 0);
   const hasOptions = mode === "single" || extraCount > 0 || Boolean(creditMethod);
   return (
@@ -381,8 +381,8 @@ export function PaymentPanel(props: {
 
                 {isCreditSingle ? (
                   <p className="rounded-md bg-tone-amber-soft px-3 py-2 text-sm leading-5 text-tone-amber">
-                    Seluruh tagihan {formatIDR(total)} menjadi utang — lengkapi pelanggan &amp;
-                    tanggal jatuh tempo pada bagian Utang di bawah.
+                    Seluruh tagihan {formatIDR(total)} menjadi piutang — lengkapi pelanggan &amp;
+                    tanggal jatuh tempo pada bagian Piutang di bawah.
                   </p>
                 ) : null}
 
@@ -544,7 +544,7 @@ export function PaymentPanel(props: {
                                   : "border-[var(--pos-border-strong)] bg-[var(--pos-panel)] text-[var(--pos-ink)] hover:bg-[var(--pos-tray)]",
                               )}
                             >
-                              <span className="truncate">Utang <span className="text-[11px] uppercase tracking-wide opacity-80">Tempo</span></span>
+                              <span className="truncate">Piutang <span className="text-[11px] uppercase tracking-wide opacity-80">Tempo</span></span>
                               <Wallet className="size-4 shrink-0" />
                             </button>
                           ) : null}

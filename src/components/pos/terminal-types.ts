@@ -167,7 +167,7 @@ export type PosTerminalProps = {
     roundingDirection: string;
     roundCashTotal: boolean;
     /** Aturan harga per produk untuk quote offline; dikirim server. */
-    priceRules: Record<string, { type: "percent" | "fixed"; value: string }>;
+    priceRules: Record<string, { type: import("@/lib/pricing/group-price").ActiveGroupPriceRuleType; value: string }>;
   }[];
   sessionOpen: boolean;
   sessionId?: string | null;

@@ -43,6 +43,7 @@ export function AutoFilterForm({
 
   function onChange(event: FormEvent<HTMLFormElement>) {
     const target = event.target as HTMLElement;
+    if (target.hasAttribute("data-no-autosubmit")) return;
     if (target instanceof HTMLSelectElement) {
       submit();
       return;

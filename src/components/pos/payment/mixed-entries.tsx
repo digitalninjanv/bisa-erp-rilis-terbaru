@@ -146,11 +146,11 @@ export function MixedEntries(props: {
                 {debtMethod ? (
                   <div className="grid grid-cols-2 items-center gap-2">
                     <span className="col-span-2 truncate text-sm font-semibold">
-                      Utang <span className="text-muted-foreground">({debtMethod.name})</span>
+                      Piutang <span className="text-muted-foreground">({debtMethod.name})</span>
                     </span>
                     <MoneyInput
                       value={entries[debtMethod.id]?.amount ?? ""}
-                      aria-label="Nominal pembayaran Utang"
+                      aria-label="Nominal pembayaran Piutang"
                       onChange={(canonical) =>
                         setEntries((current) => ({
                           ...current,

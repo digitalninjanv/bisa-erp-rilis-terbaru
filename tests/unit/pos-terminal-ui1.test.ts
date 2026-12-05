@@ -335,7 +335,7 @@ describe("PaymentPanel — tender terformat & label sisa (UX-B04/B07)", () => {
     expect(html).toContain('title="Tunai"');
     expect(html).toContain('title="QRIS"');
     expect(html).toContain('aria-label="Opsi pembayaran lain"');
-    expect(html).not.toContain('title="Transfer Bank"');
+    expect(html).toContain('title="Transfer Bank"');
     expect(html).not.toContain('title="Utang / Tempo"');
   });
 

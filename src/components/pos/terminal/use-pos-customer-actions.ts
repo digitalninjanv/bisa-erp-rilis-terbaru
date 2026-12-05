@@ -35,7 +35,8 @@ export function usePosCustomerActions(params: {
   } = params;
 
   useEffect(() => {
-    if (!debtActive || customer) return;
+    if (customer) return;
+    if (!debtActive && customerQuery.trim().length === 0) return;
     let active = true;
     const timer = setTimeout(() => {
       void (async () => {

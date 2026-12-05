@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowRight, Landmark, ListTree, PenLine, Sparkles, Users, X } from "lucide-react";
+import { openQuickEntry } from "./quick-entry-trigger";
 
 /**
  * A-22 Tahap K5 (pola onboarding Odoo, versi ringkas): kartu langkah
@@ -30,10 +31,10 @@ const STEPS = [
     description: "Bagan akun bawaan sudah terisi — sesuaikan nama & nomor akun dengan usaha Anda.",
   },
   {
-    href: "/app/akuntansi/jurnal/baru",
+    action: "quick-entry",
     icon: PenLine,
     title: "Catat transaksi pertama",
-    description: "Buat jurnal pertama, atau catat penjualan & beban dari panel input cepat.",
+    description: "Catat pengeluaran, penjualan, atau kas langsung dari form cepat tanpa rumus Debit/Kredit.",
   },
   {
     href: "/app/pengaturan/pengguna",
@@ -103,25 +104,43 @@ export function OnboardingCard({ companyId, userId }: { companyId: string; userI
       <ol className="mt-4 grid gap-2 sm:grid-cols-2">
         {STEPS.map((step, index) => {
           const Icon = step.icon;
+          const inner = (
+            <>
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                {index + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-sm font-medium">
+                  <Icon className="size-4 shrink-0 text-muted-foreground" />
+                  {step.title}
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {step.description}
+                </span>
+              </span>
+              <ArrowRight className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            </>
+          );
+          if ("action" in step) {
+            return (
+              <li key={step.title}>
+                <button
+                  type="button"
+                  onClick={() => openQuickEntry({ kind: "expense" })}
+                  className="group flex h-full w-full items-start gap-3 rounded-md border bg-card p-3 text-left transition-colors hover:border-primary/40"
+                >
+                  {inner}
+                </button>
+              </li>
+            );
+          }
           return (
             <li key={step.href}>
               <Link
                 href={step.href}
                 className="group flex h-full items-start gap-3 rounded-md border bg-card p-3 transition-colors hover:border-primary/40"
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                  {index + 1}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5 text-sm font-medium">
-                    <Icon className="size-4 shrink-0 text-muted-foreground" />
-                    {step.title}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {step.description}
-                  </span>
-                </span>
-                <ArrowRight className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                {inner}
               </Link>
             </li>
           );
