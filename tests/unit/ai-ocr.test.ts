@@ -149,6 +149,12 @@ describe("AI & OCR centralized helpers", () => {
 
   it("configures thinking depth cleanly across Gemini 2.5 and Gemini 3 models", () => {
     expect(thinkingConfigForModel("gemini-3.8-flash")).toEqual({
+      thinkingLevel: ThinkingLevel.LOW,
+    });
+    expect(thinkingConfigForModel("gemini-3.5-flash-lite")).toEqual({
+      thinkingLevel: ThinkingLevel.MINIMAL,
+    });
+    expect(thinkingConfigForModel("gemini-3.6-flash")).toEqual({
       thinkingLevel: ThinkingLevel.MINIMAL,
     });
     expect(thinkingConfigForModel("gemini-3.1-pro-preview")).toEqual({

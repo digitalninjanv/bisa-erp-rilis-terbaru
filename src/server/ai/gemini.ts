@@ -23,14 +23,19 @@ const GEMINI_TEST_TIMEOUT_MS = 25_000;
 
 /**
  * Atur mode thinking sesuai generasi model Gemini:
- * - Gemini 3 (default HIGH sangat lambat): set MINIMAL pada Flash/Lite, LOW pada Pro.
+ * - Gemini 3.8 Flash & Pro / Gemini 4: MINIMAL tidak didukung oleh 3.8/Pro, pakai LOW.
+ * - Gemini 3.5 Flash-Lite / 3.6 Flash / 3 Flash: pakai MINIMAL untuk latensi terendah.
  * - Gemini 2.5 Flash: matikan thinking (budget 0) untuk kecepatan OCR.
  */
 export function thinkingConfigForModel(model: string): ThinkingConfig | undefined {
   const normalized = model.trim().toLowerCase();
-  if (normalized.startsWith("gemini-3")) {
+  if (normalized.startsWith("gemini-3") || normalized.startsWith("gemini-4")) {
+    const supportsMinimal =
+      !normalized.includes("pro") &&
+      !normalized.startsWith("gemini-3.8") &&
+      !normalized.startsWith("gemini-4");
     return {
-      thinkingLevel: normalized.includes("pro") ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+      thinkingLevel: supportsMinimal ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
     };
   }
   if (normalized.startsWith("gemini-2.5-flash")) {

@@ -327,7 +327,7 @@ export function AiSettingsForm({ initial }: { initial: AiSettingsPublic }) {
                 <Input
                   type="text"
                   className="text-[13px]"
-                  placeholder="mis. gemini-3.8-flash atau gemini-3.5-flash-lite"
+                  placeholder="mis. gemini-3.5-flash-lite atau gemini-3.6-flash"
                   value={model}
                   onChange={(e) => {
                     setModel(e.target.value);

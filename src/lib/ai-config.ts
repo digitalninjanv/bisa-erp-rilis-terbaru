@@ -110,16 +110,16 @@ export const AI_FEATURE_META: {
 
 export const GEMINI_MODEL_PRESETS = [
   {
-    id: "gemini-3.8-flash",
-    label: "Gemini 3.8 Flash (Direkomendasikan — paling cerdas & akurat untuk faktur/KTP)",
-  },
-  {
     id: "gemini-3.5-flash-lite",
-    label: "Gemini 3.5 Flash-Lite (Cepat & hemat kuota untuk struk/katalog)",
+    label: "Gemini 3.5 Flash-Lite (Direkomendasikan — cepat, stabil & hemat kuota)",
   },
   {
     id: "gemini-3.6-flash",
     label: "Gemini 3.6 Flash (Stabil untuk dokumen tabel & mutasi bank)",
+  },
+  {
+    id: "gemini-3.8-flash",
+    label: "Gemini 3.8 Flash (Akurasi tinggi untuk faktur/KTP; thinking level LOW)",
   },
   {
     id: "gemini-2.5-flash-lite",
