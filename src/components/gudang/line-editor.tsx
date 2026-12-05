@@ -237,6 +237,13 @@ export function LineEditor({
     return d(0);
   }
 
+  /** Peringatan melebihi stok hanya berlaku untuk transaksi yang mengurangi stok. */
+  function lineExceedsStock(line: DocLine): boolean {
+    if (!showStock || effectiveStockMode === "compare" || line.stock === undefined) return false;
+    if (effectiveStockMode === "signed" && !docLineBaseQty(line).isNegative()) return false;
+    return outgoingQty(line).gt(d(line.stock));
+  }
+
   /** Nilai baris untuk subtotal tampilan: mode receipt mengalikan
    * qty per kemasan × harga per kemasan; mode lain qty DASAR × harga
    * per satuan dasar (S3 — unitCost penyesuaian tidak per kemasan). */
@@ -338,10 +345,7 @@ export function LineEditor({
             </thead>
             <tbody>
               {lines.map((line, index) => {
-                const exceeds =
-                  showStock &&
-                  line.stock !== undefined &&
-                  outgoingQty(line).gt(d(line.stock));
+                const exceeds = lineExceedsStock(line);
                 const expectedRaw = expectedByProduct?.[line.productId];
                 const expected = expectedRaw !== undefined ? d(expectedRaw) : null;
                 // S2: panduan sisa PO selalu dalam satuan dasar.
@@ -601,10 +605,7 @@ export function LineEditor({
         {/* Kartu responsif untuk layar kecil (<md) */}
         <div className="space-y-2 md:hidden">
           {lines.map((line, index) => {
-            const exceeds =
-              showStock &&
-              line.stock !== undefined &&
-              outgoingQty(line).gt(d(line.stock));
+            const exceeds = lineExceedsStock(line);
             return (
               <div
                 key={`m:${mode === "receipt" ? `${line.productId}#${index}` : line.productId}`}
